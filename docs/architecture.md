@@ -1,0 +1,115 @@
+# 架构概览
+
+> 只写"为什么这样切分"与数据如何流动。单函数签名与字段细节见 [`api/`](api/README.md)。
+
+## 1. 分层
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 引导层   bootstrap.js                                        │
+│          install/startup/shutdown、registerChrome、           │
+│          预加载 modules/*、注册/注销条目面板栏目、退出清理      │
+├───────────────────────────┬──────────────────────────────────┤
+│ 入口层   main.js           │ 窗口层 content/graph.xhtml        │
+│  （主窗口进程）             │  + graph.js（独立 openDialog）    │
+│  视图菜单 / 条目右键菜单    │  完整画布、筛选、导入导出、主题     │
+│  ItemPaneManager 注册       │                                  │
+├───────────────────────────┴──────────────────────────────────┤
+│ 面板层   modules/item-pane.js                                │
+│          条目窗口两个栏目（列表 + 关系 SVG），跑在主窗口       │
+├──────────────────────────────────────────────────────────────┤
+│ 服务层   openalex.js / semantic-scholar.js                    │
+│          similarity.js（构图纯函数）/ identity.js（本地匹配）   │
+├──────────────────────────────────────────────────────────────┤
+│ 持久层   relations.js（<ProfD>/zotero-graph-relations.json）   │
+│          cache.js（<ProfD> 下 JSON，TTL 失效）                 │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**分层的理由**：条目面板在主窗口进程里同步渲染，图谱窗口是独立 chrome 文档，两者必须共用同一套服务层与持久层，否则"面板有数据、图谱说没有"这类不一致会反复出现（真实踩过，见 `troubleshooting.md#e`）。所以业务逻辑一律放 `modules/`，两个 UI 只负责渲染。
+
+## 2. 两条数据流
+
+### 2.1 图谱窗口（联网优先，本地兜底）
+
+```
+main.js#openGraphForSelection / openGraph
+  → window.openDialog(chrome://zotero-graph/content/graph.xhtml, args{items, autoBuild, scriptRoot})
+  → graph.xhtml boot: 校验 Zotero/Services → loadSubScript(cache, identity, relations, openalex, similarity, graph.js)
+  → ZoteroGraphUI.init(args)
+      → autoBuild ? build() : drawPlaceholder()
+
+ZoteroGraphUI.build()
+  → Cache.init()
+  → provider = pref('provider')            // openalex | semanticScholar
+  → resolveSeed(query) × N                 // 多种子
+  → loadNeighborhood(seedId)               // 拉引用/施引 + 原始邻域
+  → mergeRaw(seeds)                        // 合并候选池，标记 relation
+  → Identity.buildIndex()                  // 本地库索引
+  → Similarity.buildGraph(raw, seedIds)    // 节点 + 相似边 + 种子边
+  → persistRelations(seeds, index)         // 写 relations.json
+  → render(graph) → makeLayout → paintLayout
+```
+
+失败路径：主数据源抛错 → 自动切另一源；两源都拿不到邻域或候选为空 → `rawFromLocalRelations()` 用条目面板已存的记录构图，**不回写**本地存储。
+
+### 2.2 条目面板（本地优先，按需联网）
+
+```
+ItemPaneManager.onRender（同步）→ mountReferences / mountNetwork 画骨架
+  → onAsyncRender → fillReferences / fillNetwork
+      → Relations.get(item)                // 只读本地 JSON，切换条目不联网
+      → paintReferences / paintNetwork
+
+点击"获取引用数据"
+  → ItemPane.fetchRelations(item)
+      → OpenAlex.resolveSeed(DOI → 标题回退)
+      → OpenAlex.loadRelations(seedId)
+      → Identity.match() 逐条判定库内/疑似/未收录
+      → Relations.saveForItem(item, payload)
+      → paintReferences 重绘
+```
+
+### 2.3 离线链路（不经 Zotero，用于隔离故障）
+
+```
+offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内嵌数据，双击可开）
+```
+
+用途：证明"抓取 → 构图 → 渲染"三链路本身正常。若离线正常而 Zotero 内异常，问题一定在窗口初始化、脚本作用域或权限层。
+
+## 3. 模块依赖
+
+箭头表示"调用/依赖"，无环。
+
+| 模块 | 依赖 | 被谁调用 |
+|---|---|---|
+| `openalex.js` | `cache` | `graph.js`、`item-pane.js` |
+| `semantic-scholar.js` | `cache`、`identity` | `graph.js` |
+| `similarity.js` | 无（纯函数） | `graph.js`、`tests/` |
+| `identity.js` | Zotero.Items API | `graph.js`、`item-pane.js`、`semantic-scholar.js` |
+| `relations.js` | `<ProfD>` 文件 IO | `graph.js`、`item-pane.js` |
+| `cache.js` | `<ProfD>` 文件 IO | `openalex`、`semantic-scholar`、`graph.js` |
+| `item-pane.js` | `cache`、`identity`、`openalex`、`relations` | `main.js`（栏目注册后的回调） |
+| `graph.js` (`ZoteroGraphUI`) | 除 `item-pane` 外全部服务层 | 图谱窗口 |
+| `main.js` (`ZoteroGraph`) | `item-pane`（栏目） | `bootstrap.js` |
+
+`similarity.js` 刻意保持零依赖：构图算法是唯一能用 `node --test` 真跑的部分，任何 Zotero API 触碰都会让它不可测。
+
+## 4. 关键设计取舍
+
+| 取舍 | 结论 | 记录 |
+|---|---|---|
+| 默认数据源 | OpenAlex（免 key、无限流），S2 需 key 且匿名 429 | [ADR-0001](adr/0001-openalex-as-default-provider.md) |
+| HTTP 层 | `Zotero.HTTP.request`，不用 `fetch` | [ADR-0002](adr/0002-http-via-zotero-http-request.md) |
+| 引用/施引存储 | profile 下单个 JSON，按条目分桶 | [ADR-0003](adr/0003-relations-json-storage.md) |
+| 主题 | 图谱窗口自带 `--zg-*` 令牌，读外观偏好 | [ADR-0004](adr/0004-self-contained-theme-tokens.md) |
+| 相似度 | IDF 加权 Jaccard 近似共引/耦合 | [ADR-0005](adr/0005-idf-weighted-jaccard.md) |
+| 模块加载 | bootstrap 预加载 + 弹窗内二次加载 | [ADR-0006](adr/0006-module-loading-strategy.md) |
+
+## 5. 边界与不做的事
+
+- 不读 `zotero.sqlite`、不写条目字段（除用户显式"导入 Zotero"）。
+- 不做全库共引、不做摘要 embedding、不做服务器端。
+- 不用 `Zotero.Search`、不用 `CookieSandbox`、不用单数 collection getter（Zotero 10 已移除/会抛错）。
+- 不自动合并"疑似"条目。

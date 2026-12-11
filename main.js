@@ -1,0 +1,367 @@
+var ZoteroGraph = {
+  id: null,
+  version: null,
+  rootURI: null,
+  chromeRegistered: false,
+  addedElementIDs: [],
+  _paneKeys: [],
+  _panesRegistered: false,
+  _menuHandlers: new Map(),
+
+  init({ id, version, rootURI, chromeRegistered }) {
+    if (this.rootURI) return;
+    this.id = id;
+    this.version = version;
+    this.rootURI = rootURI;
+    this.chromeRegistered = !!chromeRegistered;
+  },
+
+  log(msg) {
+    Zotero.debug("Zotero Graph Links: " + msg);
+  },
+
+  getPref(name, fallback) {
+    try {
+      return Zotero.Prefs.get("extensions.zotero-graph." + name, true);
+    }
+    catch (e) {
+      return fallback;
+    }
+  },
+
+  addToWindow(window) {
+    if (!winHasPane(window) || !window.document) return;
+    let doc = window.document;
+    if (doc.getElementById('zotero-graph-menuitem')) return;
+
+    try {
+      if (window.MozXULElement && typeof window.MozXULElement.insertFTLIfNeeded === 'function') {
+        window.MozXULElement.insertFTLIfNeeded('zotero-graph.ftl');
+        const ftlNode = doc.querySelector('link[rel="localization"][href="zotero-graph.ftl"]');
+        if (ftlNode) ftlNode.id = 'zotero-graph-ftl';
+      }
+      else {
+        this.log('insertFTLIfNeeded unavailable; using hardcoded menu label');
+      }
+
+      const parent = doc.getElementById('menu_viewPopup') || doc.getElementById('menu_toolsPopup');
+      if (!parent) {
+        this.log('No menu popup found');
+        return;
+      }
+
+      const menuitem = doc.createXULElement
+        ? doc.createXULElement('menuitem')
+        : doc.createElement('menuitem');
+      menuitem.id = 'zotero-graph-menuitem';
+      // 先写死 label/accesskey 作为兜底：FTL 未加载成功时 data-l10n-id 不会填充文字，
+      // 菜单项会变成空白不可点。FTL 生效后会覆盖这两个属性。
+      menuitem.setAttribute('label', '生成文献关联图谱…');
+      menuitem.setAttribute('accesskey', 'G');
+      if (doc.createXULElement) {
+        menuitem.setAttribute('data-l10n-id', 'zotero-graph-menu');
+      }
+      menuitem.addEventListener('command', () => this.openGraph(window));
+      parent.appendChild(menuitem);
+      this.addedElementIDs.push('zotero-graph-menuitem');
+      this.log('menu item added');
+    }
+    catch (e) {
+      this.log('addToWindow failed: ' + e);
+    }
+
+    this.addItemMenuItem(window);
+  },
+
+  /* ---------------- 条目列表右键菜单 ---------------- */
+
+  createXul(doc, tag) {
+    return doc.createXULElement ? doc.createXULElement(tag) : doc.createElement(tag);
+  },
+
+  getSelectedRegularItems(window) {
+    try {
+      const items = (window.ZoteroPane && window.ZoteroPane.getSelectedItems()) || [];
+      return items.filter(item => item
+        && typeof item.isRegularItem === 'function' && item.isRegularItem());
+    }
+    catch (e) {
+      this.log('getSelectedItems failed: ' + e);
+      return [];
+    }
+  },
+
+  addItemMenuItem(window) {
+    const doc = window.document;
+    const popup = doc.getElementById('zotero-itemmenu');
+    if (!popup) {
+      this.log('zotero-itemmenu not found; item context menu skipped');
+      return;
+    }
+    if (doc.getElementById('zotero-graph-itemmenu-item')) return;
+
+    try {
+      const sep = this.createXul(doc, 'menuseparator');
+      sep.id = 'zotero-graph-itemmenu-sep';
+      popup.appendChild(sep);
+
+      const item = this.createXul(doc, 'menuitem');
+      item.id = 'zotero-graph-itemmenu-item';
+      // 与「查看」菜单一致：先写死中文，FTL 生效后再覆盖，避免出现空白菜单项
+      item.setAttribute('label', '生成文献关联图谱…');
+      item.setAttribute('accesskey', 'G');
+      if (doc.createXULElement) item.setAttribute('data-l10n-id', 'zotero-graph-itemmenu');
+      item.addEventListener('command', () => this.openGraphForSelection(window));
+      popup.appendChild(item);
+
+      // 右键菜单每次弹出都重算：未选中文献时隐藏，选中多条时显示条数
+      const handler = () => this.syncItemMenuItem(window);
+      popup.addEventListener('popupshowing', handler);
+      this._menuHandlers.set(window, { popup, handler });
+
+      this.addedElementIDs.push('zotero-graph-itemmenu-sep', 'zotero-graph-itemmenu-item');
+      this.log('item context menu added');
+    }
+    catch (e) {
+      this.log('addItemMenuItem failed: ' + e);
+    }
+  },
+
+  syncItemMenuItem(window) {
+    const doc = window.document;
+    const item = doc.getElementById('zotero-graph-itemmenu-item');
+    const sep = doc.getElementById('zotero-graph-itemmenu-sep');
+    if (!item) return;
+
+    const selected = this.getSelectedRegularItems(window);
+    const visible = selected.length > 0;
+    // 未选中（或只选中笔记/附件）时不显示该菜单项，避免出现永远点不动的灰项
+    item.hidden = !visible;
+    item.disabled = !visible;
+    if (sep) sep.hidden = !visible;
+    if (visible) {
+      item.setAttribute('label', selected.length > 1
+        ? '生成文献关联图谱（已选 ' + selected.length + ' 篇）…'
+        : '生成文献关联图谱…');
+    }
+  },
+
+  openGraphForSelection(window) {
+    const items = this.getSelectedRegularItems(window);
+    if (!items.length) {
+      this.log('openGraphForSelection: nothing selected');
+      return;
+    }
+    this.openGraph(window, { items, autoBuild: true });
+  },
+
+  /* ---------------- 条目窗口栏目 ---------------- */
+
+  paneIcon(kind) {
+    const svg = kind === 'network'
+      ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+        + '<line x1="8" y1="8" x2="3" y2="3" stroke="#8a8a8a" stroke-width="1"/>'
+        + '<line x1="8" y1="8" x2="3" y2="13" stroke="#8a8a8a" stroke-width="1"/>'
+        + '<line x1="8" y1="8" x2="13" y2="3" stroke="#8a8a8a" stroke-width="1"/>'
+        + '<line x1="8" y1="8" x2="13" y2="13" stroke="#8a8a8a" stroke-width="1"/>'
+        + '<circle cx="8" cy="8" r="2.6" fill="#3b6fb0"/>'
+        + '<circle cx="3" cy="3" r="1.7" fill="#7a52b3"/>'
+        + '<circle cx="3" cy="13" r="1.7" fill="#7a52b3"/>'
+        + '<circle cx="13" cy="3" r="1.7" fill="#7a52b3"/>'
+        + '<circle cx="13" cy="13" r="1.7" fill="#7a52b3"/></svg>'
+      : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+        + '<rect x="2" y="3" width="12" height="1.6" rx="0.8" fill="#8a8a8a"/>'
+        + '<rect x="2" y="7.2" width="12" height="1.6" rx="0.8" fill="#8a8a8a"/>'
+        + '<rect x="2" y="11.4" width="8" height="1.6" rx="0.8" fill="#8a8a8a"/>'
+        + '<circle cx="14" cy="12.2" r="1.6" fill="#3b6fb0"/></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  },
+
+  registerItemPanes() {
+    if (this._panesRegistered) return;
+    if (typeof Zotero.ItemPaneManager === 'undefined'
+      || typeof Zotero.ItemPaneManager.registerSection !== 'function') {
+      this.log('ItemPaneManager unavailable; item pane sections skipped');
+      return;
+    }
+    if (typeof ZoteroGraphItemPane === 'undefined') {
+      this.log('ZoteroGraphItemPane undefined; item pane sections skipped');
+      return;
+    }
+
+    const register = (paneID, label, l10nID, kind, mountName) => {
+      const options = {
+        paneID,
+        pluginID: this.id,
+        header: {
+          l10nID,
+          // l10nArgs 必须给字符串（哪怕空对象），否则 Zotero 会写成
+          // data-l10n-args="undefined"；同时 header 的 FTL 消息只能写 .label，
+          // 不能写「值」——否则 l10n 会把 collapsible-section 的 textContent
+          // 设成那个值，header 和 body 一起被清空，栏目变空白。
+          l10nArgs: '{}',
+          label,
+          icon: this.paneIcon(kind)
+        },
+        sidenav: {
+          l10nID: l10nID + '-sidenav',
+          l10nArgs: '{}',
+          label,
+          icon: this.paneIcon(kind)
+        },
+        // 正文容器由 Zotero 自己生成（content() 里的 <html:div data-type="body">），
+        // 内容全部在 onRender 里同步写入，不再用 bodyXHTML 预置占位节点。
+        onInit: ({ body, doc: hookDoc }) => {
+          try { ZoteroGraphItemPane.ensureStyle((body && body.ownerDocument) || hookDoc); }
+          catch (e) { this.log('pane onInit failed: ' + e); }
+        },
+        onRender: ({ paneID, body, item }) => {
+          // 必须同步：Zotero 在 render 之后才测量栏目高度，异步写入会导致高度固定为 0
+          const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
+          if (!target) {
+            this.log('pane onRender: body is null for ' + paneID);
+            return;
+          }
+          try { ZoteroGraphItemPane[mountName](target, item); }
+          catch (e) { this.log('pane onRender failed: ' + paneID + ': ' + e); }
+        },
+        // 仅当 pane 可见时才会调用；用来补一次渲染，覆盖“先渲染后被插入文档”的情况
+        onAsyncRender: ({ paneID, body, item }) => {
+          const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
+          if (!target) return;
+          try { ZoteroGraphItemPane[mountName](target, item); }
+          catch (e) { this.log('pane onAsyncRender failed: ' + e); }
+        },
+        onItemChange: ({ paneID, body, item }) => {
+          const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
+          try { ZoteroGraphItemPane[mountName](target, item); }
+          catch (e) { this.log('pane onItemChange failed: ' + e); }
+        }
+      };
+      try {
+        const key = Zotero.ItemPaneManager.registerSection(options);
+        this.log('section ' + paneID + ' registered key=' + key);
+        if (key) this._paneKeys.push(key);
+      }
+      catch (e) {
+        this.log('section ' + paneID + ' registration failed: ' + e);
+      }
+    };
+
+    register('zotero-graph-references', '引用与施引', 'zotero-graph-refs-header',
+      'references', 'mountReferences');
+    register('zotero-graph-network', '关系图谱', 'zotero-graph-net-header',
+      'network', 'mountNetwork');
+    this._panesRegistered = true;
+  },
+
+  unregisterItemPanes() {
+    if (typeof Zotero.ItemPaneManager === 'undefined') return;
+    for (const key of this._paneKeys) {
+      try {
+        Zotero.ItemPaneManager.unregisterSection(key);
+      }
+      catch (e) {
+        this.log('unregisterSection ' + key + ' failed: ' + e);
+      }
+    }
+    this._paneKeys = [];
+    this._panesRegistered = false;
+  },
+
+  addToAllWindows() {
+    for (let win of Zotero.getMainWindows()) {
+      if (win.ZoteroPane) this.addToWindow(win);
+    }
+  },
+
+  removeFromWindow(window) {
+    if (!window || !window.document) return;
+    let doc = window.document;
+    const entry = this._menuHandlers.get(window);
+    if (entry) {
+      try { entry.popup.removeEventListener('popupshowing', entry.handler); }
+      catch (e) {}
+      this._menuHandlers.delete(window);
+    }
+    for (let id of this.addedElementIDs) {
+      doc.getElementById(id)?.remove();
+    }
+    doc.getElementById('zotero-graph-ftl')?.remove();
+  },
+
+  removeFromAllWindows() {
+    for (let win of Zotero.getMainWindows()) {
+      if (win.ZoteroPane) this.removeFromWindow(win);
+    }
+    this.addedElementIDs = [];
+  },
+
+  openGraph(window, options) {
+    const opts = options || {};
+    let selected = [];
+    try {
+      selected = Array.isArray(opts.items)
+        ? opts.items
+        : window.ZoteroPane.getSelectedItems().filter(item =>
+          item && typeof item.isRegularItem === 'function' && item.isRegularItem()
+        );
+    }
+    catch (e) {
+      this.log('getSelectedItems failed: ' + e);
+    }
+    const itemIDs = selected
+      .map(item => item.id)
+      .filter(id => Number.isInteger(id));
+    const itemID = itemIDs.length ? itemIDs[0] : null;
+    const dialogRoot = this.chromeRegistered ? 'chrome://zotero-graph/' : this.rootURI;
+    const dialogURI = dialogRoot + 'content/graph.xhtml';
+    this.log('openGraph dialog=' + dialogURI + ' items=' + itemIDs.length);
+
+    const configuredProvider = this.getPref('provider', 'openalex');
+    const apiKey = this.getPref('apiKey', '');
+    // 无 Key 时强制 OpenAlex；避免旧设置/旧窗口参数把生成流程拉回必然 429 的 S2。
+    const effectiveProvider = configuredProvider === 'semanticScholar' && apiKey
+      ? 'semanticScholar'
+      : 'openalex';
+    const args = {
+      itemID,
+      itemIDs,
+      // 右键菜单入口直接开跑；「查看」菜单入口只预填，由用户点「生成图谱」
+      autoBuild: !!opts.autoBuild,
+      provider: effectiveProvider,
+      // 模块必须用插件文件根路径加载：chrome:// 包只注册了 content provider，
+      // modules/*.js 不在 chrome URL 下，传 chrome 根会导致 loadSubScript 失败。
+      rootURI: this.rootURI,
+      scriptRoot: this.rootURI,
+      dialogRoot
+    };
+    try {
+      window.openDialog(
+        dialogURI,
+        'zotero-graph-window',
+        'chrome,centerscreen,resizable=yes,width=1120,height=760',
+        args
+      );
+      this.log('openDialog returned');
+    }
+    catch (e) {
+      this.log('openDialog failed via chrome URL, retry file URL: ' + e);
+      try {
+        window.openDialog(
+          this.rootURI + 'content/graph.xhtml',
+          'zotero-graph-window',
+          'chrome,centerscreen,resizable=yes,width=1120,height=760',
+          args
+        );
+      }
+      catch (e2) {
+        this.log('openDialog failed via file URL: ' + e2);
+      }
+    }
+  }
+};
+
+function winHasPane(win) {
+  return !!(win && win.ZoteroPane);
+}

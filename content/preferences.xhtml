@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<vbox xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      xmlns:html="http://www.w3.org/1999/xhtml">
+  <groupbox>
+    <label><html:h2>Zotero Graph Links</html:h2></label>
+    <html:p>Generate a Connected Papers-style related-paper graph from the selected Zotero item.</html:p>
+    <html:p>OpenAlex 免 API Key，建议使用。选择 Semantic Scholar 但未填写 API Key 时会自动降级到 OpenAlex。</html:p>
+
+    <html:label for="zg-provider">Data source</html:label>
+    <html:select id="zg-provider" preference="extensions.zotero-graph.provider">
+      <html:option value="openalex" label="OpenAlex (no API key, recommended)"/>
+      <html:option value="semanticScholar" label="Semantic Scholar (requires API key; otherwise falls back to OpenAlex)"/>
+    </html:select>
+
+    <html:label for="zg-api-key">Semantic Scholar API key (optional; only used with Semantic Scholar source)</html:label>
+    <html:input id="zg-api-key" type="text" preference="extensions.zotero-graph.apiKey"/>
+
+    <html:label for="zg-scope">Library scope for “already in library” check</html:label>
+    <html:select id="zg-scope" preference="extensions.zotero-graph.scope">
+      <html:option value="currentLibrary" label="Current library / selected libraries"/>
+      <html:option value="allLibraries" label="All libraries"/>
+    </html:select>
+
+    <html:label for="zg-max-candidates">Candidate pool size (default 60)</html:label>
+    <html:input id="zg-max-candidates" type="number" min="20" max="150" preference="extensions.zotero-graph.maxCandidates"/>
+
+    <html:label for="zg-max-citing">Citing papers sampled for co-citation (default 20)</html:label>
+    <html:input id="zg-max-citing" type="number" min="0" max="60" preference="extensions.zotero-graph.maxCitingPapers"/>
+
+    <html:label for="zg-max-nodes">Maximum nodes in graph (default 60)</html:label>
+    <html:input id="zg-max-nodes" type="number" min="10" max="120" preference="extensions.zotero-graph.maxNodes"/>
+
+    <html:label for="zg-min-shared">Minimum shared references/citations for an edge (default 2)</html:label>
+    <html:input id="zg-min-shared" type="number" min="1" max="10" preference="extensions.zotero-graph.minShared"/>
+
+    <html:label for="zg-cache-days">Cache lifetime in days (default 14)</html:label>
+    <html:input id="zg-cache-days" type="number" min="0" max="90" preference="extensions.zotero-graph.cacheDays"/>
+  </groupbox>
+</vbox>

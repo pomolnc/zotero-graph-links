@@ -1,0 +1,20 @@
+# 构建产物（xpi 与临时截图；真机证据已归档到 docs/assets/verification/）
+build/
+*.xpi
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 临时与日志
+*.log
+*.tmp

@@ -1,0 +1,32 @@
+# Changelog
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
+
+## [0.1.0] - 2026-12-11
+
+首个可用版本，在 Zotero 10.0.6（Windows 11）真机验证。
+
+### 新增
+
+- 条目列表右键菜单"生成文献关联图谱…"：选中 1 条或多条即可触发，开窗后自动开始生成；未选中/只选笔记时隐藏并禁用。
+- 条目窗口两个栏目："引用与施引"（分类列表、方向/库内徽标、按需抓取）、"关系图谱"（种子轮毂 + 左右两列 SVG）。
+- 引用/施引持久化：`<ProfD>/zotero-graph-relations.json`，按 `<libraryID>-<itemKey>` 分桶，每条记录标注 `type/relation/direction/label` 与本地匹配结果。
+- 独立图谱窗口：多种子构图、力导向布局、最短路径高亮、关键字与库内状态筛选、CSV/SVG 导出、条目导入。
+- 双数据源：OpenAlex（默认，免 key）+ Semantic Scholar（可选，需 key），主源失败自动回退。
+- 图谱窗口自带 `--zg-*` 主题令牌，跟随 Zotero 外观偏好（深色/浅色/跟随系统）实时切换。
+
+### 修复
+
+- 条目面板有数据、右键生成图谱却报"没有可用的参考文献/施引文献"：`normalize()` 改为幂等，候选池改走 `candidatesFromRaw()`，并新增本地兜底构图。
+- 图谱窗口空白：`registerChrome` 注册根改为 `rootURI + 'content/'`，弹窗内二次 `loadSubScript` 并显示可见错误条。
+- 点击"生成图谱"无可见变化：网络层改用 `Zotero.HTTP.request`，进度与错误写入画布中央横幅。
+- 暗色主题下文字不可读：弃用 Zotero 7 已移除的设计令牌。
+- 拖拽过的节点不响应力参数：力参数变化时 `unpinAll()`。
+- 栏目正文空白：FTL header 改为只写属性形式。
+- 离线 `demo.html` 有节点无连线：数据补 `id` 字段。
+
+### 已知限制
+
+- 共引为邻域近似（抽样 `maxCitingPapers` 篇施引文献），非全库共引。
+- 记录不同步到其他设备；"疑似"匹配不自动合并。
+- 未实现摘要 embedding 与 PNG 导出。

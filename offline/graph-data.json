@@ -1,0 +1,3304 @@
+{
+  "seedId": "W2626778328",
+  "seedTitle": "Attention Is All You Need",
+  "nodes": [
+    {
+      "paperId": "W2626778328",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1706.03762",
+        "OpenAlexID": "W2626778328"
+      },
+      "title": "Attention Is All You Need",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Ashish Vaswani"
+        },
+        {
+          "name": "Noam Shazeer"
+        },
+        {
+          "name": "Niki Jitendra Parmar"
+        },
+        {
+          "name": "Jakob Uszkoreit"
+        },
+        {
+          "name": "Llion Jones"
+        },
+        {
+          "name": "Aidan N. Gomez"
+        },
+        {
+          "name": "Łukasz Kaiser"
+        },
+        {
+          "name": "Illia Polosukhin"
+        }
+      ],
+      "citationCount": 131663,
+      "venue": "neural information processing systems",
+      "url": "https://openalex.org/W2626778328",
+      "relation": "seed",
+      "id": "W2626778328"
+    },
+    {
+      "paperId": "W2525778437",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1609.08144",
+        "OpenAlexID": "W2525778437"
+      },
+      "title": "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation",
+      "year": 2016,
+      "authors": [
+        {
+          "name": "Yonghui Wu"
+        },
+        {
+          "name": "Mike Schuster"
+        },
+        {
+          "name": "Zhifeng Chen"
+        },
+        {
+          "name": "Quoc Viet Le"
+        },
+        {
+          "name": "Mohammad Norouzi"
+        },
+        {
+          "name": "Wolfgang Macherey"
+        },
+        {
+          "name": "Maxim Krikun"
+        },
+        {
+          "name": "Yuan Jie Cao"
+        }
+      ],
+      "citationCount": 9633,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2525778437",
+      "relation": "reference",
+      "id": "W2525778437"
+    },
+    {
+      "paperId": "W2581624817",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1701.06538",
+        "OpenAlexID": "W2581624817"
+      },
+      "title": "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Noam Shazeer"
+        },
+        {
+          "name": "Azalia Mirhoseini"
+        },
+        {
+          "name": "Krzysztof Maziarz"
+        },
+        {
+          "name": "Andy Davis"
+        },
+        {
+          "name": "Quoc Viet Le"
+        },
+        {
+          "name": "Geoffrey E. Hinton"
+        },
+        {
+          "name": "Jeff Dean"
+        }
+      ],
+      "citationCount": 7681,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2581624817",
+      "relation": "reference",
+      "id": "W2581624817"
+    },
+    {
+      "paperId": "W2613904329",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1705.03122",
+        "OpenAlexID": "W2613904329"
+      },
+      "title": "Convolutional Sequence to Sequence Learning",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Jonas Gehring"
+        },
+        {
+          "name": "Michael Auli"
+        },
+        {
+          "name": "David Grangier"
+        },
+        {
+          "name": "Denis Yarats"
+        },
+        {
+          "name": "Yann Dauphin"
+        }
+      ],
+      "citationCount": 4186,
+      "venue": "International Conference on Machine Learning",
+      "url": "https://openalex.org/W2613904329",
+      "relation": "reference",
+      "id": "W2613904329"
+    },
+    {
+      "paperId": "W2766453196",
+      "externalIds": {
+        "DOI": "10.17863/cam.48429",
+        "OpenAlexID": "W2766453196"
+      },
+      "title": "Graph Attention Networks",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Petar Veličković"
+        },
+        {
+          "name": "Arantxa Casanova"
+        },
+        {
+          "name": "Píetro Lió"
+        },
+        {
+          "name": "Guillem Cucurull"
+        },
+        {
+          "name": "Adriana Romero"
+        },
+        {
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "citationCount": 25196,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2766453196",
+      "relation": "citation",
+      "id": "W2766453196"
+    },
+    {
+      "paperId": "W2130942839",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1409.3215",
+        "OpenAlexID": "W2130942839"
+      },
+      "title": "Sequence to Sequence Learning with Neural Networks",
+      "year": 2014,
+      "authors": [
+        {
+          "name": "Ilya Sutskever"
+        },
+        {
+          "name": "Oriol Vinyals"
+        },
+        {
+          "name": "Quoc Viet Le"
+        }
+      ],
+      "citationCount": 21024,
+      "venue": "neural information processing systems",
+      "url": "https://openalex.org/W2130942839",
+      "relation": "reference",
+      "id": "W2130942839"
+    },
+    {
+      "paperId": "W1924770834",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1412.3555",
+        "OpenAlexID": "W1924770834"
+      },
+      "title": "Empirical Evaluation of Gated Recurrent Neural Networks on Sequence Modeling",
+      "year": 2014,
+      "authors": [
+        {
+          "name": "Junyoung Chung"
+        },
+        {
+          "name": "Çağlar Gülçehre"
+        },
+        {
+          "name": "Kyunghyun Cho"
+        },
+        {
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "citationCount": 20952,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W1924770834",
+      "relation": "reference",
+      "id": "W1924770834"
+    },
+    {
+      "paperId": "W4362515116",
+      "externalIds": {
+        "DOI": "10.1007/s11704-026-60308-3",
+        "OpenAlexID": "W4362515116"
+      },
+      "title": "A Survey of Large Language Models",
+      "year": 2026,
+      "authors": [
+        {
+          "name": "Wayne Xin Zhao"
+        },
+        {
+          "name": "Kun Zhou"
+        },
+        {
+          "name": "Junyi Li"
+        },
+        {
+          "name": "Tianyi Tang"
+        },
+        {
+          "name": "Zican Dong"
+        },
+        {
+          "name": "Yupeng Hou"
+        },
+        {
+          "name": "Beichen Zhang"
+        },
+        {
+          "name": "Yingqian Min"
+        }
+      ],
+      "citationCount": 9266,
+      "venue": "Frontiers of Computer Science",
+      "url": "https://openalex.org/W4362515116",
+      "relation": "citation",
+      "id": "W4362515116"
+    },
+    {
+      "paperId": "W2133564696",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1409.0473",
+        "OpenAlexID": "W2133564696"
+      },
+      "title": "Neural Machine Translation by Jointly Learning to Align and Translate",
+      "year": 2014,
+      "authors": [
+        {
+          "name": "Dzmitry Bahdanau"
+        },
+        {
+          "name": "Kyunghyun Cho"
+        },
+        {
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "citationCount": 28506,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2133564696",
+      "relation": "reference",
+      "id": "W2133564696"
+    },
+    {
+      "paperId": "W3037932933",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1607.06450",
+        "OpenAlexID": "W3037932933"
+      },
+      "title": "Layer Normalization",
+      "year": 2016,
+      "authors": [
+        {
+          "name": "Jimmy Lei Ba"
+        },
+        {
+          "name": "Jamie Kiros"
+        },
+        {
+          "name": "Geoffrey E. Hinton"
+        }
+      ],
+      "citationCount": 15516,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W3037932933",
+      "relation": "reference",
+      "id": "W3037932933"
+    },
+    {
+      "paperId": "W2597655663",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1703.03130",
+        "OpenAlexID": "W2597655663"
+      },
+      "title": "A Structured Self-attentive Sentence Embedding",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Zhouhan Lin"
+        },
+        {
+          "name": "Minwei Feng"
+        },
+        {
+          "name": "Cícero Nogueira dos Santos"
+        },
+        {
+          "name": "Mo Yu"
+        },
+        {
+          "name": "Bing Xiang"
+        },
+        {
+          "name": "Bowen Zhou"
+        },
+        {
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "citationCount": 2780,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2597655663",
+      "relation": "reference",
+      "id": "W2597655663"
+    },
+    {
+      "paperId": "W3195577433",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2108.07258",
+        "OpenAlexID": "W3195577433"
+      },
+      "title": "On the Opportunities and Risks of Foundation Models",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "Rishi Bommasani"
+        },
+        {
+          "name": "Drew A. Hudson"
+        },
+        {
+          "name": "Ehsan Adeli"
+        },
+        {
+          "name": "Russ Biagio Altman"
+        },
+        {
+          "name": "Simran Arora"
+        },
+        {
+          "name": "Sydney von Arx"
+        },
+        {
+          "name": "Michael S. Bernstein"
+        },
+        {
+          "name": "Jeannette Bohg"
+        }
+      ],
+      "citationCount": 13281,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W3195577433",
+      "relation": "citation",
+      "id": "W3195577433"
+    },
+    {
+      "paperId": "W1816313093",
+      "externalIds": {
+        "DOI": "10.18653/v1/p16-1162",
+        "OpenAlexID": "W1816313093"
+      },
+      "title": "Neural Machine Translation of Rare Words with Subword Units",
+      "year": 2016,
+      "authors": [
+        {
+          "name": "Rico Sennrich"
+        },
+        {
+          "name": "Barry Haddow"
+        },
+        {
+          "name": "Alexandra Birch"
+        }
+      ],
+      "citationCount": 11071,
+      "venue": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+      "url": "https://openalex.org/W1816313093",
+      "relation": "reference",
+      "id": "W1816313093"
+    },
+    {
+      "paperId": "W3152893301",
+      "externalIds": {
+        "DOI": "10.1016/j.aiopen.2021.01.001",
+        "OpenAlexID": "W3152893301"
+      },
+      "title": "Graph neural networks: A review of methods and applications",
+      "year": 2020,
+      "authors": [
+        {
+          "name": "Jie Zhou"
+        },
+        {
+          "name": "Ganqu Cui"
+        },
+        {
+          "name": "Shengding Hu"
+        },
+        {
+          "name": "Zhengyan Zhang"
+        },
+        {
+          "name": "Cheng Hong Yang"
+        },
+        {
+          "name": "Zhiyuan Liu"
+        },
+        {
+          "name": "Lifeng Wang"
+        },
+        {
+          "name": "Changcheng Li"
+        }
+      ],
+      "citationCount": 9536,
+      "venue": "AI Open",
+      "url": "https://openalex.org/W3152893301",
+      "relation": "citation",
+      "id": "W3152893301"
+    },
+    {
+      "paperId": "W1810943226",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1308.0850",
+        "OpenAlexID": "W1810943226"
+      },
+      "title": "Generating Sequences With Recurrent Neural Networks",
+      "year": 2013,
+      "authors": [
+        {
+          "name": "Alex Graves"
+        }
+      ],
+      "citationCount": 4923,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W1810943226",
+      "relation": "reference",
+      "id": "W1810943226"
+    },
+    {
+      "paperId": "W4384071683",
+      "externalIds": {
+        "DOI": "10.1038/s41586-023-06291-2",
+        "OpenAlexID": "W4384071683"
+      },
+      "title": "Large language models encode clinical knowledge",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Karan Singhal"
+        },
+        {
+          "name": "Shekoofeh Azizi"
+        },
+        {
+          "name": "Tao Tu"
+        },
+        {
+          "name": "S. Sara Mahdavi"
+        },
+        {
+          "name": "Jason Wei"
+        },
+        {
+          "name": "Hyung Won Chung"
+        },
+        {
+          "name": "Nathan Scales"
+        },
+        {
+          "name": "Ajay Kumar Tanwani"
+        }
+      ],
+      "citationCount": 7876,
+      "venue": "Nature",
+      "url": "https://openalex.org/W4384071683",
+      "relation": "citation",
+      "id": "W4384071683"
+    },
+    {
+      "paperId": "W4391876619",
+      "externalIds": {
+        "DOI": "10.1162/tacl_a_00638",
+        "OpenAlexID": "W4391876619"
+      },
+      "title": "Lost in the Middle: How Language Models Use Long Contexts",
+      "year": 2024,
+      "authors": [
+        {
+          "name": "Nelson F. Liu"
+        },
+        {
+          "name": "Kevin Lin"
+        },
+        {
+          "name": "John Hewitt"
+        },
+        {
+          "name": "Ashwin Paranjape"
+        },
+        {
+          "name": "Michele Bevilacqua"
+        },
+        {
+          "name": "Fabio Petroni"
+        },
+        {
+          "name": "Percy Liang"
+        }
+      ],
+      "citationCount": 7587,
+      "venue": "Transactions of the Association for Computational Linguistics",
+      "url": "https://openalex.org/W4391876619",
+      "relation": "citation",
+      "id": "W4391876619"
+    },
+    {
+      "paperId": "W2963091558",
+      "externalIds": {
+        "DOI": "10.1109/cvpr.2018.00813",
+        "OpenAlexID": "W2963091558"
+      },
+      "title": "Non-local Neural Networks",
+      "year": 2018,
+      "authors": [
+        {
+          "name": "Xiaolong Wang"
+        },
+        {
+          "name": "Ross Girshick"
+        },
+        {
+          "name": "Abhinav Gupta"
+        },
+        {
+          "name": "Kaiming He"
+        }
+      ],
+      "citationCount": 13441,
+      "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      "url": "https://openalex.org/W2963091558",
+      "relation": "citation",
+      "id": "W2963091558"
+    },
+    {
+      "paperId": "W4388979610",
+      "externalIds": {
+        "DOI": "10.1016/j.neucom.2023.127063",
+        "OpenAlexID": "W4388979610"
+      },
+      "title": "RoFormer: Enhanced transformer with Rotary Position Embedding",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Jianlin Su"
+        },
+        {
+          "name": "Murtadha Ahmed"
+        },
+        {
+          "name": "Yu Lu"
+        },
+        {
+          "name": "Shengfeng Pan"
+        },
+        {
+          "name": "Bo Wen"
+        },
+        {
+          "name": "Yunfeng Liu"
+        }
+      ],
+      "citationCount": 8324,
+      "venue": "Neurocomputing",
+      "url": "https://openalex.org/W4388979610",
+      "relation": "citation",
+      "id": "W4388979610"
+    },
+    {
+      "paperId": "W2194775991",
+      "externalIds": {
+        "DOI": "10.1109/cvpr.2016.90",
+        "OpenAlexID": "W2194775991"
+      },
+      "title": "Deep Residual Learning for Image Recognition",
+      "year": 2016,
+      "authors": [
+        {
+          "name": "Kaiming He"
+        },
+        {
+          "name": "Xiangyu Zhang"
+        },
+        {
+          "name": "Shaoqing Ren"
+        },
+        {
+          "name": "Jian Sun"
+        }
+      ],
+      "citationCount": 294751,
+      "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      "url": "https://openalex.org/W2194775991",
+      "relation": "reference",
+      "id": "W2194775991"
+    },
+    {
+      "paperId": "W2964121744",
+      "externalIds": {
+        "DOI": "",
+        "OpenAlexID": "W2964121744"
+      },
+      "title": "Adam: A Method for Stochastic Optimization",
+      "year": 2015,
+      "authors": [
+        {
+          "name": "D.P. Kingma"
+        },
+        {
+          "name": "L.J. Ba"
+        }
+      ],
+      "citationCount": 140868,
+      "venue": "UvA-DARE (University of Amsterdam)",
+      "url": "https://openalex.org/W2964121744",
+      "relation": "reference",
+      "id": "W2964121744"
+    },
+    {
+      "paperId": "W2064675550",
+      "externalIds": {
+        "DOI": "10.1162/neco.1997.9.8.1735",
+        "OpenAlexID": "W2064675550"
+      },
+      "title": "Long Short-Term Memory",
+      "year": 1997,
+      "authors": [
+        {
+          "name": "Sepp Hochreiter"
+        },
+        {
+          "name": "Jürgen Schmidhuber"
+        }
+      ],
+      "citationCount": 138283,
+      "venue": "Neural Computation",
+      "url": "https://openalex.org/W2064675550",
+      "relation": "reference",
+      "id": "W2064675550"
+    },
+    {
+      "paperId": "W2095705004",
+      "externalIds": {
+        "DOI": "",
+        "OpenAlexID": "W2095705004"
+      },
+      "title": "Dropout: a simple way to prevent neural networks from overfitting",
+      "year": 2014,
+      "authors": [
+        {
+          "name": "Nitish Srivastava"
+        },
+        {
+          "name": "Geoffrey E. Hinton"
+        },
+        {
+          "name": "Alex Krizhevsky"
+        },
+        {
+          "name": "Ilya Sutskever"
+        },
+        {
+          "name": "Ruslan Salakhutdinov"
+        }
+      ],
+      "citationCount": 52802,
+      "venue": "Journal of Machine Learning Research",
+      "url": "https://openalex.org/W2095705004",
+      "relation": "reference",
+      "id": "W2095705004"
+    },
+    {
+      "paperId": "W3138516171",
+      "externalIds": {
+        "DOI": "10.1109/iccv48922.2021.00986",
+        "OpenAlexID": "W3138516171"
+      },
+      "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "Ze Liu"
+        },
+        {
+          "name": "Yutong Lin"
+        },
+        {
+          "name": "Yue Cao"
+        },
+        {
+          "name": "Han Hu"
+        },
+        {
+          "name": "Yixuan Wei"
+        },
+        {
+          "name": "Zheng Zhang"
+        },
+        {
+          "name": "Stephen Ching-Feng Lin"
+        },
+        {
+          "name": "Baining Guo"
+        }
+      ],
+      "citationCount": 51491,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+      "url": "https://openalex.org/W3138516171",
+      "relation": "citation",
+      "id": "W3138516171"
+    },
+    {
+      "paperId": "W3030520226",
+      "externalIds": {
+        "DOI": "10.1007/978-3-030-58452-8_13",
+        "OpenAlexID": "W3030520226"
+      },
+      "title": "End-to-End Object Detection with Transformers",
+      "year": 2020,
+      "authors": [
+        {
+          "name": "Nicolas Carion"
+        },
+        {
+          "name": "Francisco Massa"
+        },
+        {
+          "name": "Gabriel Synnaeve"
+        },
+        {
+          "name": "Nicolas Usunier"
+        },
+        {
+          "name": "Alexander Kirillov"
+        },
+        {
+          "name": "Sergey Zagoruyko"
+        }
+      ],
+      "citationCount": 27018,
+      "venue": "Lecture notes in computer science",
+      "url": "https://openalex.org/W3030520226",
+      "relation": "citation",
+      "id": "W3030520226"
+    },
+    {
+      "paperId": "W3119786062",
+      "externalIds": {
+        "DOI": "",
+        "OpenAlexID": "W3119786062"
+      },
+      "title": "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "Alexey Dosovitskiy"
+        },
+        {
+          "name": "Lucas Beyer"
+        },
+        {
+          "name": "Alexander Kolesnikov"
+        },
+        {
+          "name": "Dirk Weissenborn"
+        },
+        {
+          "name": "Xiaohua Zhai"
+        },
+        {
+          "name": "Thomas Unterthiner"
+        },
+        {
+          "name": "Mostafa Dehghani"
+        },
+        {
+          "name": "Matthias Minderer"
+        }
+      ],
+      "citationCount": 24567,
+      "venue": "International Conference on Learning Representations",
+      "url": "https://openalex.org/W3119786062",
+      "relation": "citation",
+      "id": "W3119786062"
+    },
+    {
+      "paperId": "W4312443924",
+      "externalIds": {
+        "DOI": "10.1109/cvpr52688.2022.01167",
+        "OpenAlexID": "W4312443924"
+      },
+      "title": "A ConvNet for the 2020s",
+      "year": 2022,
+      "authors": [
+        {
+          "name": "Zhuang Liu"
+        },
+        {
+          "name": "Hanzi Mao"
+        },
+        {
+          "name": "Chao-Yuan Wu"
+        },
+        {
+          "name": "Christoph Feichtenhofer"
+        },
+        {
+          "name": "Trevor Darrell"
+        },
+        {
+          "name": "Saining Xie"
+        }
+      ],
+      "citationCount": 15093,
+      "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      "url": "https://openalex.org/W4312443924",
+      "relation": "citation",
+      "id": "W4312443924"
+    },
+    {
+      "paperId": "W3159481202",
+      "externalIds": {
+        "DOI": "10.1109/iccv48922.2021.00951",
+        "OpenAlexID": "W3159481202"
+      },
+      "title": "Emerging Properties in Self-Supervised Vision Transformers",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "Mathilde Caron"
+        },
+        {
+          "name": "Hugo Touvron"
+        },
+        {
+          "name": "Ishan Misra"
+        },
+        {
+          "name": "Hervé Jeǵou"
+        },
+        {
+          "name": "Julien Mairal"
+        },
+        {
+          "name": "Piotr Bojanowski"
+        },
+        {
+          "name": "Armand Joulin"
+        }
+      ],
+      "citationCount": 13169,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+      "url": "https://openalex.org/W3159481202",
+      "relation": "citation",
+      "id": "W3159481202"
+    },
+    {
+      "paperId": "W2950635152",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1406.1078",
+        "OpenAlexID": "W2950635152"
+      },
+      "title": "Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation",
+      "year": 2014,
+      "authors": [
+        {
+          "name": "Kyunghyun Cho"
+        },
+        {
+          "name": "Bart van Merriënboer"
+        },
+        {
+          "name": "Çağlar Gülçehre"
+        },
+        {
+          "name": "Dzmitry Bahdanau"
+        },
+        {
+          "name": "Fethi Bougares"
+        },
+        {
+          "name": "Holger Schwenk"
+        },
+        {
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "citationCount": 11865,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2950635152",
+      "relation": "reference",
+      "id": "W2950635152"
+    },
+    {
+      "paperId": "W2086187432",
+      "externalIds": {
+        "DOI": "10.1038/nature05058",
+        "OpenAlexID": "W2086187432"
+      },
+      "title": "The origins and the future of microfluidics",
+      "year": 2006,
+      "authors": [
+        {
+          "name": "George M. Whitesides"
+        }
+      ],
+      "citationCount": 11606,
+      "venue": "Nature",
+      "url": "https://openalex.org/W2086187432",
+      "relation": "reference",
+      "id": "W2086187432"
+    },
+    {
+      "paperId": "W4390872297",
+      "externalIds": {
+        "DOI": "10.1109/iccv51070.2023.00387",
+        "OpenAlexID": "W4390872297"
+      },
+      "title": "Scalable Diffusion Models with Transformers",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "William Peebles"
+        },
+        {
+          "name": "Saining Xie"
+        }
+      ],
+      "citationCount": 10913,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+      "url": "https://openalex.org/W4390872297",
+      "relation": "citation",
+      "id": "W4390872297"
+    },
+    {
+      "paperId": "W4224308101",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2204.02311",
+        "OpenAlexID": "W4224308101"
+      },
+      "title": "PaLM: Scaling Language Modeling with Pathways",
+      "year": 2022,
+      "authors": [
+        {
+          "name": "Aakanksha Chowdhery"
+        },
+        {
+          "name": "Sharan Narang"
+        },
+        {
+          "name": "Jacob Devlin"
+        },
+        {
+          "name": "Maarten Bosma"
+        },
+        {
+          "name": "Gaurav Mishra"
+        },
+        {
+          "name": "Adam Roberts"
+        },
+        {
+          "name": "Paul R. Barham"
+        },
+        {
+          "name": "Hyung Won Chung"
+        }
+      ],
+      "citationCount": 9355,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W4224308101",
+      "relation": "citation",
+      "id": "W4224308101"
+    },
+    {
+      "paperId": "W2913946806",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1902.00751",
+        "OpenAlexID": "W2913946806"
+      },
+      "title": "Parameter-Efficient Transfer Learning for NLP",
+      "year": 2019,
+      "authors": [
+        {
+          "name": "Neil Houlsby"
+        },
+        {
+          "name": "Andrei Giurgiu"
+        },
+        {
+          "name": "Stanisław Jastrzȩbski"
+        },
+        {
+          "name": "Bruna Morrone"
+        },
+        {
+          "name": "Quentin de Laroussilhe"
+        },
+        {
+          "name": "Andréa Gesmundo"
+        },
+        {
+          "name": "Mona Attariyan"
+        },
+        {
+          "name": "Sylvain Gelly"
+        }
+      ],
+      "citationCount": 8631,
+      "venue": "International Conference on Machine Learning",
+      "url": "https://openalex.org/W2913946806",
+      "relation": "citation",
+      "id": "W2913946806"
+    },
+    {
+      "paperId": "W2020438216",
+      "externalIds": {
+        "DOI": "10.1103/revmodphys.77.977",
+        "OpenAlexID": "W2020438216"
+      },
+      "title": "Microfluidics: Fluid physics at the nanoliter scale",
+      "year": 2005,
+      "authors": [
+        {
+          "name": "Todd M. Squires"
+        },
+        {
+          "name": "Stephen R. Quake"
+        }
+      ],
+      "citationCount": 5225,
+      "venue": "Reviews of Modern Physics",
+      "url": "https://openalex.org/W2020438216",
+      "relation": "reference",
+      "id": "W2020438216"
+    },
+    {
+      "paperId": "W2949605076",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1512.00567",
+        "OpenAlexID": "W2949605076"
+      },
+      "title": "Rethinking the Inception Architecture for Computer Vision",
+      "year": 2015,
+      "authors": [
+        {
+          "name": "Christian Szegedy"
+        },
+        {
+          "name": "Vincent Vanhoucke"
+        },
+        {
+          "name": "Sergey Ioffe"
+        },
+        {
+          "name": "Jonathon Shlens"
+        },
+        {
+          "name": "Zbigniew Wojna"
+        }
+      ],
+      "citationCount": 3057,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2949605076",
+      "relation": "reference",
+      "id": "W2949605076"
+    },
+    {
+      "paperId": "W2949335953",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.1508.04025",
+        "OpenAlexID": "W2949335953"
+      },
+      "title": "Effective Approaches to Attention-based Neural Machine Translation",
+      "year": 2015,
+      "authors": [
+        {
+          "name": "Minh-Thang Luong"
+        },
+        {
+          "name": "Hieu Pham"
+        },
+        {
+          "name": "Christopher D. Manning"
+        }
+      ],
+      "citationCount": 2726,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W2949335953",
+      "relation": "reference",
+      "id": "W2949335953"
+    },
+    {
+      "paperId": "W2612519453",
+      "externalIds": {
+        "DOI": "10.7554/elife.27041",
+        "OpenAlexID": "W2612519453"
+      },
+      "title": "The Human Cell Atlas",
+      "year": 2017,
+      "authors": [
+        {
+          "name": "Aviv Regev"
+        },
+        {
+          "name": "Sarah Amalia Teichmann"
+        },
+        {
+          "name": "Eric S. Lander"
+        },
+        {
+          "name": "Ido Amit"
+        },
+        {
+          "name": "Christophe O. Benoist"
+        },
+        {
+          "name": "Ewan Birney"
+        },
+        {
+          "name": "Bernd Bodenmiller"
+        },
+        {
+          "name": "Peter J. Campbell"
+        }
+      ],
+      "citationCount": 2634,
+      "venue": "eLife",
+      "url": "https://openalex.org/W2612519453",
+      "relation": "reference",
+      "id": "W2612519453"
+    },
+    {
+      "paperId": "W2963341956",
+      "externalIds": {
+        "DOI": "10.18653/v1/n19-1423",
+        "OpenAlexID": "W2963341956"
+      },
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "year": 2019,
+      "authors": [
+        {
+          "name": "Jacob Devlin"
+        },
+        {
+          "name": "Ming-Wei Chang"
+        },
+        {
+          "name": "Kenton Lee"
+        },
+        {
+          "name": "Kristina Toutanova"
+        }
+      ],
+      "citationCount": 98643,
+      "venue": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)",
+      "url": "https://openalex.org/W2963341956",
+      "relation": "citation",
+      "id": "W2963341956"
+    },
+    {
+      "paperId": "W3177828909",
+      "externalIds": {
+        "DOI": "10.1038/s41586-021-03819-2",
+        "OpenAlexID": "W3177828909"
+      },
+      "title": "Highly accurate protein structure prediction with AlphaFold",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "John Jumper"
+        },
+        {
+          "name": "Richard Evans"
+        },
+        {
+          "name": "Alexander Pritzel"
+        },
+        {
+          "name": "Tim Green"
+        },
+        {
+          "name": "Michael Figurnov"
+        },
+        {
+          "name": "Olaf Ronneberger"
+        },
+        {
+          "name": "Kathryn Tunyasuvunakool"
+        },
+        {
+          "name": "Russ Bates"
+        }
+      ],
+      "citationCount": 51659,
+      "venue": "Nature",
+      "url": "https://openalex.org/W3177828909",
+      "relation": "citation",
+      "id": "W3177828909"
+    },
+    {
+      "paperId": "W4312933868",
+      "externalIds": {
+        "DOI": "10.1109/cvpr52688.2022.01042",
+        "OpenAlexID": "W4312933868"
+      },
+      "title": "High-Resolution Image Synthesis with Latent Diffusion Models",
+      "year": 2022,
+      "authors": [
+        {
+          "name": "Robin Rombach"
+        },
+        {
+          "name": "Andreas Blattmann"
+        },
+        {
+          "name": "Dominik Lorenz"
+        },
+        {
+          "name": "Patrick Esser"
+        },
+        {
+          "name": "Björn Ommer"
+        }
+      ],
+      "citationCount": 39560,
+      "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      "url": "https://openalex.org/W4312933868",
+      "relation": "citation",
+      "id": "W4312933868"
+    },
+    {
+      "paperId": "W4384918448",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2307.09288",
+        "OpenAlexID": "W4384918448"
+      },
+      "title": "Llama 2: Open Foundation and Fine-Tuned Chat Models",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Hugo Touvron"
+        },
+        {
+          "name": "Louis Martin"
+        },
+        {
+          "name": "Kevin Stone"
+        },
+        {
+          "name": "Peter Albert"
+        },
+        {
+          "name": "Amjad Almahairi"
+        },
+        {
+          "name": "Yasmine Babaei"
+        },
+        {
+          "name": "Nikolay Bashlykov"
+        },
+        {
+          "name": "Soumya Batra"
+        }
+      ],
+      "citationCount": 25180,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W4384918448",
+      "relation": "citation",
+      "id": "W4384918448"
+    },
+    {
+      "paperId": "W2981731882",
+      "externalIds": {
+        "DOI": "10.1016/j.inffus.2019.12.012",
+        "OpenAlexID": "W2981731882"
+      },
+      "title": "Explainable Artificial Intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI",
+      "year": 2019,
+      "authors": [
+        {
+          "name": "Alejandro Barredo Arrieta"
+        },
+        {
+          "name": "Natalia Díaz-Rodríguez"
+        },
+        {
+          "name": "Javier Del Ser"
+        },
+        {
+          "name": "Adrien Bennetot"
+        },
+        {
+          "name": "Siham Tabik"
+        },
+        {
+          "name": "Alberto Barbado"
+        },
+        {
+          "name": "Salvador García"
+        },
+        {
+          "name": "Sergio Gil-López"
+        }
+      ],
+      "citationCount": 16202,
+      "venue": "Information Fusion",
+      "url": "https://openalex.org/W2981731882",
+      "relation": "citation",
+      "id": "W2981731882"
+    },
+    {
+      "paperId": "W4390041933",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2312.11805",
+        "OpenAlexID": "W4390041933"
+      },
+      "title": "Gemini: A Family of Highly Capable Multimodal Models",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Gemini Robotics Team"
+        },
+        {
+          "name": "Rohan Anil"
+        },
+        {
+          "name": "Sebastian Borgeaud"
+        },
+        {
+          "name": "Jean-Baptiste Alayrac"
+        },
+        {
+          "name": "Jiahui Yu"
+        },
+        {
+          "name": "Radu Soricut"
+        },
+        {
+          "name": "Johan Schalkwyk"
+        },
+        {
+          "name": "Andrew M. Dai"
+        }
+      ],
+      "citationCount": 13279,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W4390041933",
+      "relation": "citation",
+      "id": "W4390041933"
+    },
+    {
+      "paperId": "W4224035735",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2204.06125",
+        "OpenAlexID": "W4224035735"
+      },
+      "title": "Hierarchical Text-Conditional Image Generation with CLIP Latents",
+      "year": 2022,
+      "authors": [
+        {
+          "name": "Ramesh, Aditya"
+        },
+        {
+          "name": "Prafulla Dhariwal"
+        },
+        {
+          "name": "Alex Nichol"
+        },
+        {
+          "name": "Casey Chu"
+        },
+        {
+          "name": "Mark I-Cheng Chen"
+        }
+      ],
+      "citationCount": 11194,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W4224035735",
+      "relation": "citation",
+      "id": "W4224035735"
+    },
+    {
+      "paperId": "W2911489562",
+      "externalIds": {
+        "DOI": "10.1093/bioinformatics/btz682",
+        "OpenAlexID": "W2911489562"
+      },
+      "title": "BioBERT: a pre-trained biomedical language representation model for biomedical text mining",
+      "year": 2019,
+      "authors": [
+        {
+          "name": "Jinhyuk Lee"
+        },
+        {
+          "name": "Wonjin Yoon"
+        },
+        {
+          "name": "Sungdong Kim"
+        },
+        {
+          "name": "Donghyeon Kim"
+        },
+        {
+          "name": "Sunkyu Kim"
+        },
+        {
+          "name": "Chan Ho So"
+        },
+        {
+          "name": "Jaewoo Kang"
+        }
+      ],
+      "citationCount": 10405,
+      "venue": "Bioinformatics",
+      "url": "https://openalex.org/W2911489562",
+      "relation": "citation",
+      "id": "W2911489562"
+    },
+    {
+      "paperId": "W4360620450",
+      "externalIds": {
+        "DOI": "10.1016/j.ijinfomgt.2023.102642",
+        "OpenAlexID": "W4360620450"
+      },
+      "title": "Opinion Paper: “So what if ChatGPT wrote it?” Multidisciplinary perspectives on opportunities, challenges and implications of generative conversational AI for research, practice and policy",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Yogesh Kumar Dwivedi"
+        },
+        {
+          "name": "Nir Kshetri"
+        },
+        {
+          "name": "Laurie Hughes"
+        },
+        {
+          "name": "Emma Louise Slade"
+        },
+        {
+          "name": "Anand Jeyaraj"
+        },
+        {
+          "name": "Arpan Kumar Kar"
+        },
+        {
+          "name": "Abdullah Mohammed Baabdullah"
+        },
+        {
+          "name": "Alex A. Koohang"
+        }
+      ],
+      "citationCount": 9127,
+      "venue": "International Journal of Information Management",
+      "url": "https://openalex.org/W4360620450",
+      "relation": "citation",
+      "id": "W4360620450"
+    },
+    {
+      "paperId": "W4321232185",
+      "externalIds": {
+        "DOI": "10.1007/978-3-031-25066-8_9",
+        "OpenAlexID": "W4321232185"
+      },
+      "title": "Swin-Unet: Unet-Like Pure Transformer for Medical Image Segmentation",
+      "year": 2023,
+      "authors": [
+        {
+          "name": "Hu Cao"
+        },
+        {
+          "name": "Yueyue Wang"
+        },
+        {
+          "name": "Joy Chen"
+        },
+        {
+          "name": "Dongsheng Jiang"
+        },
+        {
+          "name": "Xiaopeng Zhang"
+        },
+        {
+          "name": "Qi Chuan Tian"
+        },
+        {
+          "name": "Manning Wang"
+        }
+      ],
+      "citationCount": 8503,
+      "venue": "Lecture notes in computer science",
+      "url": "https://openalex.org/W4321232185",
+      "relation": "citation",
+      "id": "W4321232185"
+    },
+    {
+      "paperId": "W3109585842",
+      "externalIds": {
+        "DOI": "10.1007/978-3-030-58452-8_24",
+        "OpenAlexID": "W3109585842"
+      },
+      "title": "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis",
+      "year": 2020,
+      "authors": [
+        {
+          "name": "Ben Mildenhall"
+        },
+        {
+          "name": "Pratul P. Srinivasan"
+        },
+        {
+          "name": "Matthew Tancik"
+        },
+        {
+          "name": "Jonathan T. Barron"
+        },
+        {
+          "name": "Ravi Ramamoorthi"
+        },
+        {
+          "name": "Ren Ng"
+        }
+      ],
+      "citationCount": 8373,
+      "venue": "Lecture notes in computer science",
+      "url": "https://openalex.org/W3109585842",
+      "relation": "citation",
+      "id": "W3109585842"
+    },
+    {
+      "paperId": "W3134642945",
+      "externalIds": {
+        "DOI": "10.48550/arxiv.2103.03874",
+        "OpenAlexID": "W3134642945"
+      },
+      "title": "Measuring Mathematical Problem Solving With the MATH Dataset",
+      "year": 2021,
+      "authors": [
+        {
+          "name": "Dan Hendrycks"
+        },
+        {
+          "name": "Collin Burns"
+        },
+        {
+          "name": "Saurav Kadavath"
+        },
+        {
+          "name": "Akul Arora"
+        },
+        {
+          "name": "Steven Basart"
+        },
+        {
+          "name": "Eric Tang"
+        },
+        {
+          "name": "Dawn Xiaodong Song"
+        },
+        {
+          "name": "Jacob Steinhardt"
+        }
+      ],
+      "citationCount": 8297,
+      "venue": "arXiv",
+      "url": "https://openalex.org/W3134642945",
+      "relation": "citation",
+      "id": "W3134642945"
+    },
+    {
+      "paperId": "W2955058313",
+      "externalIds": {
+        "DOI": "10.1109/cvpr.2019.00326",
+        "OpenAlexID": "W2955058313"
+      },
+      "title": "Dual Attention Network for Scene Segmentation",
+      "year": 2019,
+      "authors": [
+        {
+          "name": "Jun Fu"
+        },
+        {
+          "name": "Jing Liu"
+        },
+        {
+          "name": "Haijie Tian"
+        },
+        {
+          "name": "Yong Li"
+        },
+        {
+          "name": "Yongjun Bao"
+        },
+        {
+          "name": "Zhiwei Fang"
+        },
+        {
+          "name": "Hanqing Lu"
+        }
+      ],
+      "citationCount": 8288,
+      "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+      "url": "https://openalex.org/W2955058313",
+      "relation": "citation",
+      "id": "W2955058313"
+    }
+  ],
+  "edges": [
+    {
+      "source": "W2194775991",
+      "target": "W2964121744",
+      "sim": 0.1711,
+      "sharedRef": 0,
+      "sharedCite": 6,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W2064675550",
+      "sim": 0.1384,
+      "sharedRef": 1,
+      "sharedCite": 4,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W2963341956",
+      "sim": 0.2035,
+      "sharedRef": 0,
+      "sharedCite": 9,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W3119786062",
+      "sim": 0.1287,
+      "sharedRef": 4,
+      "sharedCite": 4,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W4312443924",
+      "sim": 0.072,
+      "sharedRef": 10,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W2963091558",
+      "sim": 0.1853,
+      "sharedRef": 9,
+      "sharedCite": 5,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W2955058313",
+      "sim": 0.0442,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W1810943226",
+      "sim": 0.0374,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2194775991",
+      "target": "W2949605076",
+      "sim": 0.1227,
+      "sharedRef": 8,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2964121744",
+      "target": "W2963341956",
+      "sim": 0.0892,
+      "sharedRef": 0,
+      "sharedCite": 4,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2964121744",
+      "target": "W4312933868",
+      "sim": 0.1805,
+      "sharedRef": 0,
+      "sharedCite": 3,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2964121744",
+      "target": "W3030520226",
+      "sim": 0.0963,
+      "sharedRef": 0,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2964121744",
+      "target": "W4388979610",
+      "sim": 0.1046,
+      "sharedRef": 0,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2064675550",
+      "target": "W2963341956",
+      "sim": 0.049,
+      "sharedRef": 0,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2064675550",
+      "target": "W2133564696",
+      "sim": 0.1861,
+      "sharedRef": 1,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2064675550",
+      "target": "W2766453196",
+      "sim": 0.2283,
+      "sharedRef": 0,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W3119786062",
+      "sim": 0.111,
+      "sharedRef": 2,
+      "sharedCite": 4,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2130942839",
+      "sim": 0.0692,
+      "sharedRef": 0,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2963091558",
+      "sim": 0.1395,
+      "sharedRef": 1,
+      "sharedCite": 5,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W3195577433",
+      "sim": 0.0332,
+      "sharedRef": 11,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2911489562",
+      "sim": 0.0549,
+      "sharedRef": 6,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2525778437",
+      "sim": 0.0935,
+      "sharedRef": 0,
+      "sharedCite": 3,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2913946806",
+      "sim": 0.1236,
+      "sharedRef": 15,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963341956",
+      "target": "W2597655663",
+      "sim": 0.0571,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2095705004",
+      "target": "W3195577433",
+      "sim": 0.0023,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3177828909",
+      "target": "W3030520226",
+      "sim": 0.0163,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3177828909",
+      "target": "W3119786062",
+      "sim": 0.0397,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3177828909",
+      "target": "W3159481202",
+      "sim": 0.0178,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3177828909",
+      "target": "W4390872297",
+      "sim": 0.015,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3177828909",
+      "target": "W2581624817",
+      "sim": 0.014,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W3030520226",
+      "sim": 0.1448,
+      "sharedRef": 12,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W3119786062",
+      "sim": 0.2205,
+      "sharedRef": 14,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W3037932933",
+      "sim": 0.1936,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W4312443924",
+      "sim": 0.211,
+      "sharedRef": 33,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W2963091558",
+      "sim": 0.1566,
+      "sharedRef": 7,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W3159481202",
+      "sim": 0.0352,
+      "sharedRef": 7,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W4224035735",
+      "sim": 0.0292,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W4390872297",
+      "sim": 0.0752,
+      "sharedRef": 12,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W3152893301",
+      "sim": 0.0199,
+      "sharedRef": 9,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W4321232185",
+      "sim": 0.0876,
+      "sharedRef": 11,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3138516171",
+      "target": "W2955058313",
+      "sim": 0.0297,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312933868",
+      "target": "W3037932933",
+      "sim": 0.0956,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312933868",
+      "target": "W4224035735",
+      "sim": 0.2374,
+      "sharedRef": 23,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312933868",
+      "target": "W4390872297",
+      "sim": 0.1602,
+      "sharedRef": 25,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312933868",
+      "target": "W2913946806",
+      "sim": 0.103,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312933868",
+      "target": "W3109585842",
+      "sim": 0.0107,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2766453196",
+      "sim": 0.308,
+      "sharedRef": 1,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2130942839",
+      "sim": 0.1874,
+      "sharedRef": 9,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W1924770834",
+      "sim": 0.1846,
+      "sharedRef": 7,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2950635152",
+      "sim": 0.1718,
+      "sharedRef": 8,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2525778437",
+      "sim": 0.1207,
+      "sharedRef": 8,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2581624817",
+      "sim": 0.1173,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W1810943226",
+      "sim": 0.0543,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2133564696",
+      "target": "W2949335953",
+      "sim": 0.0802,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W3119786062",
+      "sim": 0.1578,
+      "sharedRef": 7,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W4312443924",
+      "sim": 0.0725,
+      "sharedRef": 11,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W2963091558",
+      "sim": 0.2043,
+      "sharedRef": 6,
+      "sharedCite": 3,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W4321232185",
+      "sim": 0.0497,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W2955058313",
+      "sim": 0.129,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3030520226",
+      "target": "W2613904329",
+      "sim": 0.1063,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W2981731882",
+      "sim": 0.0032,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W2963091558",
+      "sim": 0.0802,
+      "sharedRef": 5,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W3152893301",
+      "sim": 0.0577,
+      "sharedRef": 20,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W2913946806",
+      "sim": 0.1793,
+      "sharedRef": 3,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W2581624817",
+      "sim": 0.163,
+      "sharedRef": 3,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2766453196",
+      "target": "W2597655663",
+      "sim": 0.023,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4390041933",
+      "sim": 0.0841,
+      "sharedRef": 20,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4224308101",
+      "sim": 0.1278,
+      "sharedRef": 27,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4362515116",
+      "sim": 0.0435,
+      "sharedRef": 58,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4360620450",
+      "sim": 0.0041,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W2913946806",
+      "sim": 0.1255,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4388979610",
+      "sim": 0.1261,
+      "sharedRef": 7,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4384071683",
+      "sim": 0.1952,
+      "sharedRef": 17,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384918448",
+      "target": "W4391876619",
+      "sim": 0.1714,
+      "sharedRef": 5,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W4312443924",
+      "sim": 0.0744,
+      "sharedRef": 11,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W2963091558",
+      "sim": 0.1594,
+      "sharedRef": 4,
+      "sharedCite": 3,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W3159481202",
+      "sim": 0.0525,
+      "sharedRef": 8,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W4224035735",
+      "sim": 0.0934,
+      "sharedRef": 3,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W4390872297",
+      "sim": 0.0628,
+      "sharedRef": 8,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W2911489562",
+      "sim": 0.0684,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W3152893301",
+      "sim": 0.0135,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W4321232185",
+      "sim": 0.062,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3119786062",
+      "target": "W2955058313",
+      "sim": 0.092,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W1924770834",
+      "sim": 0.1043,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W2950635152",
+      "sim": 0.0894,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W2525778437",
+      "sim": 0.082,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W1810943226",
+      "sim": 0.0681,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W2949605076",
+      "sim": 0.0365,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2130942839",
+      "target": "W2949335953",
+      "sim": 0.0452,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1924770834",
+      "target": "W2950635152",
+      "sim": 0.0932,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1924770834",
+      "target": "W1810943226",
+      "sim": 0.1167,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1924770834",
+      "target": "W2613904329",
+      "sim": 0.0561,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2981731882",
+      "target": "W2963091558",
+      "sim": 0.007,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2981731882",
+      "target": "W3195577433",
+      "sim": 0.0136,
+      "sharedRef": 23,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2981731882",
+      "target": "W3159481202",
+      "sim": 0.0048,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2981731882",
+      "target": "W4388979610",
+      "sim": 0.0033,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3037932933",
+      "target": "W1816313093",
+      "sim": 0.1015,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3037932933",
+      "target": "W2525778437",
+      "sim": 0.1135,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3037932933",
+      "target": "W2913946806",
+      "sim": 0.1511,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3037932933",
+      "target": "W2949605076",
+      "sim": 0.0334,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3037932933",
+      "target": "W2597655663",
+      "sim": 0.0467,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312443924",
+      "target": "W3159481202",
+      "sim": 0.0444,
+      "sharedRef": 9,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312443924",
+      "target": "W4390872297",
+      "sim": 0.0825,
+      "sharedRef": 13,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312443924",
+      "target": "W3152893301",
+      "sim": 0.0216,
+      "sharedRef": 10,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4312443924",
+      "target": "W4321232185",
+      "sim": 0.0506,
+      "sharedRef": 7,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963091558",
+      "target": "W3159481202",
+      "sim": 0.0223,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2963091558",
+      "target": "W3152893301",
+      "sim": 0.0221,
+      "sharedRef": 9,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W2911489562",
+      "sim": 0.196,
+      "sharedRef": 5,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W4224308101",
+      "sim": 0.1644,
+      "sharedRef": 47,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W4362515116",
+      "sim": 0.0327,
+      "sharedRef": 81,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W4360620450",
+      "sim": 0.0044,
+      "sharedRef": 7,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W4388979610",
+      "sim": 0.1806,
+      "sharedRef": 15,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3195577433",
+      "target": "W2581624817",
+      "sim": 0.169,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4390041933",
+      "target": "W4224308101",
+      "sim": 0.1002,
+      "sharedRef": 27,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4390041933",
+      "target": "W4362515116",
+      "sim": 0.034,
+      "sharedRef": 46,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4390041933",
+      "target": "W4360620450",
+      "sim": 0.0041,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4390041933",
+      "target": "W3134642945",
+      "sim": 0.0266,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4390041933",
+      "target": "W4384071683",
+      "sim": 0.0666,
+      "sharedRef": 15,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3159481202",
+      "target": "W4390872297",
+      "sim": 0.0335,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2950635152",
+      "target": "W2525778437",
+      "sim": 0.053,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2950635152",
+      "target": "W2949335953",
+      "sim": 0.047,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2086187432",
+      "target": "W2020438216",
+      "sim": 0.0242,
+      "sharedRef": 18,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224035735",
+      "target": "W4390872297",
+      "sim": 0.1813,
+      "sharedRef": 20,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224035735",
+      "target": "W4388979610",
+      "sim": 0.0205,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1816313093",
+      "target": "W2525778437",
+      "sim": 0.2348,
+      "sharedRef": 6,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1816313093",
+      "target": "W3134642945",
+      "sim": 0.2499,
+      "sharedRef": 1,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1816313093",
+      "target": "W2613904329",
+      "sim": 0.1489,
+      "sharedRef": 5,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W1816313093",
+      "target": "W2949335953",
+      "sim": 0.0816,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2911489562",
+      "target": "W4224308101",
+      "sim": 0.1585,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2911489562",
+      "target": "W2913946806",
+      "sim": 0.1851,
+      "sharedRef": 6,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2525778437",
+      "target": "W2581624817",
+      "sim": 0.133,
+      "sharedRef": 11,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2525778437",
+      "target": "W1810943226",
+      "sim": 0.0253,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2525778437",
+      "target": "W2613904329",
+      "sim": 0.1696,
+      "sharedRef": 9,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2525778437",
+      "target": "W2949335953",
+      "sim": 0.1111,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224308101",
+      "target": "W4362515116",
+      "sim": 0.0477,
+      "sharedRef": 66,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224308101",
+      "target": "W4360620450",
+      "sim": 0.0037,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224308101",
+      "target": "W3134642945",
+      "sim": 0.235,
+      "sharedRef": 11,
+      "sharedCite": 2,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224308101",
+      "target": "W4384071683",
+      "sim": 0.159,
+      "sharedRef": 21,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4224308101",
+      "target": "W4391876619",
+      "sim": 0.1295,
+      "sharedRef": 5,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4362515116",
+      "target": "W4360620450",
+      "sim": 0.0038,
+      "sharedRef": 6,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4362515116",
+      "target": "W4384071683",
+      "sim": 0.0263,
+      "sharedRef": 36,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2913946806",
+      "target": "W4388979610",
+      "sim": 0.1496,
+      "sharedRef": 3,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2913946806",
+      "target": "W2581624817",
+      "sim": 0.1775,
+      "sharedRef": 3,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2913946806",
+      "target": "W2949605076",
+      "sim": 0.0373,
+      "sharedRef": 3,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2913946806",
+      "target": "W2597655663",
+      "sim": 0.0217,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4321232185",
+      "target": "W2955058313",
+      "sim": 0.0654,
+      "sharedRef": 5,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4388979610",
+      "target": "W3134642945",
+      "sim": 0.113,
+      "sharedRef": 6,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4388979610",
+      "target": "W4384071683",
+      "sim": 0.2211,
+      "sharedRef": 6,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4388979610",
+      "target": "W4391876619",
+      "sim": 0.222,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4388979610",
+      "target": "W2597655663",
+      "sim": 0.0215,
+      "sharedRef": 2,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3134642945",
+      "target": "W4384071683",
+      "sim": 0.1254,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W3134642945",
+      "target": "W4391876619",
+      "sim": 0.1227,
+      "sharedRef": 2,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W4384071683",
+      "target": "W4391876619",
+      "sim": 0.5117,
+      "sharedRef": 4,
+      "sharedCite": 1,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2581624817",
+      "target": "W2613904329",
+      "sim": 0.0977,
+      "sharedRef": 9,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2613904329",
+      "target": "W2949605076",
+      "sim": 0.0576,
+      "sharedRef": 4,
+      "sharedCite": 0,
+      "kind": "similarity"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2194775991",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2964121744",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2064675550",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2963341956",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2095705004",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3177828909",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3138516171",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4312933868",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2133564696",
+      "sim": 0.6,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3030520226",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2766453196",
+      "sim": 0.7,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4384918448",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3119786062",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2130942839",
+      "sim": 0.7,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W1924770834",
+      "sim": 0.65,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2981731882",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3037932933",
+      "sim": 0.6,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4312443924",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2963091558",
+      "sim": 0.5,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3195577433",
+      "sim": 0.55,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4390041933",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3159481202",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2950635152",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2086187432",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4224035735",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W1816313093",
+      "sim": 0.55,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4390872297",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2911489562",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2525778437",
+      "sim": 0.85,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3152893301",
+      "sim": 0.55,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4224308101",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4362515116",
+      "sim": 0.65,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4360620450",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2913946806",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4321232185",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3109585842",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4388979610",
+      "sim": 0.5,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W3134642945",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2955058313",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4384071683",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2581624817",
+      "sim": 0.85,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W4391876619",
+      "sim": 0.35,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2020438216",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W1810943226",
+      "sim": 0.55,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2613904329",
+      "sim": 0.85,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2949605076",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2597655663",
+      "sim": 0.6,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2949335953",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    },
+    {
+      "source": "W2626778328",
+      "target": "W2612519453",
+      "sim": 0.45,
+      "sharedRef": 0,
+      "sharedCite": 0,
+      "kind": "seed"
+    }
+  ]
+}

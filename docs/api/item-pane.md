@@ -1,0 +1,53 @@
+# `modules/item-pane.js` — `ZoteroGraphItemPane`
+
+条目窗口两个栏目的渲染层。跑在**主窗口进程**，因此模块必须在 `bootstrap.js` 预加载，不能只靠图谱弹窗里的 `loadSubScript`。
+
+## 接口
+
+| 方法 | 说明 |
+|---|---|
+| `ensureStyle(doc)` | 注入整段 `.zgp-*` CSS（只注一次，带 `id` 守卫） |
+| `mountReferences(container, item)` | 建"引用与施引"骨架：工具条 + 状态行 + 两个分组容器，返回 ctx |
+| `fillReferences(ctx)` | 异步读 `Relations.get(item)` → `paintReferences` |
+| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态 |
+| `mountNetwork(container, item)` | 建"关系图谱"骨架（SVG 容器） |
+| `fillNetwork(ctx)` / `paintNetwork(ctx, entry)` | 同上，画 SVG |
+| `refresh(ctx)` | "获取引用数据 / 重新获取"：`fetchRelations` → 落盘 → 重绘 |
+| `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match` 逐条匹配 |
+| `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
+| `renderRow(doc, rec, index)` | 单行：标题 + 年份/ venue + 徽标 |
+| `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |
+| `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | 窄面板关系图，`GRAPH_LIMIT=14`/侧 |
+| `resolveBody(paneID, body)` | body 解析兜底（见下） |
+| `getIndex(force)` | 复用 `Identity.buildIndex` 结果，避免每栏重建索引 |
+| `el` / `clear` / `fmtTime` / `fmtAuthors` / `isRegular` | 内部工具 |
+
+## 徽标口径
+
+| 徽标 | 来源 |
+|---|---|
+| `本文引用它` / `它引用本文` | `record.direction`（`out` / `in`） |
+| `互引` | `record.mutual` |
+| `库内` / `疑似库内` / `未收录` | `record.localLevel`（`matched` / `ambiguous` / `missing`） |
+| `DOI` | `record.doi` 非空 |
+
+## 窄面板的两个硬约束
+
+1. **`viewBox` 必须按容器实测宽度**：`W = body.getBoundingClientRect().width`，然后 `viewBox="0 0 W H"`。固定 760 宽在 450px 面板里会被等比缩小，10.5px 字渲染成 6px。
+2. **种子标签放顶部独占一行**：不能用"种子居中 + 标签压中间行"，居中标签会横穿两侧行标签。截断长度按 `(半幅宽 - 42) / 5.6` 估算。
+
+节点颜色只表达库内状态，标签**不再拼** `[库内]/[疑似]/[未]`（与颜色重复且挤压标题），只保留 `[种子]`。
+
+## 异步守卫
+
+两个栏目共用 `item-pane.js` 的 ctx，切换条目会复用容器。守卫只判 token，**不要**再判 `body.isConnected`：
+
+```js
+if (token !== this._tokenRefs) return;   // 旧请求回来直接丢弃
+```
+
+`isConnected` 在 Zotero 面板折叠/重挂时会短暂为 `false`，用它做守卫会把正常渲染也丢掉（曾导致"有数据但栏目空白"）。
+
+## `resolveBody` 为什么存在
+
+`ItemPaneManager` 传给 `onRender` 的 `body` 在不同 Zotero 版本里可能是 `collapsible-section` 本身、也可能是内部 `div[data-type="body"]`。`resolveBody(paneID, body)` 依次尝试：直接匹配 → `querySelector('[data-type="body"]')` → 按 `paneID` 在文档里找 `collapsible-section` 再取 body，最后兜底返回传入节点。

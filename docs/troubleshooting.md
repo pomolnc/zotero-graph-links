@@ -1,0 +1,293 @@
+# 排障手册
+
+> 先查症状索引，再按 §0 的分层法定位。不要一上来改代码。
+
+## 0. 通用方法：分层排除
+
+| 层级 | 检查点 | 怎么判断 |
+|---|---|---|
+| 数据获取 | `resolveSeed` / `loadNeighborhood` / `loadRelations` | 状态栏或日志有无 `seed=`、`candidates=`；把 DOI 拿去 `curl` 端点 |
+| 图谱计算 | `similarity.buildGraph` | 日志 `graph nodes=… edges=…`；单测 `npm test` |
+| 组件渲染 | `graph.js#render` / `item-pane.js#paint*` | 窗口内有无红色错误条；DOM 里有没有节点 |
+| 窗口/作用域 | `graph.xhtml` boot、chrome 注册 | 窗口是空白还是"有壳无内容"；`dialog boot` 日志 |
+
+一句话判据：**窗口连工具栏都没有 → 窗口初始化问题；有壳无图 → 数据或渲染；有图无连线 → 边权/阈值**。
+
+## 症状索引
+
+| 症状 | 去 |
+|---|---|
+| 右键菜单里没有本插件项、或整个右键菜单/检索按钮失灵 | [§A](#a) |
+| 图谱窗口完全空白，只有关闭按钮 | [§B](#b) |
+| 点"生成图谱"毫无反应 | [§C](#c) |
+| 点了有反应但画面不变、看不到状态文字 | [§D](#d) |
+| 右侧栏目有引用/施引，右键生成却说"没有可用的参考文献/施引文献" | [§E](#e) |
+| 条目窗口栏目一片空白（有标题无内容） | [§F](#f) |
+| 暗色主题下文字几乎看不见 | [§G](#g) |
+| 离线 `demo.html` 有节点但一条连线都没有 | [§H](#h) |
+| 只想按日志关键字定位 | [§I](#i) |
+
+<a id="a"></a>
+## A. 菜单项不出现 / 右键菜单失效 / 右侧"检索"按钮无响应
+
+### A.1 先确认因果关系
+
+1. `帮助 → Restart in Troubleshooting Mode…`（临时禁用所有插件）。
+2. 若恢复正常 → 插件冲突；若仍异常 → 不是本插件导致，按 Zotero 核心问题提交 Report ID。
+3. 退出故障模式后，**逐个**禁用其他 UI 类插件（Better BibTeX、ZoteroPreview、Attachment Scanner 等），每次禁用后**完全重启**——只开关不重启通常不生效。
+
+### A.2 版本与打包
+
+- `帮助 → About` 确认实际版本是 10.0.x；Zotero 9/8 不要用开发代理强载。
+- `manifest.json`：`manifest_version=2`、`strict_min_version=10.0`、`strict_max_version=10.0.*`。
+- `update.json` 的上限与 manifest 一致。
+- `unzip -l build/zotero-graph-0.1.0.xpi` 确认含 `bootstrap.js`、`main.js`、`content/graph.xhtml`、`modules/*.js`。
+
+### A.3 抓脚本报错
+
+```bash
+zotero -ZoteroDebugText
+# 若该构建含 devtools，也可加 -jsdebugger 打开 Browser Toolbox
+```
+
+搜索 `Zotero Graph Links:`，对照 [§I](#i) 的日志表。
+
+### A.4 验证
+
+1. 启动后"视图"菜单只有**一条**"生成文献关联图谱…"。
+2. 条目列表右键菜单正常弹出，条目操作可用；集合树右键正常；"检索"按钮有响应。
+3. 打开窗口生成一次，日志无 `UI error`。
+4. 禁用/卸载并重启后，菜单项消失，右键与检索仍正常。
+
+<a id="b"></a>
+## B. 图谱窗口空白（只有关闭按钮和左上角图标）
+
+### B.1 分层判断
+
+| 层级 | 检查点 | 结论 |
+|---|---|---|
+| 数据获取 | `resolveSeed` / `loadNeighborhood` | 只在点"生成图谱"后执行；空白发生在**打开窗口**阶段，与 API 无关 |
+| 图谱计算 | `buildGraph` | 同上，尚未执行 |
+| 组件渲染 | `render()` | 未执行；但静态 DOM 也应先显示，故不是唯一原因 |
+| 窗口初始化 | `graph.xhtml` + 脚本作用域 | **根因所在**：Zotero 弹窗不继承主窗全局；原实现依赖 `<script src>` 相对路径且窗口未注入 `Zotero`/`Services`，脚本未定义、`init()` 未运行；深色主题下又缺显式前景色，表现为空白 |
+
+### B.2 修复要点
+
+| 文件 | 修复 |
+|---|---|
+| `bootstrap.js` | `registerChrome()` 注册 `chrome://zotero-graph/`；shutdown 时 `destruct()` 并关闭已开窗口 |
+| `main.js` | 优先用 `chrome://zotero-graph/content/graph.xhtml` 打开；把 `rootURI`/`scriptRoot` 传给弹窗 |
+| `graph.xhtml` | 根节点加 `windowtype="zotero-graph-window"`；引入 Zotero 样式与 `include.js`；内联 boot 脚本依次 `loadSubScript` 模块后调用 `ZoteroGraphUI.init(args)`；失败写入可见 `#bootStatus` |
+| `graph.js` | `init()` 显式接收参数；`reportError()` 同步显示到状态栏与错误条；校验 14 个必需 DOM 节点 |
+| `style.css` | 去掉 `color-scheme` 暗底暗字风险，显式设置 `background`/`color`；加错误条样式 |
+
+### B.3 先离线验证
+
+```bash
+cd offline
+python fetch_demo_openalex.py --doi "10.48550/arXiv.1706.03762"
+```
+
+`demo.html` 双击可开。离线通即证明"抓取→构图→渲染"正常，问题在窗口初始化层。
+
+### B.4 验证
+
+1. 重装 xpi 并完全重启。
+2. 打开窗口应见工具栏、筛选栏、SVG 画布、状态栏，画布中央提示"输入 DOI 或标题…"。
+3. 若仍空白，读顶部红色错误条，或搜日志 `dialog boot failed`。
+4. 填 DOI 生成，状态栏应从"解析种子…/拉取…/计算…"变为"完成：N 个节点，M 条边"。
+
+<a id="c"></a>
+## C. 点"生成图谱"没有任何反应
+
+### C.1 触发链
+
+```
+视图菜单项 → main.js openGraph()
+  → window.openDialog(dialogURI, args)
+  → graph.xhtml 内联 boot
+      → 校验 Zotero / Services
+      → 按 scriptRoot 依次 loadSubScript 模块
+      → ZoteroGraphUI.init(args) 绑定 buildBtn click
+  → 点击 → ZoteroGraphUI.build()
+      → Cache.init → 数据源 resolveSeed → loadNeighborhood
+      → Identity.buildIndex → Similarity.buildGraph → render()
+```
+
+**任一环节在绑定 `buildBtn` 之前抛错，界面都表现为"点了没反应"。**
+
+### C.2 历史根因：`registerChrome` 的注册根传错
+
+Chrome registry 规则：`chrome://<pkg>/content/X` 映射到 `<注册根>/X`，provider 名 `content` **不会**再拼一层 `content/`。
+
+| 代码里的 URL | 错误注册（根=rootURI） | 结果 |
+|---|---|---|
+| `chrome://zotero-graph/content/graph.xhtml` | `<rootURI>/graph.xhtml` | 文件不存在，弹窗打不开/空白 |
+| `chrome://zotero-graph/modules/cache.js` | provider `modules` 未注册 | `loadSubScript` 抛错，init 中断，按钮未绑定 |
+
+修复：注册根改为 `rootURI + 'content/'` 并加 `contentaccessible=yes`；`main.js` 始终传插件**文件根** `rootURI` 作 `scriptRoot`，chrome URL 只用于开窗；`openDialog` 加 `try/catch`，chrome 失败回退文件 URL；`graph.xhtml` 逐文件 `try/catch` 并在窗口内显示错误条。
+
+### C.3 排查清单（按顺序）
+
+| 检查 | 操作 | 通过标准 |
+|---|---|---|
+| 安装与启用 | 工具 → 插件 → 找 `Zotero Graph Links`，确认已启用，重启 | 插件可见且启用 |
+| 版本匹配 | 帮助 → 关于 | 10.0.x 且 manifest 匹配 |
+| 打包完整 | `unzip -l build/*.xpi` | 含 `content/graph.xhtml`、`modules/*.js`、`bootstrap.js` |
+| 启动日志 | `zotero -ZoteroDebugText -purgecaches` | 有 `startup done`、`menu item added` |
+| 菜单点击 | 点菜单后搜日志 | 有 `openGraph dialog=...`、`openDialog returned` |
+| 弹窗初始化 | 看窗口 | 有 `dialog boot: init ok`、`init done, buildBtn bound` |
+| 生成流程 | 点"生成图谱" | 依次 `build clicked` → `cache init ok` → `seed=` → `neighborhood candidates=` → `graph nodes=… edges=…` → `render done` |
+
+### C.4 常见失败点
+
+| 失败点 | 特征 | 处理 |
+|---|---|---|
+| 未真正启用 | 无 `startup` 日志、无菜单 | 重装 xpi 并完全重启 |
+| 版本不匹配 | 插件显示不兼容/被禁用 | 只能用于 10.0.x，不要强载 |
+| Chrome URL 错误 | 空白窗口或 boot 报模块加载失败 | 确认注册根为 `rootURI + 'content/'` |
+| 模块加载失败 | `dialog boot failed: 加载 modules/... 失败` | 核对 xpi 完整性 |
+| 数据源 429 | 状态栏"接口限流（429）" | 填 API Key 或切 `provider=openalex` |
+| 候选为空 | "该文献没有可用的参考文献/施引文献" | 换文献或调大 `maxCandidates`；先看 [§E](#e) |
+| 本地索引失败 | `Identity.buildIndex` 抛错 | 确认库可读、群组库权限正常 |
+| 渲染异常 | `UI error:` | 查该日志与 DOM 节点缺失提示 |
+
+<a id="d"></a>
+## D. 点了有反应但画面不变、看不到状态文字
+
+### D.1 两个独立问题叠加
+
+| # | 问题 | 证据 |
+|---|---|---|
+| 1 | 网络层用浏览器 `fetch`。Zotero 弹窗是特权 chrome 文档，跨域/CSP 行为不可靠；且 S2 匿名请求实测持续 429 | `curl` 实测 S2 无 key 返回 429 |
+| 2 | 所有进度与错误只写到最底部 `#status`，该栏在窗口视口外 | 截图无任何状态文字 |
+| 3 | 只有一个数据源，S2 挂了没有退路 | — |
+
+### D.2 修复
+
+1. 网络层改用 `Zotero.HTTP.request`（特权 XHR，不走 CSP/CORS）；两个数据源模块都改；`successCodes:false` 自判状态，429/5xx 指数退避，`responseType:'json'` 并对字符串响应兜底解析。
+2. 新增 `modules/openalex.js` 作默认源，接口与 S2 一致（`resolveSeed` / `loadNeighborhood`）。
+3. `build()` 支持 provider 分派 + 自动回退 + 防重复点击。
+4. 画布中央新增 `#canvasBanner`：每步进度与错误都写这里，成功隐藏，错误红底。
+5. 设置面板加数据源下拉，`prefs.js` 默认 `openalex`。
+6. 种子节点用数据源返回的真实元数据替换占位"种子文献"。
+
+### D.3 验证
+
+1. 重装并完全重启 → 打开窗口应立即显示"就绪 · 请在上方输入 DOI 或标题…"横幅。
+2. 输入标题点生成，横幅依次显示"初始化缓存 → 解析种子 → 拉取引用与施引 → 建立本地索引 → 计算共引与耦合"，最后出图并隐藏横幅。
+3. 失败时横幅红底给具体错误（如 HTTP 429），不再静默。
+
+> OpenAlex 免 key 走共享 IP 配额；频繁生成可能 429，可在 openalex.org 申请免费 key。
+
+<a id="e"></a>
+## E. 栏目有引用/施引，右键生成却提示"没有可用的参考文献/施引文献"
+
+**症状**：同一篇文献，右侧"引用与施引"已列出 34 条引用 + 20 条施引；右键"生成文献关联图谱…"报
+`生成失败：该文献没有可用的参考文献/施引文献，无法构图`。
+
+**根因**（数据管线两端各走一条路，只有图谱那条坏了）：
+
+`openalex.js#loadRaw()` 产出的 `refPapers/citePapers` **已经是归一化对象**（字段 `paperId`/`title`/`externalIds`，
+没有 OpenAlex 原始响应的 `id`/`display_name`/`authorships`），并且这份结构直接写进了缓存 `oa:raw:v2:<seedId>`。
+而 `loadNeighborhood()` 里的 `add()` 又对它调了一次 `normalize()`：
+
+```js
+const n = this.normalize(paper, relation);        // paper.id 不存在 → shortId(undefined) = ''
+if (!n.paperId || seen.has(n.paperId)) return;    // 每一条候选都在这里被丢掉
+```
+
+结果 `candidates` 恒为空 → `build()` 判空 → 报错。条目面板走的是 `loadRelations()`（只 `slim()`，不 normalize），
+所以列表照常显示——这就是"提示与实际数据不一致"的来源。复现输出：
+
+```
+candidates = 0                    ← 图谱路径
+references = 1  citations = 1     ← 数据本身是有的
+panel references = 1  panel citations = 1
+```
+
+**修复**：
+
+1. `normalize()` 做成**幂等**：入参已含 `paperId`/`externalIds` 时直接拷贝并保留 `_refs`；
+2. 新增纯函数 `candidatesFromRaw(raw, maxCandidates)` 供 `loadNeighborhood()` 使用——只做"拷贝 + 打 `relation` 标记 + 算共引"，不再归一化；
+3. 图谱窗口加本地兜底 `rawFromLocalRelations()`：网络侧拿不到邻域或候选为空时，用面板已存的记录构图，且**不回写**存储（避免用空结果覆盖已有记录）。代价是只有骨架边，没有文献间共引/耦合边。
+
+**验证**（Zotero 10.0.6，同一篇文章）：
+
+| 检查项 | 修复前 | 修复后 |
+|---|---|---|
+| `loadNeighborhood(seed).candidates` | 0 | **54**（refs 34 / cits 20） |
+| 右键 → 生成图谱 | 报错"没有可用的参考文献/施引文献" | **`完成：55 个节点，220 条边。`** |
+| 图谱窗口 DOM | 0 节点 | 55 个圆点 / 55 个标签 |
+
+回归单测：`normalize is idempotent for already normalized papers`、`candidatesFromRaw keeps cached references and citations`、`graph can be built from locally saved relations when network has nothing`。
+
+<a id="f"></a>
+## F. 条目窗口栏目一片空白（有标题、无内容）
+
+**根因：栏目 header/sidenav 的 FTL 只能写属性，不能写值。**
+
+```ftl
+# 错：l10n 引擎会把 collapsible-section 的 textContent 设成「引用与施引」
+zotero-graph-refs-header = 引用与施引
+    .label = 引用与施引
+
+# 对
+zotero-graph-refs-header =
+    .label = 引用与施引
+zotero-graph-refs-header-sidenav =
+    .tooltiptext = 引用与施引
+```
+
+写成"值"形式时，`data-l10n-id` 落在 `collapsible-section` 上，翻译过程中 `textContent = <值>` 会把刚生成的 header 和 body **整体清空**。
+
+症状极具迷惑性：hooks 全部被调用、`body.innerHTML` 有内容，但 `body.isConnected=false`、`parentNode=null`、`querySelector('[data-type="body"]')` 拿不到——界面一片空白。对照可用的第三方插件（如 zoteroreference）即可确认写法。
+
+排查顺序：① 看 FTL 是否值形式；② 看 `body.isConnected`；③ 再看 `resolveBody()` 兜底是否命中。
+
+<a id="g"></a>
+## G. 暗色主题下文字几乎看不见
+
+**根因：用了 Zotero 7 的设计令牌，Zotero 10 里已不存在，全部静默回退。**
+
+| 不存在（禁用） | 真实存在（可用） |
+|---|---|
+| `--material-foreground` | `--fill-primary`（正文） |
+| `--muted-foreground` | `--fill-secondary`（次要） |
+| `--accent-purple` | `--tag-purple` |
+| `--border` | `--material-border-quinary` |
+| `--status-success` | `--accent-green` |
+| `--material-background` | `--fill-quinary` / `--color-background` |
+
+SVG 文字统一 `fill: currentColor`，继承面板前景色。图谱窗口是独立 `openDialog`，不继承主窗 `prefers-color-scheme`，必须自带 `--zg-*` 令牌并读外观偏好，见 [ADR-0004](adr/0004-self-contained-theme-tokens.md)。
+
+判据：暗色下文字色接近 `#1a1a1a`、背景 `#1e1e20`，即命中了回退值。
+
+<a id="h"></a>
+## H. 离线 `demo.html` 有节点但一条连线都没有
+
+**根因：数据缺 `id`。** 渲染器用 `byId = new Map(nodes.map(n => [n.id, n]))` 关联边两端，再 `.filter(e => e.a && e.b)` 丢弃找不到端点的边。Python 离线脚本生成的节点只有 `paperId`、没有 `id`，于是 `byId.get(edge.source)` 全返回 `undefined`，204 条边被全部过滤——**节点画得出，边一条都画不出**。
+
+Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `{ id: p.paperId }`。
+
+修复：`fetch_demo_openalex.py` / `fetch_demo.py` 生成节点时补 `clean["id"] = clean["paperId"]`；已有 `graph-data.json` 就地补 `id` 并重新生成 `demo.html`。验证：`ids = {n['id']}`，204/204 条边两端均可解析。
+
+<a id="i"></a>
+## I. 日志关键字总表
+
+全部日志前缀：`Zotero Graph Links: `。
+
+| 关键字 | 含义 | 处理 |
+|---|---|---|
+| `startup begin, version=` | 生命周期开始 | 无此行 = 插件未加载 |
+| `chrome://zotero-graph/ registered` | chrome 注册成功 | 失败见 [§B](#b)/[§C](#c) |
+| `module load failed <path>` | 模块加载失败 | 核对 xpi 与路径 |
+| `main.js load failed` | 入口脚本语法/路径错误 | `node --check main.js`，重打包 |
+| `preferences pane registration failed` | 设置面板参数不兼容 | 已修：去掉非标准 `label` |
+| `UI injection failed` / `addToWindow failed` | 菜单 DOM 被抢占或 API 缺失 | 已加特性检测；查冲突插件 |
+| `openGraph dialog=` / `openDialog returned` | 打开窗口 | 无此行 = 菜单未绑定 |
+| `dialog boot failed` | 弹窗引导中断 | 读窗口红色错误条 |
+| `init done, buildBtn bound` | 按钮已绑定 | 无此行 = 上面某步抛错 |
+| `build clicked` → `cache init ok` → `seed=` → `neighborhood candidates=` → `graph nodes=… edges=…` → `render done` | 生成链路 | 断在哪行就查哪层 |
+| `Zotero Graph Links UI error:` | 渲染期异常 | 查该行堆栈 + DOM 节点缺失提示 |
+| `shutdown done` | 卸载清理完成 | 有残留 DOM 时查 `removeFromAllWindows` |

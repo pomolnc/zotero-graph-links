@@ -1,0 +1,148 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?>
+<?xml-stylesheet href="chrome://zotero/skin/zotero.css" type="text/css"?>
+<html xmlns="http://www.w3.org/1999/xhtml" windowtype="zotero-graph-window">
+<head>
+  <meta charset="utf-8"/>
+  <title>Zotero Graph Links</title>
+  <!-- 必须与 graph.xhtml 同目录：chrome 包只映射了 content/，../style.css 会 404 -->
+  <link rel="stylesheet" href="style.css"/>
+  <script src="chrome://zotero/content/include.js"/>
+</head>
+<body>
+  <div id="bootStatus" class="zg-boot">正在初始化图谱窗口…</div>
+
+  <div class="zg-app">
+    <div class="zg-toolbar">
+      <label for="seedInput">种子文献（DOI 或标题）</label>
+      <input id="seedInput" type="text" placeholder="10.1016/j.xxx 或论文标题"/>
+      <button id="buildBtn" type="button">生成图谱</button>
+      <button id="resetBtn" type="button">重新生成布局</button>
+      <button id="resetView" type="button">重置视图</button>
+      <button id="fitView" type="button">适应视图</button>
+    </div>
+
+    <div class="zg-filters">
+      <label for="statusFilter">收录状态</label>
+      <select id="statusFilter">
+        <option value="all">全部</option>
+        <option value="matched">库内</option>
+        <option value="ambiguous">疑似</option>
+        <option value="missing">未收录</option>
+      </select>
+      <label for="searchInput">标题</label>
+      <input id="searchInput" type="text" placeholder="过滤标题"/>
+      <label for="minSim">最小连线关联度 <span id="minSimValue">0%</span></label>
+      <input id="minSim" type="range" min="0" max="100" value="0"/>
+      <label for="yearFrom">年份</label>
+      <input id="yearFrom" type="number" min="1900" max="2100" placeholder="从"/>
+      <input id="yearTo" type="number" min="1900" max="2100" placeholder="到"/>
+      <button id="applyFilterBtn" type="button">应用筛选</button>
+      <button id="clearFilterBtn" type="button">清除</button>
+    </div>
+
+    <div class="zg-forces">
+      <label for="repulsion">排斥力 <span id="repulsionValue">2600</span></label>
+      <input id="repulsion" type="range" min="200" max="8000" step="100" value="2600"/>
+      <label for="attraction">吸引力 <span id="attractionValue">0.025</span></label>
+      <input id="attraction" type="range" min="0.002" max="0.120" step="0.001" value="0.025"/>
+      <label for="linkDistance">连线目标长度 <span id="linkDistanceValue">200</span></label>
+      <input id="linkDistance" type="range" min="60" max="360" step="10" value="200"/>
+      <button id="resetForces" type="button">重置力参数</button>
+      <span class="zg-force-hint">拖动滑块即时重算并解除已固定节点；调整力参数后该节点重新参与布局</span>
+    </div>
+
+    <div class="zg-main">
+      <div id="canvasBanner" class="zg-canvas-banner">就绪 · 请在上方输入 DOI 或标题，点击「生成图谱」</div>
+      <div class="zg-zoom-bar">
+        <button id="zoomIn" type="button" title="放大 (+)">+</button>
+        <button id="zoomOut" type="button" title="缩小 (-)">−</button>
+        <button id="zoomReset" type="button" title="重置视图 (0)">⟲</button>
+        <span id="zoomValue">100%</span>
+      </div>
+      <svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="zg-help">
+        <div><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（按当前力参数实时重算）· 单击选中 · 双击打开/下载</div>
+        <div><b>键盘</b>：+ / − 缩放 · 0 重置 · F 适应 · 方向键平移 · Shift+方向键移动节点 · Tab 切换节点 · R 重新布局并解除固定</div>
+      </div>
+    </div>
+
+    <div class="zg-side">
+      <div id="detail" class="zg-detail">
+        <h3>文献详情</h3>
+        <p>点击节点查看关联路径与库内状态。</p>
+      </div>
+      <div class="zg-actions">
+        <button id="openBtn" type="button">打开</button>
+        <button id="importBtn" type="button">导入 Zotero</button>
+        <button id="csvBtn" type="button">导出 CSV</button>
+        <button id="svgBtn" type="button">导出 SVG</button>
+      </div>
+      <div class="zg-legend">
+        <span><i class="zg-swatch ok"></i>库内</span>
+        <span><i class="zg-swatch amb"></i>疑似</span>
+        <span><i class="zg-swatch miss"></i>未收录</span>
+        <span>节点大小 ∝ 与种子关联度（越大越相关）</span>
+      </div>
+    </div>
+
+    <div id="status" class="zg-status">就绪</div>
+  </div>
+
+  <script><![CDATA[
+  (function () {
+    function fail(message) {
+      const box = document.getElementById('bootStatus');
+      if (box) {
+        box.textContent = '图谱窗口初始化失败：' + message;
+        box.className = 'zg-boot zg-boot-error';
+      }
+      const status = document.getElementById('status');
+      if (status) status.textContent = '初始化失败：' + message;
+      try { Zotero.debug('Zotero Graph Links dialog boot failed: ' + message); } catch (e) {}
+    }
+
+    try {
+      if (typeof Zotero === 'undefined' || typeof Services === 'undefined') {
+        fail('Zotero/Services 未注入（include.js 未加载）');
+        return;
+      }
+      const args = (window.arguments && window.arguments[0]) || {};
+      const fallbackRoot = (typeof ZoteroGraph !== 'undefined' && ZoteroGraph.rootURI) || '';
+      // 脚本必须用文件/插件根路径加载；chrome 包只注册了 content provider。
+      const root = args.scriptRoot || args.rootURI || fallbackRoot;
+      if (!root) { fail('缺少插件根路径 scriptRoot/rootURI'); return; }
+      Zotero.debug('Zotero Graph Links dialog boot: root=' + root);
+
+      const files = [
+        'modules/cache.js',
+        'modules/identity.js',
+        'modules/relations.js',
+        'modules/similarity.js',
+        'modules/semantic-scholar.js',
+        'modules/openalex.js',
+        'content/graph.js'
+      ];
+      for (const file of files) {
+        try {
+          Services.scriptloader.loadSubScript(root + file, window);
+          Zotero.debug('Zotero Graph Links dialog boot: loaded ' + file);
+        }
+        catch (e) {
+          fail('加载 ' + file + ' 失败：' + e);
+          return;
+        }
+      }
+      if (typeof ZoteroGraphUI === 'undefined') { fail('graph.js 未定义 ZoteroGraphUI'); return; }
+      ZoteroGraphUI.init(args);
+      Zotero.debug('Zotero Graph Links dialog boot: init ok');
+      const box = document.getElementById('bootStatus');
+      if (box) box.remove();
+    }
+    catch (e) {
+      fail(String(e && e.message ? e.message : e));
+    }
+  })();
+  ]]></script>
+</body>
+</html>

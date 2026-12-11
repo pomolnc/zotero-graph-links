@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zotero Graph Links - 离线图谱验证</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #16181d; --panel: #1e2128; --fg: #e8eaed; --muted: #9aa0a8;
+    --border: #3c414b; --accent: #5cb85c; --seed: #f0ad4e; --link: #4a90d9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, sans-serif; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 1fr 320px; height: calc(100vh - 86px); }
+  .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  svg.panning { cursor: grabbing; }
+  aside { border-left: 1px solid var(--border); padding: 12px; overflow: auto; background: var(--panel); }
+  .controls, .force-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .controls input[type=text] { flex: 1 1 200px; min-width: 140px; }
+  .force-controls label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .force-controls label span { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .force-controls input[type=range] { width: 110px; }
+  input, button, select { background: #262a32; color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .size-legend { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+  .size-legend i { display: inline-block; border-radius: 50%; background: transparent; border: 1.5px solid var(--muted); margin: 0; }
+  .edge { stroke: #aab2bd; stroke-width: 1.6; opacity: .72; vector-effect: non-scaling-stroke; }
+  .edge.seed { stroke: #f0ad4e; stroke-width: 2.2; opacity: .9; stroke-dasharray: 6 4; }
+  .edge.path { stroke: var(--accent); stroke-width: 3.2; opacity: 1; }
+  .node { cursor: pointer; }
+  .node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .node.seed circle { stroke-width: 4; }
+  .node text { pointer-events: none; fill: var(--fg); }
+  .node.selected circle { stroke: #fff; stroke-width: 3; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; }
+  .card p { margin: 4px 0; }
+  .card b { color: var(--muted); font-weight: 500; }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .zoom-bar { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; align-items: center; z-index: 3; }
+  .zoom-bar button { min-width: 32px; text-align: center; }
+  #zoomValue { color: var(--muted); font-size: 12px; min-width: 40px; text-align: center; }
+  .help { position: absolute; left: 12px; bottom: 12px; z-index: 3; background: rgba(30,33,40,.92); border: 1px solid var(--border);
+          border-radius: 6px; padding: 8px 10px; font-size: 11px; color: var(--muted); max-width: 520px; line-height: 1.7; }
+  .help b { color: var(--fg); font-weight: 600; }
+  .help kbd { display: inline-block; min-width: 18px; padding: 0 4px; text-align: center; border: 1px solid var(--border);
+              border-bottom-width: 2px; border-radius: 3px; background: #262a32; color: var(--fg); font: 11px/1.6 monospace; }
+  .help .row { white-space: nowrap; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--border); max-height: 240px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>文献关联图谱 · 离线验证</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <span id="status"></span>
+</header>
+<div class="controls">
+  <input id="search" type="text" placeholder="标题关键字">
+  <label>最小连线关联度 <span id="simLabel">0%</span>（仅过滤连线，不隐藏文献）</label>
+  <input id="minSim" type="range" min="0" max="100" value="0">
+  <button id="resetFilter">重置筛选</button>
+  <button id="resetView">重置视图</button>
+  <button id="fitView">适应视图</button>
+  <button id="exportSvg">导出 SVG</button>
+  <button id="exportCsv">导出 CSV</button>
+  <span class="legend">
+    <span><i style="background:var(--seed)"></i>种子</span>
+    <span><i style="background:var(--link)"></i>参考文献</span>
+    <span><i style="background:#8b5cf6"></i>施引文献</span>
+    <span><i style="background:#4b5563"></i>未关联</span>
+    <span class="size-legend">关联度：<i style="width:8px;height:8px"></i><i style="width:15px;height:15px"></i><i style="width:23px;height:23px"></i> 低 → 高</span>
+  </span>
+</div>
+<div class="force-controls">
+  <label>排斥力 <span id="repulsionValue">2600</span></label>
+  <input id="repulsion" type="range" min="200" max="8000" step="100" value="2600">
+  <label>吸引力 <span id="attractionValue">0.025</span></label>
+  <input id="attraction" type="range" min="0.002" max="0.120" step="0.001" value="0.025">
+  <label>连线目标长度 <span id="linkDistanceValue">200</span></label>
+  <input id="linkDistance" type="range" min="60" max="360" step="10" value="200">
+  <button id="resetForces">重置力参数</button>
+  <span class="legend">拖动滑块即时重算并解除已固定节点；拖动节点时该节点固定，调整力参数后重新参与布局</span>
+</div>
+<div class="layout">
+  <div class="canvas-wrap">
+    <div class="zoom-bar">
+      <button id="zoomIn" title="放大 (+)">＋</button>
+      <button id="zoomOut" title="缩小 (-)">－</button>
+      <button id="zoomReset" title="重置视图 (0)">⟲</button>
+      <span id="zoomValue">100%</span>
+    </div>
+    <svg id="graph" viewBox="0 0 900 640" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="help" id="help">
+      <div class="row"><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（实时重算力布局）· 单击选中 · 双击查看详情</div>
+      <div class="row"><b>键盘</b>：<kbd>+</kbd>/<kbd>-</kbd> 缩放 · <kbd>0</kbd> 重置 · <kbd>F</kbd> 适应 · <kbd>←↑→↓</kbd> 平移 · <kbd>Shift</kbd>+方向键移动节点 · <kbd>Tab</kbd> 切换节点 · <kbd>R</kbd> 重新布局（解除固定）· <kbd>?</kbd> 隐藏/显示</div>
+    </div>
+  </div>
+  <aside><div class="card" id="detail"><h3>点击节点查看详情</h3></div></aside>
+</div>
+<script>/*__GRAPH_DATA__*/</script>
+<script>
+(function () {
+  const graph = window.__GRAPH_DATA__;
+  const svg = document.getElementById('graph');
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const W = 900, H = 640;
+  const el = (name, attrs) => {
+    const n = document.createElementNS(SVGNS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const DEFAULT_FORCE = { repulsion: 2600, attraction: 0.025, linkDistance: 200 };
+  const state = {
+    nodes: [], edges: [], selected: null, raf: null, alpha: 1,
+    force: Object.assign({}, DEFAULT_FORCE),
+    view: { x: 0, y: 0, k: 1 }, viewport: null, drag: null
+  };
+
+  // 关联度归一化：实测种子边 0.35–0.85，映射到半径 6–24，放大差异
+  function seedSim(id) {
+    const seed = state.nodes.find(n => n.relation === 'seed');
+    if (!seed) return 0;
+    if (seed.id === id) return 1;
+    const e = state.edges.find(e =>
+      (e.source === seed.id && e.target === id) || (e.target === seed.id && e.source === id));
+    return e ? clamp(e.sim || 0, 0, 1) : 0;
+  }
+  function radiusFor(n) {
+    if (n.relation === 'seed') return 25;
+    const t = clamp((seedSim(n.id) - 0.35) / 0.5, 0, 1);
+    return 6 + 18 * Math.pow(t, 0.75);
+  }
+
+  // 连线粗细/透明度随缩放比例动态调整：缩小视图时变细变淡，避免密集连线杂乱；
+  // 放大视图时轻微加粗但不失控。保留 non-scaling-stroke，写入的即屏幕像素值。
+  function refreshEdgeStyles() {
+    const k = state.view.k;
+    const wf = clamp(Math.pow(k, .45), .45, 1.5);
+    const of = clamp(.55 + .45 * k, .55, 1);
+    for (const e of state.edges) {
+      const base = e.isPath ? 3.2 : e.kind === 'seed' ? 2.2 : 1.6;
+      const baseOpacity = e.isPath ? 1 : e.kind === 'seed' ? .9 : .72;
+      e.element.style.strokeWidth = (base * wf).toFixed(2);
+      e.element.style.opacity = (baseOpacity * of).toFixed(2);
+    }
+  }
+  function applyView() {
+    const v = state.view;
+    if (state.viewport) state.viewport.setAttribute('transform',
+      `translate(${v.x},${v.y}) scale(${v.k})`);
+    document.getElementById('zoomValue').textContent = Math.round(v.k * 100) + '%';
+    for (const n of state.nodes) {
+      if (!n.text) continue;
+      const fs = 10 / v.k;
+      n.text.setAttribute('font-size', fs.toFixed(2));
+      n.text.setAttribute('y', String(n.r + fs + 3));
+    }
+    refreshEdgeStyles();
+  }
+  function setView(x, y, k) {
+    state.view.x = x; state.view.y = y;
+    state.view.k = clamp(k, 0.25, 6);
+    applyView();
+  }
+  function zoomAt(factor, sx, sy) {
+    const v = state.view;
+    const k2 = clamp(v.k * factor, 0.25, 6);
+    const f = k2 / v.k;
+    setView(sx - (sx - v.x) * f, sy - (sy - v.y) * f, k2);
+  }
+  function zoomCenter(factor) { zoomAt(factor, W / 2, H / 2); }
+  function resetView() { setView(0, 0, 1); }
+  function pan(dx, dy) { setView(state.view.x + dx, state.view.y + dy, state.view.k); }
+  function fitView() {
+    if (!state.nodes.length) return resetView();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of state.nodes) {
+      minX = Math.min(minX, n.x - n.r - 30); maxX = Math.max(maxX, n.x + n.r + 30);
+      minY = Math.min(minY, n.y - n.r - 20); maxY = Math.max(maxY, n.y + n.r + 30);
+    }
+    const k = clamp(Math.min(W / Math.max(1, maxX - minX), H / Math.max(1, maxY - minY)), 0.25, 3);
+    setView(-(minX + maxX) / 2 * k + W / 2, -(minY + maxY) / 2 * k + H / 2, k);
+  }
+
+  function svgPoint(evt) {
+    const p = svg.createSVGPoint();
+    p.x = evt.clientX; p.y = evt.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const q = p.matrixTransform(ctm.inverse());
+    return { x: q.x, y: q.y };
+  }
+
+  function filtered() {
+    const q = document.getElementById('search').value.trim().toLowerCase();
+    const min = +document.getElementById('minSim').value / 100;
+    const nodes = graph.nodes.filter(n =>
+      n.relation === 'seed' || !q || String(n.title || '').toLowerCase().includes(q));
+    const ids = new Set(nodes.map(n => n.id));
+    const edges = graph.edges.filter(e =>
+      ids.has(e.source) && ids.has(e.target) && (e.sim || 0) >= min);
+    return { nodes, edges };
+  }
+
+  // ---- 力导向仿真：参数从 state.force 实时读取 ----
+  function paintLayout() {
+    for (const e of state.edges) {
+      e.element.setAttribute('x1', e.a.x); e.element.setAttribute('y1', e.a.y);
+      e.element.setAttribute('x2', e.b.x); e.element.setAttribute('y2', e.b.y);
+    }
+    for (const n of state.nodes) n.element.setAttribute('transform', `translate(${n.x},${n.y})`);
+  }
+  function tick() {
+    if (!state.nodes.length) { state.raf = null; return; }
+    const a = state.alpha;
+    const f = state.force;
+    // 节点间斥力 ∝ repulsion / distance²
+    for (let i = 0; i < state.nodes.length; i++) {
+      for (let j = i + 1; j < state.nodes.length; j++) {
+        const p = state.nodes[i], q = state.nodes[j];
+        let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
+        if (d2 < 1) { d2 = 1; dx = .1; dy = .1; }
+        const force = f.repulsion * a / d2, d = Math.sqrt(d2);
+        const fx = dx / d * force, fy = dy / d * force;
+        p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+      }
+    }
+    // 连线吸引力： spring = attraction × (distance - target)
+    for (const e of state.edges) {
+      const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.max(1, Math.hypot(dx, dy));
+      const target = f.linkDistance * (1 - 0.6 * (e.sim || 0));
+      const force = (d - target) / d * f.attraction * a;
+      const fx = dx * force, fy = dy * force;
+      e.a.vx += fx; e.a.vy += fy; e.b.vx -= fx; e.b.vy -= fy;
+    }
+    for (const n of state.nodes) {
+      if (n.pinned) { n.x = n.fx; n.y = n.fy; n.vx = 0; n.vy = 0; continue; }
+      n.vx += (W / 2 - n.x) * .0015 * a;
+      n.vy += (H / 2 - n.y) * .0015 * a;
+      n.vx *= .84; n.vy *= .84;
+      n.x = clamp(n.x + n.vx, 40, W - 40);
+      n.y = clamp(n.y + n.vy, 30, H - 30);
+    }
+    state.alpha *= .986;
+    // 拖拽期间保持低热度，邻居持续跟随，松手后自然冷却
+    if (state.drag && state.drag.type === 'node') state.alpha = Math.max(state.alpha, .08);
+    paintLayout();
+    if (state.alpha > .02 || (state.drag && state.drag.type === 'node')) {
+      state.raf = requestAnimationFrame(tick);
+    } else {
+      state.raf = null;
+    }
+  }
+  function reheat(alpha) {
+    state.alpha = Math.max(state.alpha, alpha == null ? .85 : alpha);
+    if (!state.raf) state.raf = requestAnimationFrame(tick);
+  }
+  function readForces() {
+    state.force.repulsion = Number(document.getElementById('repulsion').value);
+    state.force.attraction = Number(document.getElementById('attraction').value);
+    state.force.linkDistance = Number(document.getElementById('linkDistance').value);
+    document.getElementById('repulsionValue').textContent = state.force.repulsion;
+    document.getElementById('attractionValue').textContent = state.force.attraction.toFixed(3);
+    document.getElementById('linkDistanceValue').textContent = state.force.linkDistance;
+  }
+  // 拖动过的节点被固定（pinned），tick() 会跳过它。调整力参数时必须解除固定，
+  // 否则该节点永远停在 fx/fy，看起来像“参数对它无效”。正在拖拽的节点除外。
+  function unpinAll() {
+    for (const n of state.nodes) {
+      if (state.drag && state.drag.type === 'node' && state.drag.id === n.id) continue;
+      n.pinned = false;
+      n.fx = null;
+      n.fy = null;
+    }
+  }
+  function bindForceControls() {
+    for (const id of ['repulsion', 'attraction', 'linkDistance']) {
+      document.getElementById(id).addEventListener('input', () => {
+        readForces();
+        unpinAll();
+        reheat(.9);
+      });
+    }
+    document.getElementById('resetForces').addEventListener('click', () => {
+      document.getElementById('repulsion').value = DEFAULT_FORCE.repulsion;
+      document.getElementById('attraction').value = DEFAULT_FORCE.attraction;
+      document.getElementById('linkDistance').value = DEFAULT_FORCE.linkDistance;
+      readForces();
+      unpinAll();
+      reheat(1);
+    });
+  }
+
+  function render(data) {
+    if (state.raf) cancelAnimationFrame(state.raf);
+    state.raf = null;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    state.alpha = 1;
+    state.selected = null;
+    state.viewport = el('g', { class: 'viewport' });
+    svg.appendChild(state.viewport);
+
+    state.nodes = data.nodes.map((n, i) => Object.assign({}, n, {
+      x: 450 + Math.cos(i * 2.399) * (150 + i * 3),
+      y: 320 + Math.sin(i * 2.399) * (110 + i * 2), vx: 0, vy: 0
+    }));
+    const byId = new Map(state.nodes.map(n => [n.id, n]));
+    state.edges = data.edges.map(e => Object.assign({}, e, { a: byId.get(e.source), b: byId.get(e.target) }))
+                           .filter(e => e.a && e.b);
+
+    for (const e of state.edges) {
+      e.element = el('line', { class: 'edge' + (e.kind === 'seed' ? ' seed' : '') });
+      state.viewport.appendChild(e.element);
+    }
+    for (const n of state.nodes) {
+      const color = n.relation === 'seed' ? 'var(--seed)' : n.relation === 'reference' ? 'var(--link)'
+                  : n.relation === 'citation' ? '#8b5cf6' : '#4b5563';
+      n.r = radiusFor(n);
+      const g = el('g', { class: 'node' + (n.relation === 'seed' ? ' seed' : '') });
+      g.appendChild(el('circle', { r: n.r, fill: color, stroke: color }));
+      const t = el('text', { x: 0, y: n.r + 13, 'text-anchor': 'middle', 'font-size': 10 });
+      t.textContent = String(n.title || 'untitled').slice(0, 22);
+      g.appendChild(t);
+      const tip = el('title'); tip.textContent =
+        (n.title || '') + ' · 关联度 ' + (seedSim(n.id) * 100).toFixed(1) + '%';
+      g.appendChild(tip);
+      n.element = g; n.text = t;
+      g.__id = n.id;
+      state.viewport.appendChild(g);
+    }
+
+    paintLayout();
+    resetView();
+    reheat(1);
+    document.getElementById('status').textContent = `${state.nodes.length} 节点 / ${state.edges.length} 边`;
+  }
+
+  function select(id, focus) {
+    state.selected = id;
+    const seed = state.nodes.find(n => n.relation === 'seed');
+    const path = shortest(seed && seed.id, id);
+    const set = new Set();
+    for (let i = 0; i < path.length - 1; i++) {
+      set.add(path[i] + '>' + path[i + 1]); set.add(path[i + 1] + '>' + path[i]);
+    }
+    for (const e of state.edges) {
+      e.isPath = set.has(e.source + '>' + e.target);
+      e.element.classList.toggle('path', e.isPath);
+    }
+    refreshEdgeStyles();
+    for (const n of state.nodes) n.element.classList.toggle('selected', n.id === id);
+    const n = state.nodes.find(x => x.id === id);
+    if (!n) return;
+    const authors = (n.authors || []).map(a => a.name).slice(0, 6).join(', ') || '—';
+    const doi = (n.externalIds && n.externalIds.DOI) || '—';
+    const s = seed && seed.id !== id ? seedSim(id) : null;
+    document.getElementById('detail').innerHTML =
+      `<h3>${escapeHtml(n.title || '(untitled)')}</h3>` +
+      `<p><b>作者：</b>${escapeHtml(authors)}</p>` +
+      `<p><b>年份：</b>${n.year || '—'}</p>` +
+      `<p><b>被引：</b>${n.citationCount || 0}</p>` +
+      `<p><b>DOI：</b>${escapeHtml(doi)}</p>` +
+      `<p><b>与种子关联度：</b>${s === null ? '—' : (s * 100).toFixed(1) + '%'}</p>` +
+      `<p><b>关系：</b>${n.relation === 'seed' ? '种子' : n.relation === 'reference' ? '种子参考文献' : '种子施引文献'}</p>` +
+      `<p><b>节点半径：</b>${n.r.toFixed(1)}（关联度决定）</p>`;
+    if (focus) {
+      const v = state.view;
+      setView(W / 2 - n.x * v.k, H / 2 - n.y * v.k, v.k);
+    }
+  }
+
+  function shortest(from, to) {
+    if (!from || !to || from === to) return from ? [from] : [];
+    const adj = new Map();
+    for (const n of state.nodes) adj.set(n.id, []);
+    for (const e of state.edges) {
+      const cost = 1 / Math.max(.01, e.sim || .01);
+      adj.get(e.source).push([e.target, cost]); adj.get(e.target).push([e.source, cost]);
+    }
+    const dist = new Map([[from, 0]]), prev = new Map(), q = new Set([from]);
+    while (q.size) {
+      let cur = null, best = Infinity;
+      for (const id of q) if ((dist.get(id) ?? Infinity) < best) { best = dist.get(id); cur = id; }
+      if (cur === null || cur === to) break;
+      q.delete(cur);
+      for (const [next, cost] of adj.get(cur) || []) {
+        if (best + cost < (dist.get(next) ?? Infinity)) { dist.set(next, best + cost); prev.set(next, cur); q.add(next); }
+      }
+    }
+    if (!dist.has(to)) return [];
+    const path = [to]; let c = to;
+    while (prev.has(c)) { c = prev.get(c); path.unshift(c); }
+    return path;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---- 鼠标交互 ----
+  svg.addEventListener('mousedown', evt => {
+    if (evt.button !== 0) return;
+    const p = svgPoint(evt);
+    const g = evt.target.closest ? evt.target.closest('.node') : null;
+    state.drag = g
+      ? { type: 'node', id: g.__id, start: p, moved: false }
+      : { type: 'pan', start: p, moved: false };
+    svg.classList.add('panning');
+  });
+  window.addEventListener('mousemove', evt => {
+    if (!state.drag) return;
+    const p = svgPoint(evt);
+    const dx = p.x - state.drag.start.x, dy = p.y - state.drag.start.y;
+    if (Math.hypot(dx, dy) > 3) state.drag.moved = true;
+    if (state.drag.type === 'pan') {
+      pan(dx, dy);
+      state.drag.start = p;
+    } else if (state.drag.type === 'node') {
+      const n = state.nodes.find(x => x.id === state.drag.id);
+      if (n) {
+        n.x = clamp((p.x - state.view.x) / state.view.k, 20, W - 20);
+        n.y = clamp((p.y - state.view.y) / state.view.k, 20, H - 20);
+        n.fx = n.x; n.fy = n.y; n.pinned = true;
+        n.vx = 0; n.vy = 0;
+        paintLayout();
+        reheat(.7);
+      }
+    }
+  });
+  window.addEventListener('mouseup', () => {
+    if (!state.drag) return;
+    const moved = state.drag.moved;
+    const type = state.drag.type;
+    const id = state.drag.id;
+    state.drag = null;
+    svg.classList.remove('panning');
+    if (moved && type === 'node') reheat(.55);
+    if (!moved && type === 'node' && id) select(id);
+  });
+  svg.addEventListener('wheel', evt => {
+    evt.preventDefault();
+    const p = svgPoint(evt);
+    zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
+  }, { passive: false });
+
+  // ---- 键盘交互 ----
+  window.addEventListener('keydown', evt => {
+    const tag = (evt.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    const k = evt.key;
+    if (k === '+' || k === '=') { zoomCenter(1.2); evt.preventDefault(); }
+    else if (k === '-' || k === '_') { zoomCenter(1 / 1.2); evt.preventDefault(); }
+    else if (k === '0') { resetView(); evt.preventDefault(); }
+    else if (k === 'f' || k === 'F') { fitView(); evt.preventDefault(); }
+    else if (k === 'r' || k === 'R') { render(filtered()); evt.preventDefault(); }
+    else if (k === '?' || k === '/') { document.getElementById('help').style.display =
+        document.getElementById('help').style.display === 'none' ? '' : 'none'; evt.preventDefault(); }
+    else if (k === 'Tab') {
+      if (!state.nodes.length) return;
+      evt.preventDefault();
+      let idx = state.nodes.findIndex(n => n.id === state.selected);
+      idx = (idx + (evt.shiftKey ? -1 : 1) + state.nodes.length) % state.nodes.length;
+      select(state.nodes[idx].id, true);
+    }
+    else if (k.startsWith('Arrow')) {
+      evt.preventDefault();
+      const step = 24;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k];
+      if (evt.shiftKey && state.selected) {
+        const n = state.nodes.find(x => x.id === state.selected);
+        if (n) {
+          n.x = clamp(n.x + d[0] / state.view.k, 20, W - 20);
+          n.y = clamp(n.y + d[1] / state.view.k, 20, H - 20);
+          n.fx = n.x; n.fy = n.y; n.pinned = true;
+          paintLayout();
+          reheat(.6);
+        }
+      } else pan(d[0], d[1]);
+    }
+  });
+
+  document.getElementById('zoomIn').addEventListener('click', () => zoomCenter(1.2));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomCenter(1 / 1.2));
+  document.getElementById('zoomReset').addEventListener('click', resetView);
+  document.getElementById('resetView').addEventListener('click', resetView);
+  document.getElementById('fitView').addEventListener('click', fitView);
+  document.getElementById('resetFilter').addEventListener('click', () => {
+    document.getElementById('search').value = '';
+    document.getElementById('minSim').value = '0';
+    document.getElementById('simLabel').textContent = '0%';
+    render(filtered());
+  });
+  document.getElementById('minSim').addEventListener('input', e => {
+    document.getElementById('simLabel').textContent = e.target.value + '%';
+  });
+  document.getElementById('minSim').addEventListener('change', () => render(filtered()));
+  document.getElementById('search').addEventListener('change', () => render(filtered()));
+  document.getElementById('exportSvg').addEventListener('click', () => {
+    const s = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([s], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'graph.svg'; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  document.getElementById('exportCsv').addEventListener('click', () => {
+    const rows = [['title', 'year', 'seedSimilarity', 'radius', 'citations', 'relation']];
+    for (const n of state.nodes) rows.push([
+      JSON.stringify(n.title || ''), n.year || '', seedSim(n.id).toFixed(3),
+      n.r.toFixed(2), n.citationCount || 0, n.relation || ''
+    ]);
+    const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'graph.csv'; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById('meta').textContent =
+    graph.seedTitle + ' · ' + graph.nodes.length + ' 节点 · ' + graph.edges.length + ' 边';
+  bindForceControls();
+  readForces();
+  render(filtered());
+})();
+</script>
+</body>
+</html>

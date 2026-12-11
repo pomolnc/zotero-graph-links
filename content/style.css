@@ -1,0 +1,286 @@
+/* 图谱窗口样式。
+ *
+ * 主题令牌全部自带，不依赖 Zotero / Firefox 的变量：
+ * 这个窗口虽然引了 chrome://zotero/skin/zotero.css，但 Zotero 10 里
+ * --material-background / --material-foreground / --muted-foreground / --border /
+ * --status-success 等名字已经不存在，会一路回退到 #fff —— 结果就是「主窗深色、
+ * 图谱窗口惨白」。这里用 --zg-* 自成一套，由 graph.js#applyTheme() 在
+ * <html data-theme="light|dark"> 上切换，与主窗口外观保持一致。
+ */
+
+:root {
+  color-scheme: light;
+  --zg-bg: #ffffff;
+  --zg-fg: #1a1a1a;
+  --zg-fg-muted: #6b6b6b;
+  --zg-border: #d5d5d5;
+  --zg-surface: #f5f5f4;
+  --zg-surface-hover: #eaeaea;
+  --zg-input-bg: #ffffff;
+  --zg-edge: #a3a3a3;
+  --zg-edge-seed: #dfa63c;
+  --zg-node-ok: #2a9d5c;
+  --zg-node-ok-stroke: #1c7a44;
+  --zg-node-amb: #d9a800;
+  --zg-node-amb-stroke: #a87f00;
+  --zg-node-miss: #8c8c8c;
+  --zg-node-miss-stroke: #666666;
+  --zg-focus: #3b82f6;
+  --zg-error: #c0392b;
+  --zg-error-bg: #fff2f2;
+  --zg-shadow: rgba(0, 0, 0, 0.18);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --zg-bg: #1e1e20;
+  --zg-fg: #e8e8e8;
+  --zg-fg-muted: #9b9b9e;
+  --zg-border: #3b3b3e;
+  --zg-surface: #27272a;
+  --zg-surface-hover: #323236;
+  --zg-input-bg: #2b2b2e;
+  --zg-edge: #77777a;
+  --zg-edge-seed: #d9a24a;
+  --zg-node-ok: #35a86c;
+  --zg-node-ok-stroke: #6bd79b;
+  --zg-node-amb: #d9b23a;
+  --zg-node-amb-stroke: #f0cf72;
+  --zg-node-miss: #6e6e71;
+  --zg-node-miss-stroke: #a0a0a3;
+  --zg-focus: #6ea8fe;
+  --zg-error: #ff6b6b;
+  --zg-error-bg: #3a2020;
+  --zg-shadow: rgba(0, 0, 0, 0.55);
+}
+
+/* 首帧兜底：applyTheme() 跑起来之前，先跟系统深色偏好走，避免白屏闪烁 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --zg-bg: #1e1e20;
+    --zg-fg: #e8e8e8;
+    --zg-fg-muted: #9b9b9e;
+    --zg-border: #3b3b3e;
+    --zg-surface: #27272a;
+    --zg-surface-hover: #323236;
+    --zg-input-bg: #2b2b2e;
+    --zg-edge: #77777a;
+    --zg-edge-seed: #d9a24a;
+    --zg-node-ok: #35a86c;
+    --zg-node-ok-stroke: #6bd79b;
+    --zg-node-amb: #d9b23a;
+    --zg-node-amb-stroke: #f0cf72;
+    --zg-node-miss: #6e6e71;
+    --zg-node-miss-stroke: #a0a0a3;
+    --zg-focus: #6ea8fe;
+    --zg-error: #ff6b6b;
+    --zg-error-bg: #3a2020;
+    --zg-shadow: rgba(0, 0, 0, 0.55);
+  }
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--zg-bg);
+  color: var(--zg-fg);
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+}
+
+/* 表单控件跟随主题（XUL chrome 文档里默认是浅色外观） */
+input[type="text"], input[type="number"], select, button {
+  background: var(--zg-input-bg);
+  color: var(--zg-fg);
+  border: 1px solid var(--zg-border);
+  border-radius: 5px;
+  padding: 4px 7px;
+  font: inherit;
+}
+button { cursor: pointer; }
+button:hover:not([disabled]) { background: var(--zg-surface-hover); }
+button[disabled] { opacity: 0.55; cursor: default; }
+input[type="range"] { accent-color: var(--zg-focus); }
+input:focus, select:focus, button:focus-visible {
+  outline: 2px solid var(--zg-focus);
+  outline-offset: 1px;
+}
+
+.zg-boot {
+  margin: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--zg-border);
+  border-radius: 6px;
+  background: var(--zg-bg);
+  color: var(--zg-fg);
+}
+.zg-boot-error {
+  border-color: var(--zg-error);
+  color: var(--zg-error);
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.zg-placeholder {
+  fill: var(--zg-fg-muted);
+  font-size: 16px;
+}
+
+.zg-app {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 10px;
+  height: 100vh;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.zg-toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.zg-toolbar input[type="text"] {
+  flex: 1 1 380px;
+  min-width: 240px;
+  padding: 6px 8px;
+}
+
+.zg-filters {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.zg-filters input[type="number"] { width: 78px; }
+.zg-filters input[type="range"] { width: 120px; }
+
+.zg-forces {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--zg-border);
+  border-radius: 8px;
+  background: var(--zg-surface);
+}
+.zg-forces label { color: var(--zg-fg-muted); font-size: 11px; white-space: nowrap; }
+.zg-forces label span { color: var(--zg-fg); font-variant-numeric: tabular-nums; }
+.zg-forces input[type="range"] { width: 110px; }
+.zg-force-hint { color: var(--zg-fg-muted); font-size: 11px; }
+
+.zg-main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--zg-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--zg-bg);
+}
+
+.zg-canvas-banner {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: 88%;
+  padding: 6px 14px;
+  border: 1px solid var(--zg-border);
+  border-radius: 6px;
+  background: var(--zg-bg);
+  color: var(--zg-fg);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 2px 10px var(--zg-shadow);
+  pointer-events: none;
+}
+.zg-canvas-banner[hidden] { display: none; }
+.zg-canvas-banner.zg-canvas-banner-error {
+  color: var(--zg-error);
+  border-color: var(--zg-error);
+  background: var(--zg-error-bg);
+}
+
+.zg-zoom-bar {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.zg-zoom-bar button { min-width: 30px; text-align: center; padding: 3px 7px; }
+.zg-zoom-bar span { color: var(--zg-fg-muted); font-size: 11px; min-width: 38px; text-align: center; }
+
+.zg-help {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 6px 9px;
+  border: 1px solid var(--zg-border);
+  border-radius: 6px;
+  background: var(--zg-bg);
+  color: var(--zg-fg-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  max-width: 620px;
+  opacity: 0.92;
+}
+.zg-help b { color: var(--zg-fg); font-weight: 600; }
+
+.zg-side {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--zg-border);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+#graph { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#graph.zg-panning { cursor: grabbing; }
+
+.zg-status {
+  grid-column: 1 / -1;
+  min-height: 18px;
+  color: var(--zg-fg-muted);
+}
+
+.zg-edge { stroke: var(--zg-edge); stroke-width: 1.4; opacity: 0.72; vector-effect: non-scaling-stroke; }
+/* 种子连线用暖色：视觉上区分「骨架边」与「相似边」 */
+.zg-edge.seed { stroke: var(--zg-edge-seed); stroke-width: 2; opacity: 0.9; stroke-dasharray: 6 4; }
+.zg-edge.path { stroke: var(--zg-node-ok); stroke-width: 3; opacity: 1; }
+
+.zg-node { cursor: pointer; }
+.zg-node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.zg-node.seed circle { stroke-width: 4; }
+.zg-node text { fill: var(--zg-fg); font-size: 11px; pointer-events: none; }
+/* 库内/疑似/未收录只靠颜色区分，标签里不再加 [库内] 之类的后缀 */
+.zg-node.matched circle { fill: var(--zg-node-ok); stroke: var(--zg-node-ok-stroke); }
+.zg-node.ambiguous circle { fill: var(--zg-node-amb); stroke: var(--zg-node-amb-stroke); stroke-dasharray: 4 3; }
+.zg-node.missing circle { fill: var(--zg-node-miss); stroke: var(--zg-node-miss-stroke); }
+.zg-node.selected circle { stroke: var(--zg-focus); stroke-width: 4; }
+.zg-node.selected text { font-weight: 600; }
+
+.zg-detail h3 { margin: 0 0 6px; font-size: 14px; }
+.zg-detail p { margin: 4px 0; line-height: 1.5; }
+.zg-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.zg-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--zg-border); font-size: 11px; }
+.zg-legend { display: flex; gap: 12px; flex-wrap: wrap; }
+.zg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.zg-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid var(--zg-border); }
+.zg-swatch.ok { background: var(--zg-node-ok); border-color: var(--zg-node-ok-stroke); }
+.zg-swatch.amb { background: var(--zg-node-amb); border-color: var(--zg-node-amb-stroke); }
+.zg-swatch.miss { background: var(--zg-node-miss); border-color: var(--zg-node-miss-stroke); }

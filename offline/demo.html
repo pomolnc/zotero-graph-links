@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zotero Graph Links - 离线图谱验证</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #16181d; --panel: #1e2128; --fg: #e8eaed; --muted: #9aa0a8;
+    --border: #3c414b; --accent: #5cb85c; --seed: #f0ad4e; --link: #4a90d9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, sans-serif; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 1fr 320px; height: calc(100vh - 86px); }
+  .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  svg.panning { cursor: grabbing; }
+  aside { border-left: 1px solid var(--border); padding: 12px; overflow: auto; background: var(--panel); }
+  .controls, .force-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .controls input[type=text] { flex: 1 1 200px; min-width: 140px; }
+  .force-controls label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .force-controls label span { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .force-controls input[type=range] { width: 110px; }
+  input, button, select { background: #262a32; color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .size-legend { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+  .size-legend i { display: inline-block; border-radius: 50%; background: transparent; border: 1.5px solid var(--muted); margin: 0; }
+  .edge { stroke: #aab2bd; stroke-width: 1.6; opacity: .72; vector-effect: non-scaling-stroke; }
+  .edge.seed { stroke: #f0ad4e; stroke-width: 2.2; opacity: .9; stroke-dasharray: 6 4; }
+  .edge.path { stroke: var(--accent); stroke-width: 3.2; opacity: 1; }
+  .node { cursor: pointer; }
+  .node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .node.seed circle { stroke-width: 4; }
+  .node text { pointer-events: none; fill: var(--fg); }
+  .node.selected circle { stroke: #fff; stroke-width: 3; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; }
+  .card p { margin: 4px 0; }
+  .card b { color: var(--muted); font-weight: 500; }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .zoom-bar { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; align-items: center; z-index: 3; }
+  .zoom-bar button { min-width: 32px; text-align: center; }
+  #zoomValue { color: var(--muted); font-size: 12px; min-width: 40px; text-align: center; }
+  .help { position: absolute; left: 12px; bottom: 12px; z-index: 3; background: rgba(30,33,40,.92); border: 1px solid var(--border);
+          border-radius: 6px; padding: 8px 10px; font-size: 11px; color: var(--muted); max-width: 520px; line-height: 1.7; }
+  .help b { color: var(--fg); font-weight: 600; }
+  .help kbd { display: inline-block; min-width: 18px; padding: 0 4px; text-align: center; border: 1px solid var(--border);
+              border-bottom-width: 2px; border-radius: 3px; background: #262a32; color: var(--fg); font: 11px/1.6 monospace; }
+  .help .row { white-space: nowrap; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--border); max-height: 240px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>文献关联图谱 · 离线验证</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <span id="status"></span>
+</header>
+<div class="controls">
+  <input id="search" type="text" placeholder="标题关键字">
+  <label>最小连线关联度 <span id="simLabel">0%</span>（仅过滤连线，不隐藏文献）</label>
+  <input id="minSim" type="range" min="0" max="100" value="0">
+  <button id="resetFilter">重置筛选</button>
+  <button id="resetView">重置视图</button>
+  <button id="fitView">适应视图</button>
+  <button id="exportSvg">导出 SVG</button>
+  <button id="exportCsv">导出 CSV</button>
+  <span class="legend">
+    <span><i style="background:var(--seed)"></i>种子</span>
+    <span><i style="background:var(--link)"></i>参考文献</span>
+    <span><i style="background:#8b5cf6"></i>施引文献</span>
+    <span><i style="background:#4b5563"></i>未关联</span>
+    <span class="size-legend">关联度：<i style="width:8px;height:8px"></i><i style="width:15px;height:15px"></i><i style="width:23px;height:23px"></i> 低 → 高</span>
+  </span>
+</div>
+<div class="force-controls">
+  <label>排斥力 <span id="repulsionValue">2600</span></label>
+  <input id="repulsion" type="range" min="200" max="8000" step="100" value="2600">
+  <label>吸引力 <span id="attractionValue">0.025</span></label>
+  <input id="attraction" type="range" min="0.002" max="0.120" step="0.001" value="0.025">
+  <label>连线目标长度 <span id="linkDistanceValue">200</span></label>
+  <input id="linkDistance" type="range" min="60" max="360" step="10" value="200">
+  <button id="resetForces">重置力参数</button>
+  <span class="legend">拖动滑块即时重算并解除已固定节点；拖动节点时该节点固定，调整力参数后重新参与布局</span>
+</div>
+<div class="layout">
+  <div class="canvas-wrap">
+    <div class="zoom-bar">
+      <button id="zoomIn" title="放大 (+)">＋</button>
+      <button id="zoomOut" title="缩小 (-)">－</button>
+      <button id="zoomReset" title="重置视图 (0)">⟲</button>
+      <span id="zoomValue">100%</span>
+    </div>
+    <svg id="graph" viewBox="0 0 900 640" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="help" id="help">
+      <div class="row"><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（实时重算力布局）· 单击选中 · 双击查看详情</div>
+      <div class="row"><b>键盘</b>：<kbd>+</kbd>/<kbd>-</kbd> 缩放 · <kbd>0</kbd> 重置 · <kbd>F</kbd> 适应 · <kbd>←↑→↓</kbd> 平移 · <kbd>Shift</kbd>+方向键移动节点 · <kbd>Tab</kbd> 切换节点 · <kbd>R</kbd> 重新布局（解除固定）· <kbd>?</kbd> 隐藏/显示</div>
+    </div>
+  </div>
+  <aside><div class="card" id="detail"><h3>点击节点查看详情</h3></div></aside>
+</div>
+<script>window.__GRAPH_DATA__ = {"seedId": "W2626778328", "seedTitle": "Attention Is All You Need", "nodes": [{"paperId": "W2626778328", "externalIds": {"DOI": "10.48550/arxiv.1706.03762", "OpenAlexID": "W2626778328"}, "title": "Attention Is All You Need", "year": 2017, "authors": [{"name": "Ashish Vaswani"}, {"name": "Noam Shazeer"}, {"name": "Niki Jitendra Parmar"}, {"name": "Jakob Uszkoreit"}, {"name": "Llion Jones"}, {"name": "Aidan N. Gomez"}, {"name": "Łukasz Kaiser"}, {"name": "Illia Polosukhin"}], "citationCount": 131663, "venue": "neural information processing systems", "url": "https://openalex.org/W2626778328", "relation": "seed", "id": "W2626778328"}, {"paperId": "W2525778437", "externalIds": {"DOI": "10.48550/arxiv.1609.08144", "OpenAlexID": "W2525778437"}, "title": "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation", "year": 2016, "authors": [{"name": "Yonghui Wu"}, {"name": "Mike Schuster"}, {"name": "Zhifeng Chen"}, {"name": "Quoc Viet Le"}, {"name": "Mohammad Norouzi"}, {"name": "Wolfgang Macherey"}, {"name": "Maxim Krikun"}, {"name": "Yuan Jie Cao"}], "citationCount": 9633, "venue": "arXiv", "url": "https://openalex.org/W2525778437", "relation": "reference", "id": "W2525778437"}, {"paperId": "W2581624817", "externalIds": {"DOI": "10.48550/arxiv.1701.06538", "OpenAlexID": "W2581624817"}, "title": "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer", "year": 2017, "authors": [{"name": "Noam Shazeer"}, {"name": "Azalia Mirhoseini"}, {"name": "Krzysztof Maziarz"}, {"name": "Andy Davis"}, {"name": "Quoc Viet Le"}, {"name": "Geoffrey E. Hinton"}, {"name": "Jeff Dean"}], "citationCount": 7681, "venue": "arXiv", "url": "https://openalex.org/W2581624817", "relation": "reference", "id": "W2581624817"}, {"paperId": "W2613904329", "externalIds": {"DOI": "10.48550/arxiv.1705.03122", "OpenAlexID": "W2613904329"}, "title": "Convolutional Sequence to Sequence Learning", "year": 2017, "authors": [{"name": "Jonas Gehring"}, {"name": "Michael Auli"}, {"name": "David Grangier"}, {"name": "Denis Yarats"}, {"name": "Yann Dauphin"}], "citationCount": 4186, "venue": "International Conference on Machine Learning", "url": "https://openalex.org/W2613904329", "relation": "reference", "id": "W2613904329"}, {"paperId": "W2766453196", "externalIds": {"DOI": "10.17863/cam.48429", "OpenAlexID": "W2766453196"}, "title": "Graph Attention Networks", "year": 2017, "authors": [{"name": "Petar Veličković"}, {"name": "Arantxa Casanova"}, {"name": "Píetro Lió"}, {"name": "Guillem Cucurull"}, {"name": "Adriana Romero"}, {"name": "Yoshua Bengio"}], "citationCount": 25196, "venue": "arXiv", "url": "https://openalex.org/W2766453196", "relation": "citation", "id": "W2766453196"}, {"paperId": "W2130942839", "externalIds": {"DOI": "10.48550/arxiv.1409.3215", "OpenAlexID": "W2130942839"}, "title": "Sequence to Sequence Learning with Neural Networks", "year": 2014, "authors": [{"name": "Ilya Sutskever"}, {"name": "Oriol Vinyals"}, {"name": "Quoc Viet Le"}], "citationCount": 21024, "venue": "neural information processing systems", "url": "https://openalex.org/W2130942839", "relation": "reference", "id": "W2130942839"}, {"paperId": "W1924770834", "externalIds": {"DOI": "10.48550/arxiv.1412.3555", "OpenAlexID": "W1924770834"}, "title": "Empirical Evaluation of Gated Recurrent Neural Networks on Sequence Modeling", "year": 2014, "authors": [{"name": "Junyoung Chung"}, {"name": "Çağlar Gülçehre"}, {"name": "Kyunghyun Cho"}, {"name": "Yoshua Bengio"}], "citationCount": 20952, "venue": "arXiv", "url": "https://openalex.org/W1924770834", "relation": "reference", "id": "W1924770834"}, {"paperId": "W4362515116", "externalIds": {"DOI": "10.1007/s11704-026-60308-3", "OpenAlexID": "W4362515116"}, "title": "A Survey of Large Language Models", "year": 2026, "authors": [{"name": "Wayne Xin Zhao"}, {"name": "Kun Zhou"}, {"name": "Junyi Li"}, {"name": "Tianyi Tang"}, {"name": "Zican Dong"}, {"name": "Yupeng Hou"}, {"name": "Beichen Zhang"}, {"name": "Yingqian Min"}], "citationCount": 9266, "venue": "Frontiers of Computer Science", "url": "https://openalex.org/W4362515116", "relation": "citation", "id": "W4362515116"}, {"paperId": "W2133564696", "externalIds": {"DOI": "10.48550/arxiv.1409.0473", "OpenAlexID": "W2133564696"}, "title": "Neural Machine Translation by Jointly Learning to Align and Translate", "year": 2014, "authors": [{"name": "Dzmitry Bahdanau"}, {"name": "Kyunghyun Cho"}, {"name": "Yoshua Bengio"}], "citationCount": 28506, "venue": "arXiv", "url": "https://openalex.org/W2133564696", "relation": "reference", "id": "W2133564696"}, {"paperId": "W3037932933", "externalIds": {"DOI": "10.48550/arxiv.1607.06450", "OpenAlexID": "W3037932933"}, "title": "Layer Normalization", "year": 2016, "authors": [{"name": "Jimmy Lei Ba"}, {"name": "Jamie Kiros"}, {"name": "Geoffrey E. Hinton"}], "citationCount": 15516, "venue": "arXiv", "url": "https://openalex.org/W3037932933", "relation": "reference", "id": "W3037932933"}, {"paperId": "W2597655663", "externalIds": {"DOI": "10.48550/arxiv.1703.03130", "OpenAlexID": "W2597655663"}, "title": "A Structured Self-attentive Sentence Embedding", "year": 2017, "authors": [{"name": "Zhouhan Lin"}, {"name": "Minwei Feng"}, {"name": "Cícero Nogueira dos Santos"}, {"name": "Mo Yu"}, {"name": "Bing Xiang"}, {"name": "Bowen Zhou"}, {"name": "Yoshua Bengio"}], "citationCount": 2780, "venue": "arXiv", "url": "https://openalex.org/W2597655663", "relation": "reference", "id": "W2597655663"}, {"paperId": "W3195577433", "externalIds": {"DOI": "10.48550/arxiv.2108.07258", "OpenAlexID": "W3195577433"}, "title": "On the Opportunities and Risks of Foundation Models", "year": 2021, "authors": [{"name": "Rishi Bommasani"}, {"name": "Drew A. Hudson"}, {"name": "Ehsan Adeli"}, {"name": "Russ Biagio Altman"}, {"name": "Simran Arora"}, {"name": "Sydney von Arx"}, {"name": "Michael S. Bernstein"}, {"name": "Jeannette Bohg"}], "citationCount": 13281, "venue": "arXiv", "url": "https://openalex.org/W3195577433", "relation": "citation", "id": "W3195577433"}, {"paperId": "W1816313093", "externalIds": {"DOI": "10.18653/v1/p16-1162", "OpenAlexID": "W1816313093"}, "title": "Neural Machine Translation of Rare Words with Subword Units", "year": 2016, "authors": [{"name": "Rico Sennrich"}, {"name": "Barry Haddow"}, {"name": "Alexandra Birch"}], "citationCount": 11071, "venue": "Proceedings of the conference - Association for Computational Linguistics. Meeting", "url": "https://openalex.org/W1816313093", "relation": "reference", "id": "W1816313093"}, {"paperId": "W3152893301", "externalIds": {"DOI": "10.1016/j.aiopen.2021.01.001", "OpenAlexID": "W3152893301"}, "title": "Graph neural networks: A review of methods and applications", "year": 2020, "authors": [{"name": "Jie Zhou"}, {"name": "Ganqu Cui"}, {"name": "Shengding Hu"}, {"name": "Zhengyan Zhang"}, {"name": "Cheng Hong Yang"}, {"name": "Zhiyuan Liu"}, {"name": "Lifeng Wang"}, {"name": "Changcheng Li"}], "citationCount": 9536, "venue": "AI Open", "url": "https://openalex.org/W3152893301", "relation": "citation", "id": "W3152893301"}, {"paperId": "W1810943226", "externalIds": {"DOI": "10.48550/arxiv.1308.0850", "OpenAlexID": "W1810943226"}, "title": "Generating Sequences With Recurrent Neural Networks", "year": 2013, "authors": [{"name": "Alex Graves"}], "citationCount": 4923, "venue": "arXiv", "url": "https://openalex.org/W1810943226", "relation": "reference", "id": "W1810943226"}, {"paperId": "W4384071683", "externalIds": {"DOI": "10.1038/s41586-023-06291-2", "OpenAlexID": "W4384071683"}, "title": "Large language models encode clinical knowledge", "year": 2023, "authors": [{"name": "Karan Singhal"}, {"name": "Shekoofeh Azizi"}, {"name": "Tao Tu"}, {"name": "S. Sara Mahdavi"}, {"name": "Jason Wei"}, {"name": "Hyung Won Chung"}, {"name": "Nathan Scales"}, {"name": "Ajay Kumar Tanwani"}], "citationCount": 7876, "venue": "Nature", "url": "https://openalex.org/W4384071683", "relation": "citation", "id": "W4384071683"}, {"paperId": "W4391876619", "externalIds": {"DOI": "10.1162/tacl_a_00638", "OpenAlexID": "W4391876619"}, "title": "Lost in the Middle: How Language Models Use Long Contexts", "year": 2024, "authors": [{"name": "Nelson F. Liu"}, {"name": "Kevin Lin"}, {"name": "John Hewitt"}, {"name": "Ashwin Paranjape"}, {"name": "Michele Bevilacqua"}, {"name": "Fabio Petroni"}, {"name": "Percy Liang"}], "citationCount": 7587, "venue": "Transactions of the Association for Computational Linguistics", "url": "https://openalex.org/W4391876619", "relation": "citation", "id": "W4391876619"}, {"paperId": "W2963091558", "externalIds": {"DOI": "10.1109/cvpr.2018.00813", "OpenAlexID": "W2963091558"}, "title": "Non-local Neural Networks", "year": 2018, "authors": [{"name": "Xiaolong Wang"}, {"name": "Ross Girshick"}, {"name": "Abhinav Gupta"}, {"name": "Kaiming He"}], "citationCount": 13441, "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings", "url": "https://openalex.org/W2963091558", "relation": "citation", "id": "W2963091558"}, {"paperId": "W4388979610", "externalIds": {"DOI": "10.1016/j.neucom.2023.127063", "OpenAlexID": "W4388979610"}, "title": "RoFormer: Enhanced transformer with Rotary Position Embedding", "year": 2023, "authors": [{"name": "Jianlin Su"}, {"name": "Murtadha Ahmed"}, {"name": "Yu Lu"}, {"name": "Shengfeng Pan"}, {"name": "Bo Wen"}, {"name": "Yunfeng Liu"}], "citationCount": 8324, "venue": "Neurocomputing", "url": "https://openalex.org/W4388979610", "relation": "citation", "id": "W4388979610"}, {"paperId": "W2194775991", "externalIds": {"DOI": "10.1109/cvpr.2016.90", "OpenAlexID": "W2194775991"}, "title": "Deep Residual Learning for Image Recognition", "year": 2016, "authors": [{"name": "Kaiming He"}, {"name": "Xiangyu Zhang"}, {"name": "Shaoqing Ren"}, {"name": "Jian Sun"}], "citationCount": 294751, "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings", "url": "https://openalex.org/W2194775991", "relation": "reference", "id": "W2194775991"}, {"paperId": "W2964121744", "externalIds": {"DOI": "", "OpenAlexID": "W2964121744"}, "title": "Adam: A Method for Stochastic Optimization", "year": 2015, "authors": [{"name": "D.P. Kingma"}, {"name": "L.J. Ba"}], "citationCount": 140868, "venue": "UvA-DARE (University of Amsterdam)", "url": "https://openalex.org/W2964121744", "relation": "reference", "id": "W2964121744"}, {"paperId": "W2064675550", "externalIds": {"DOI": "10.1162/neco.1997.9.8.1735", "OpenAlexID": "W2064675550"}, "title": "Long Short-Term Memory", "year": 1997, "authors": [{"name": "Sepp Hochreiter"}, {"name": "Jürgen Schmidhuber"}], "citationCount": 138283, "venue": "Neural Computation", "url": "https://openalex.org/W2064675550", "relation": "reference", "id": "W2064675550"}, {"paperId": "W2095705004", "externalIds": {"DOI": "", "OpenAlexID": "W2095705004"}, "title": "Dropout: a simple way to prevent neural networks from overfitting", "year": 2014, "authors": [{"name": "Nitish Srivastava"}, {"name": "Geoffrey E. Hinton"}, {"name": "Alex Krizhevsky"}, {"name": "Ilya Sutskever"}, {"name": "Ruslan Salakhutdinov"}], "citationCount": 52802, "venue": "Journal of Machine Learning Research", "url": "https://openalex.org/W2095705004", "relation": "reference", "id": "W2095705004"}, {"paperId": "W3138516171", "externalIds": {"DOI": "10.1109/iccv48922.2021.00986", "OpenAlexID": "W3138516171"}, "title": "Swin Transformer: Hierarchical Vision Transformer using Shifted Windows", "year": 2021, "authors": [{"name": "Ze Liu"}, {"name": "Yutong Lin"}, {"name": "Yue Cao"}, {"name": "Han Hu"}, {"name": "Yixuan Wei"}, {"name": "Zheng Zhang"}, {"name": "Stephen Ching-Feng Lin"}, {"name": "Baining Guo"}], "citationCount": 51491, "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)", "url": "https://openalex.org/W3138516171", "relation": "citation", "id": "W3138516171"}, {"paperId": "W3030520226", "externalIds": {"DOI": "10.1007/978-3-030-58452-8_13", "OpenAlexID": "W3030520226"}, "title": "End-to-End Object Detection with Transformers", "year": 2020, "authors": [{"name": "Nicolas Carion"}, {"name": "Francisco Massa"}, {"name": "Gabriel Synnaeve"}, {"name": "Nicolas Usunier"}, {"name": "Alexander Kirillov"}, {"name": "Sergey Zagoruyko"}], "citationCount": 27018, "venue": "Lecture notes in computer science", "url": "https://openalex.org/W3030520226", "relation": "citation", "id": "W3030520226"}, {"paperId": "W3119786062", "externalIds": {"DOI": "", "OpenAlexID": "W3119786062"}, "title": "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale", "year": 2021, "authors": [{"name": "Alexey Dosovitskiy"}, {"name": "Lucas Beyer"}, {"name": "Alexander Kolesnikov"}, {"name": "Dirk Weissenborn"}, {"name": "Xiaohua Zhai"}, {"name": "Thomas Unterthiner"}, {"name": "Mostafa Dehghani"}, {"name": "Matthias Minderer"}], "citationCount": 24567, "venue": "International Conference on Learning Representations", "url": "https://openalex.org/W3119786062", "relation": "citation", "id": "W3119786062"}, {"paperId": "W4312443924", "externalIds": {"DOI": "10.1109/cvpr52688.2022.01167", "OpenAlexID": "W4312443924"}, "title": "A ConvNet for the 2020s", "year": 2022, "authors": [{"name": "Zhuang Liu"}, {"name": "Hanzi Mao"}, {"name": "Chao-Yuan Wu"}, {"name": "Christoph Feichtenhofer"}, {"name": "Trevor Darrell"}, {"name": "Saining Xie"}], "citationCount": 15093, "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings", "url": "https://openalex.org/W4312443924", "relation": "citation", "id": "W4312443924"}, {"paperId": "W3159481202", "externalIds": {"DOI": "10.1109/iccv48922.2021.00951", "OpenAlexID": "W3159481202"}, "title": "Emerging Properties in Self-Supervised Vision Transformers", "year": 2021, "authors": [{"name": "Mathilde Caron"}, {"name": "Hugo Touvron"}, {"name": "Ishan Misra"}, {"name": "Hervé Jeǵou"}, {"name": "Julien Mairal"}, {"name": "Piotr Bojanowski"}, {"name": "Armand Joulin"}], "citationCount": 13169, "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)", "url": "https://openalex.org/W3159481202", "relation": "citation", "id": "W3159481202"}, {"paperId": "W2950635152", "externalIds": {"DOI": "10.48550/arxiv.1406.1078", "OpenAlexID": "W2950635152"}, "title": "Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation", "year": 2014, "authors": [{"name": "Kyunghyun Cho"}, {"name": "Bart van Merriënboer"}, {"name": "Çağlar Gülçehre"}, {"name": "Dzmitry Bahdanau"}, {"name": "Fethi Bougares"}, {"name": "Holger Schwenk"}, {"name": "Yoshua Bengio"}], "citationCount": 11865, "venue": "arXiv", "url": "https://openalex.org/W2950635152", "relation": "reference", "id": "W2950635152"}, {"paperId": "W2086187432", "externalIds": {"DOI": "10.1038/nature05058", "OpenAlexID": "W2086187432"}, "title": "The origins and the future of microfluidics", "year": 2006, "authors": [{"name": "George M. Whitesides"}], "citationCount": 11606, "venue": "Nature", "url": "https://openalex.org/W2086187432", "relation": "reference", "id": "W2086187432"}, {"paperId": "W4390872297", "externalIds": {"DOI": "10.1109/iccv51070.2023.00387", "OpenAlexID": "W4390872297"}, "title": "Scalable Diffusion Models with Transformers", "year": 2023, "authors": [{"name": "William Peebles"}, {"name": "Saining Xie"}], "citationCount": 10913, "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)", "url": "https://openalex.org/W4390872297", "relation": "citation", "id": "W4390872297"}, {"paperId": "W4224308101", "externalIds": {"DOI": "10.48550/arxiv.2204.02311", "OpenAlexID": "W4224308101"}, "title": "PaLM: Scaling Language Modeling with Pathways", "year": 2022, "authors": [{"name": "Aakanksha Chowdhery"}, {"name": "Sharan Narang"}, {"name": "Jacob Devlin"}, {"name": "Maarten Bosma"}, {"name": "Gaurav Mishra"}, {"name": "Adam Roberts"}, {"name": "Paul R. Barham"}, {"name": "Hyung Won Chung"}], "citationCount": 9355, "venue": "arXiv", "url": "https://openalex.org/W4224308101", "relation": "citation", "id": "W4224308101"}, {"paperId": "W2913946806", "externalIds": {"DOI": "10.48550/arxiv.1902.00751", "OpenAlexID": "W2913946806"}, "title": "Parameter-Efficient Transfer Learning for NLP", "year": 2019, "authors": [{"name": "Neil Houlsby"}, {"name": "Andrei Giurgiu"}, {"name": "Stanisław Jastrzȩbski"}, {"name": "Bruna Morrone"}, {"name": "Quentin de Laroussilhe"}, {"name": "Andréa Gesmundo"}, {"name": "Mona Attariyan"}, {"name": "Sylvain Gelly"}], "citationCount": 8631, "venue": "International Conference on Machine Learning", "url": "https://openalex.org/W2913946806", "relation": "citation", "id": "W2913946806"}, {"paperId": "W2020438216", "externalIds": {"DOI": "10.1103/revmodphys.77.977", "OpenAlexID": "W2020438216"}, "title": "Microfluidics: Fluid physics at the nanoliter scale", "year": 2005, "authors": [{"name": "Todd M. Squires"}, {"name": "Stephen R. Quake"}], "citationCount": 5225, "venue": "Reviews of Modern Physics", "url": "https://openalex.org/W2020438216", "relation": "reference", "id": "W2020438216"}, {"paperId": "W2949605076", "externalIds": {"DOI": "10.48550/arxiv.1512.00567", "OpenAlexID": "W2949605076"}, "title": "Rethinking the Inception Architecture for Computer Vision", "year": 2015, "authors": [{"name": "Christian Szegedy"}, {"name": "Vincent Vanhoucke"}, {"name": "Sergey Ioffe"}, {"name": "Jonathon Shlens"}, {"name": "Zbigniew Wojna"}], "citationCount": 3057, "venue": "arXiv", "url": "https://openalex.org/W2949605076", "relation": "reference", "id": "W2949605076"}, {"paperId": "W2949335953", "externalIds": {"DOI": "10.48550/arxiv.1508.04025", "OpenAlexID": "W2949335953"}, "title": "Effective Approaches to Attention-based Neural Machine Translation", "year": 2015, "authors": [{"name": "Minh-Thang Luong"}, {"name": "Hieu Pham"}, {"name": "Christopher D. Manning"}], "citationCount": 2726, "venue": "arXiv", "url": "https://openalex.org/W2949335953", "relation": "reference", "id": "W2949335953"}, {"paperId": "W2612519453", "externalIds": {"DOI": "10.7554/elife.27041", "OpenAlexID": "W2612519453"}, "title": "The Human Cell Atlas", "year": 2017, "authors": [{"name": "Aviv Regev"}, {"name": "Sarah Amalia Teichmann"}, {"name": "Eric S. Lander"}, {"name": "Ido Amit"}, {"name": "Christophe O. Benoist"}, {"name": "Ewan Birney"}, {"name": "Bernd Bodenmiller"}, {"name": "Peter J. Campbell"}], "citationCount": 2634, "venue": "eLife", "url": "https://openalex.org/W2612519453", "relation": "reference", "id": "W2612519453"}, {"paperId": "W2963341956", "externalIds": {"DOI": "10.18653/v1/n19-1423", "OpenAlexID": "W2963341956"}, "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding", "year": 2019, "authors": [{"name": "Jacob Devlin"}, {"name": "Ming-Wei Chang"}, {"name": "Kenton Lee"}, {"name": "Kristina Toutanova"}], "citationCount": 98643, "venue": "Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT)", "url": "https://openalex.org/W2963341956", "relation": "citation", "id": "W2963341956"}, {"paperId": "W3177828909", "externalIds": {"DOI": "10.1038/s41586-021-03819-2", "OpenAlexID": "W3177828909"}, "title": "Highly accurate protein structure prediction with AlphaFold", "year": 2021, "authors": [{"name": "John Jumper"}, {"name": "Richard Evans"}, {"name": "Alexander Pritzel"}, {"name": "Tim Green"}, {"name": "Michael Figurnov"}, {"name": "Olaf Ronneberger"}, {"name": "Kathryn Tunyasuvunakool"}, {"name": "Russ Bates"}], "citationCount": 51659, "venue": "Nature", "url": "https://openalex.org/W3177828909", "relation": "citation", "id": "W3177828909"}, {"paperId": "W4312933868", "externalIds": {"DOI": "10.1109/cvpr52688.2022.01042", "OpenAlexID": "W4312933868"}, "title": "High-Resolution Image Synthesis with Latent Diffusion Models", "year": 2022, "authors": [{"name": "Robin Rombach"}, {"name": "Andreas Blattmann"}, {"name": "Dominik Lorenz"}, {"name": "Patrick Esser"}, {"name": "Björn Ommer"}], "citationCount": 39560, "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings", "url": "https://openalex.org/W4312933868", "relation": "citation", "id": "W4312933868"}, {"paperId": "W4384918448", "externalIds": {"DOI": "10.48550/arxiv.2307.09288", "OpenAlexID": "W4384918448"}, "title": "Llama 2: Open Foundation and Fine-Tuned Chat Models", "year": 2023, "authors": [{"name": "Hugo Touvron"}, {"name": "Louis Martin"}, {"name": "Kevin Stone"}, {"name": "Peter Albert"}, {"name": "Amjad Almahairi"}, {"name": "Yasmine Babaei"}, {"name": "Nikolay Bashlykov"}, {"name": "Soumya Batra"}], "citationCount": 25180, "venue": "arXiv", "url": "https://openalex.org/W4384918448", "relation": "citation", "id": "W4384918448"}, {"paperId": "W2981731882", "externalIds": {"DOI": "10.1016/j.inffus.2019.12.012", "OpenAlexID": "W2981731882"}, "title": "Explainable Artificial Intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI", "year": 2019, "authors": [{"name": "Alejandro Barredo Arrieta"}, {"name": "Natalia Díaz-Rodríguez"}, {"name": "Javier Del Ser"}, {"name": "Adrien Bennetot"}, {"name": "Siham Tabik"}, {"name": "Alberto Barbado"}, {"name": "Salvador García"}, {"name": "Sergio Gil-López"}], "citationCount": 16202, "venue": "Information Fusion", "url": "https://openalex.org/W2981731882", "relation": "citation", "id": "W2981731882"}, {"paperId": "W4390041933", "externalIds": {"DOI": "10.48550/arxiv.2312.11805", "OpenAlexID": "W4390041933"}, "title": "Gemini: A Family of Highly Capable Multimodal Models", "year": 2023, "authors": [{"name": "Gemini Robotics Team"}, {"name": "Rohan Anil"}, {"name": "Sebastian Borgeaud"}, {"name": "Jean-Baptiste Alayrac"}, {"name": "Jiahui Yu"}, {"name": "Radu Soricut"}, {"name": "Johan Schalkwyk"}, {"name": "Andrew M. Dai"}], "citationCount": 13279, "venue": "arXiv", "url": "https://openalex.org/W4390041933", "relation": "citation", "id": "W4390041933"}, {"paperId": "W4224035735", "externalIds": {"DOI": "10.48550/arxiv.2204.06125", "OpenAlexID": "W4224035735"}, "title": "Hierarchical Text-Conditional Image Generation with CLIP Latents", "year": 2022, "authors": [{"name": "Ramesh, Aditya"}, {"name": "Prafulla Dhariwal"}, {"name": "Alex Nichol"}, {"name": "Casey Chu"}, {"name": "Mark I-Cheng Chen"}], "citationCount": 11194, "venue": "arXiv", "url": "https://openalex.org/W4224035735", "relation": "citation", "id": "W4224035735"}, {"paperId": "W2911489562", "externalIds": {"DOI": "10.1093/bioinformatics/btz682", "OpenAlexID": "W2911489562"}, "title": "BioBERT: a pre-trained biomedical language representation model for biomedical text mining", "year": 2019, "authors": [{"name": "Jinhyuk Lee"}, {"name": "Wonjin Yoon"}, {"name": "Sungdong Kim"}, {"name": "Donghyeon Kim"}, {"name": "Sunkyu Kim"}, {"name": "Chan Ho So"}, {"name": "Jaewoo Kang"}], "citationCount": 10405, "venue": "Bioinformatics", "url": "https://openalex.org/W2911489562", "relation": "citation", "id": "W2911489562"}, {"paperId": "W4360620450", "externalIds": {"DOI": "10.1016/j.ijinfomgt.2023.102642", "OpenAlexID": "W4360620450"}, "title": "Opinion Paper: “So what if ChatGPT wrote it?” Multidisciplinary perspectives on opportunities, challenges and implications of generative conversational AI for research, practice and policy", "year": 2023, "authors": [{"name": "Yogesh Kumar Dwivedi"}, {"name": "Nir Kshetri"}, {"name": "Laurie Hughes"}, {"name": "Emma Louise Slade"}, {"name": "Anand Jeyaraj"}, {"name": "Arpan Kumar Kar"}, {"name": "Abdullah Mohammed Baabdullah"}, {"name": "Alex A. Koohang"}], "citationCount": 9127, "venue": "International Journal of Information Management", "url": "https://openalex.org/W4360620450", "relation": "citation", "id": "W4360620450"}, {"paperId": "W4321232185", "externalIds": {"DOI": "10.1007/978-3-031-25066-8_9", "OpenAlexID": "W4321232185"}, "title": "Swin-Unet: Unet-Like Pure Transformer for Medical Image Segmentation", "year": 2023, "authors": [{"name": "Hu Cao"}, {"name": "Yueyue Wang"}, {"name": "Joy Chen"}, {"name": "Dongsheng Jiang"}, {"name": "Xiaopeng Zhang"}, {"name": "Qi Chuan Tian"}, {"name": "Manning Wang"}], "citationCount": 8503, "venue": "Lecture notes in computer science", "url": "https://openalex.org/W4321232185", "relation": "citation", "id": "W4321232185"}, {"paperId": "W3109585842", "externalIds": {"DOI": "10.1007/978-3-030-58452-8_24", "OpenAlexID": "W3109585842"}, "title": "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis", "year": 2020, "authors": [{"name": "Ben Mildenhall"}, {"name": "Pratul P. Srinivasan"}, {"name": "Matthew Tancik"}, {"name": "Jonathan T. Barron"}, {"name": "Ravi Ramamoorthi"}, {"name": "Ren Ng"}], "citationCount": 8373, "venue": "Lecture notes in computer science", "url": "https://openalex.org/W3109585842", "relation": "citation", "id": "W3109585842"}, {"paperId": "W3134642945", "externalIds": {"DOI": "10.48550/arxiv.2103.03874", "OpenAlexID": "W3134642945"}, "title": "Measuring Mathematical Problem Solving With the MATH Dataset", "year": 2021, "authors": [{"name": "Dan Hendrycks"}, {"name": "Collin Burns"}, {"name": "Saurav Kadavath"}, {"name": "Akul Arora"}, {"name": "Steven Basart"}, {"name": "Eric Tang"}, {"name": "Dawn Xiaodong Song"}, {"name": "Jacob Steinhardt"}], "citationCount": 8297, "venue": "arXiv", "url": "https://openalex.org/W3134642945", "relation": "citation", "id": "W3134642945"}, {"paperId": "W2955058313", "externalIds": {"DOI": "10.1109/cvpr.2019.00326", "OpenAlexID": "W2955058313"}, "title": "Dual Attention Network for Scene Segmentation", "year": 2019, "authors": [{"name": "Jun Fu"}, {"name": "Jing Liu"}, {"name": "Haijie Tian"}, {"name": "Yong Li"}, {"name": "Yongjun Bao"}, {"name": "Zhiwei Fang"}, {"name": "Hanqing Lu"}], "citationCount": 8288, "venue": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings", "url": "https://openalex.org/W2955058313", "relation": "citation", "id": "W2955058313"}], "edges": [{"source": "W2194775991", "target": "W2964121744", "sim": 0.1711, "sharedRef": 0, "sharedCite": 6, "kind": "similarity"}, {"source": "W2194775991", "target": "W2064675550", "sim": 0.1384, "sharedRef": 1, "sharedCite": 4, "kind": "similarity"}, {"source": "W2194775991", "target": "W2963341956", "sim": 0.2035, "sharedRef": 0, "sharedCite": 9, "kind": "similarity"}, {"source": "W2194775991", "target": "W3119786062", "sim": 0.1287, "sharedRef": 4, "sharedCite": 4, "kind": "similarity"}, {"source": "W2194775991", "target": "W4312443924", "sim": 0.072, "sharedRef": 10, "sharedCite": 0, "kind": "similarity"}, {"source": "W2194775991", "target": "W2963091558", "sim": 0.1853, "sharedRef": 9, "sharedCite": 5, "kind": "similarity"}, {"source": "W2194775991", "target": "W2955058313", "sim": 0.0442, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W2194775991", "target": "W1810943226", "sim": 0.0374, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W2194775991", "target": "W2949605076", "sim": 0.1227, "sharedRef": 8, "sharedCite": 0, "kind": "similarity"}, {"source": "W2964121744", "target": "W2963341956", "sim": 0.0892, "sharedRef": 0, "sharedCite": 4, "kind": "similarity"}, {"source": "W2964121744", "target": "W4312933868", "sim": 0.1805, "sharedRef": 0, "sharedCite": 3, "kind": "similarity"}, {"source": "W2964121744", "target": "W3030520226", "sim": 0.0963, "sharedRef": 0, "sharedCite": 2, "kind": "similarity"}, {"source": "W2964121744", "target": "W4388979610", "sim": 0.1046, "sharedRef": 0, "sharedCite": 2, "kind": "similarity"}, {"source": "W2064675550", "target": "W2963341956", "sim": 0.049, "sharedRef": 0, "sharedCite": 2, "kind": "similarity"}, {"source": "W2064675550", "target": "W2133564696", "sim": 0.1861, "sharedRef": 1, "sharedCite": 2, "kind": "similarity"}, {"source": "W2064675550", "target": "W2766453196", "sim": 0.2283, "sharedRef": 0, "sharedCite": 2, "kind": "similarity"}, {"source": "W2963341956", "target": "W3119786062", "sim": 0.111, "sharedRef": 2, "sharedCite": 4, "kind": "similarity"}, {"source": "W2963341956", "target": "W2130942839", "sim": 0.0692, "sharedRef": 0, "sharedCite": 2, "kind": "similarity"}, {"source": "W2963341956", "target": "W2963091558", "sim": 0.1395, "sharedRef": 1, "sharedCite": 5, "kind": "similarity"}, {"source": "W2963341956", "target": "W3195577433", "sim": 0.0332, "sharedRef": 11, "sharedCite": 1, "kind": "similarity"}, {"source": "W2963341956", "target": "W2911489562", "sim": 0.0549, "sharedRef": 6, "sharedCite": 1, "kind": "similarity"}, {"source": "W2963341956", "target": "W2525778437", "sim": 0.0935, "sharedRef": 0, "sharedCite": 3, "kind": "similarity"}, {"source": "W2963341956", "target": "W2913946806", "sim": 0.1236, "sharedRef": 15, "sharedCite": 2, "kind": "similarity"}, {"source": "W2963341956", "target": "W2597655663", "sim": 0.0571, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W2095705004", "target": "W3195577433", "sim": 0.0023, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W3177828909", "target": "W3030520226", "sim": 0.0163, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W3177828909", "target": "W3119786062", "sim": 0.0397, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W3177828909", "target": "W3159481202", "sim": 0.0178, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W3177828909", "target": "W4390872297", "sim": 0.015, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W3177828909", "target": "W2581624817", "sim": 0.014, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W3030520226", "sim": 0.1448, "sharedRef": 12, "sharedCite": 1, "kind": "similarity"}, {"source": "W3138516171", "target": "W3119786062", "sim": 0.2205, "sharedRef": 14, "sharedCite": 2, "kind": "similarity"}, {"source": "W3138516171", "target": "W3037932933", "sim": 0.1936, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W3138516171", "target": "W4312443924", "sim": 0.211, "sharedRef": 33, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W2963091558", "sim": 0.1566, "sharedRef": 7, "sharedCite": 2, "kind": "similarity"}, {"source": "W3138516171", "target": "W3159481202", "sim": 0.0352, "sharedRef": 7, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W4224035735", "sim": 0.0292, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W4390872297", "sim": 0.0752, "sharedRef": 12, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W3152893301", "sim": 0.0199, "sharedRef": 9, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W4321232185", "sim": 0.0876, "sharedRef": 11, "sharedCite": 0, "kind": "similarity"}, {"source": "W3138516171", "target": "W2955058313", "sim": 0.0297, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312933868", "target": "W3037932933", "sim": 0.0956, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W4312933868", "target": "W4224035735", "sim": 0.2374, "sharedRef": 23, "sharedCite": 1, "kind": "similarity"}, {"source": "W4312933868", "target": "W4390872297", "sim": 0.1602, "sharedRef": 25, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312933868", "target": "W2913946806", "sim": 0.103, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W4312933868", "target": "W3109585842", "sim": 0.0107, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W2766453196", "sim": 0.308, "sharedRef": 1, "sharedCite": 2, "kind": "similarity"}, {"source": "W2133564696", "target": "W2130942839", "sim": 0.1874, "sharedRef": 9, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W1924770834", "sim": 0.1846, "sharedRef": 7, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W2950635152", "sim": 0.1718, "sharedRef": 8, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W2525778437", "sim": 0.1207, "sharedRef": 8, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W2581624817", "sim": 0.1173, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W2133564696", "target": "W1810943226", "sim": 0.0543, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W2133564696", "target": "W2949335953", "sim": 0.0802, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W3030520226", "target": "W3119786062", "sim": 0.1578, "sharedRef": 7, "sharedCite": 2, "kind": "similarity"}, {"source": "W3030520226", "target": "W4312443924", "sim": 0.0725, "sharedRef": 11, "sharedCite": 0, "kind": "similarity"}, {"source": "W3030520226", "target": "W2963091558", "sim": 0.2043, "sharedRef": 6, "sharedCite": 3, "kind": "similarity"}, {"source": "W3030520226", "target": "W4321232185", "sim": 0.0497, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W3030520226", "target": "W2955058313", "sim": 0.129, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W3030520226", "target": "W2613904329", "sim": 0.1063, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W2766453196", "target": "W2981731882", "sim": 0.0032, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W2766453196", "target": "W2963091558", "sim": 0.0802, "sharedRef": 5, "sharedCite": 1, "kind": "similarity"}, {"source": "W2766453196", "target": "W3152893301", "sim": 0.0577, "sharedRef": 20, "sharedCite": 0, "kind": "similarity"}, {"source": "W2766453196", "target": "W2913946806", "sim": 0.1793, "sharedRef": 3, "sharedCite": 1, "kind": "similarity"}, {"source": "W2766453196", "target": "W2581624817", "sim": 0.163, "sharedRef": 3, "sharedCite": 1, "kind": "similarity"}, {"source": "W2766453196", "target": "W2597655663", "sim": 0.023, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W4384918448", "target": "W4390041933", "sim": 0.0841, "sharedRef": 20, "sharedCite": 0, "kind": "similarity"}, {"source": "W4384918448", "target": "W4224308101", "sim": 0.1278, "sharedRef": 27, "sharedCite": 1, "kind": "similarity"}, {"source": "W4384918448", "target": "W4362515116", "sim": 0.0435, "sharedRef": 58, "sharedCite": 0, "kind": "similarity"}, {"source": "W4384918448", "target": "W4360620450", "sim": 0.0041, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W4384918448", "target": "W2913946806", "sim": 0.1255, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W4384918448", "target": "W4388979610", "sim": 0.1261, "sharedRef": 7, "sharedCite": 1, "kind": "similarity"}, {"source": "W4384918448", "target": "W4384071683", "sim": 0.1952, "sharedRef": 17, "sharedCite": 1, "kind": "similarity"}, {"source": "W4384918448", "target": "W4391876619", "sim": 0.1714, "sharedRef": 5, "sharedCite": 1, "kind": "similarity"}, {"source": "W3119786062", "target": "W4312443924", "sim": 0.0744, "sharedRef": 11, "sharedCite": 0, "kind": "similarity"}, {"source": "W3119786062", "target": "W2963091558", "sim": 0.1594, "sharedRef": 4, "sharedCite": 3, "kind": "similarity"}, {"source": "W3119786062", "target": "W3159481202", "sim": 0.0525, "sharedRef": 8, "sharedCite": 0, "kind": "similarity"}, {"source": "W3119786062", "target": "W4224035735", "sim": 0.0934, "sharedRef": 3, "sharedCite": 1, "kind": "similarity"}, {"source": "W3119786062", "target": "W4390872297", "sim": 0.0628, "sharedRef": 8, "sharedCite": 0, "kind": "similarity"}, {"source": "W3119786062", "target": "W2911489562", "sim": 0.0684, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W3119786062", "target": "W3152893301", "sim": 0.0135, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W3119786062", "target": "W4321232185", "sim": 0.062, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W3119786062", "target": "W2955058313", "sim": 0.092, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W2130942839", "target": "W1924770834", "sim": 0.1043, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W2130942839", "target": "W2950635152", "sim": 0.0894, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W2130942839", "target": "W2525778437", "sim": 0.082, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W2130942839", "target": "W1810943226", "sim": 0.0681, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2130942839", "target": "W2949605076", "sim": 0.0365, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W2130942839", "target": "W2949335953", "sim": 0.0452, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W1924770834", "target": "W2950635152", "sim": 0.0932, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W1924770834", "target": "W1810943226", "sim": 0.1167, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W1924770834", "target": "W2613904329", "sim": 0.0561, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2981731882", "target": "W2963091558", "sim": 0.007, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2981731882", "target": "W3195577433", "sim": 0.0136, "sharedRef": 23, "sharedCite": 0, "kind": "similarity"}, {"source": "W2981731882", "target": "W3159481202", "sim": 0.0048, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W2981731882", "target": "W4388979610", "sim": 0.0033, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W3037932933", "target": "W1816313093", "sim": 0.1015, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W3037932933", "target": "W2525778437", "sim": 0.1135, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W3037932933", "target": "W2913946806", "sim": 0.1511, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W3037932933", "target": "W2949605076", "sim": 0.0334, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W3037932933", "target": "W2597655663", "sim": 0.0467, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312443924", "target": "W3159481202", "sim": 0.0444, "sharedRef": 9, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312443924", "target": "W4390872297", "sim": 0.0825, "sharedRef": 13, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312443924", "target": "W3152893301", "sim": 0.0216, "sharedRef": 10, "sharedCite": 0, "kind": "similarity"}, {"source": "W4312443924", "target": "W4321232185", "sim": 0.0506, "sharedRef": 7, "sharedCite": 0, "kind": "similarity"}, {"source": "W2963091558", "target": "W3159481202", "sim": 0.0223, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2963091558", "target": "W3152893301", "sim": 0.0221, "sharedRef": 9, "sharedCite": 0, "kind": "similarity"}, {"source": "W3195577433", "target": "W2911489562", "sim": 0.196, "sharedRef": 5, "sharedCite": 1, "kind": "similarity"}, {"source": "W3195577433", "target": "W4224308101", "sim": 0.1644, "sharedRef": 47, "sharedCite": 1, "kind": "similarity"}, {"source": "W3195577433", "target": "W4362515116", "sim": 0.0327, "sharedRef": 81, "sharedCite": 0, "kind": "similarity"}, {"source": "W3195577433", "target": "W4360620450", "sim": 0.0044, "sharedRef": 7, "sharedCite": 0, "kind": "similarity"}, {"source": "W3195577433", "target": "W4388979610", "sim": 0.1806, "sharedRef": 15, "sharedCite": 1, "kind": "similarity"}, {"source": "W3195577433", "target": "W2581624817", "sim": 0.169, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W4390041933", "target": "W4224308101", "sim": 0.1002, "sharedRef": 27, "sharedCite": 0, "kind": "similarity"}, {"source": "W4390041933", "target": "W4362515116", "sim": 0.034, "sharedRef": 46, "sharedCite": 0, "kind": "similarity"}, {"source": "W4390041933", "target": "W4360620450", "sim": 0.0041, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W4390041933", "target": "W3134642945", "sim": 0.0266, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W4390041933", "target": "W4384071683", "sim": 0.0666, "sharedRef": 15, "sharedCite": 0, "kind": "similarity"}, {"source": "W3159481202", "target": "W4390872297", "sim": 0.0335, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W2950635152", "target": "W2525778437", "sim": 0.053, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2950635152", "target": "W2949335953", "sim": 0.047, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W2086187432", "target": "W2020438216", "sim": 0.0242, "sharedRef": 18, "sharedCite": 0, "kind": "similarity"}, {"source": "W4224035735", "target": "W4390872297", "sim": 0.1813, "sharedRef": 20, "sharedCite": 0, "kind": "similarity"}, {"source": "W4224035735", "target": "W4388979610", "sim": 0.0205, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W1816313093", "target": "W2525778437", "sim": 0.2348, "sharedRef": 6, "sharedCite": 2, "kind": "similarity"}, {"source": "W1816313093", "target": "W3134642945", "sim": 0.2499, "sharedRef": 1, "sharedCite": 2, "kind": "similarity"}, {"source": "W1816313093", "target": "W2613904329", "sim": 0.1489, "sharedRef": 5, "sharedCite": 1, "kind": "similarity"}, {"source": "W1816313093", "target": "W2949335953", "sim": 0.0816, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2911489562", "target": "W4224308101", "sim": 0.1585, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W2911489562", "target": "W2913946806", "sim": 0.1851, "sharedRef": 6, "sharedCite": 1, "kind": "similarity"}, {"source": "W2525778437", "target": "W2581624817", "sim": 0.133, "sharedRef": 11, "sharedCite": 0, "kind": "similarity"}, {"source": "W2525778437", "target": "W1810943226", "sim": 0.0253, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W2525778437", "target": "W2613904329", "sim": 0.1696, "sharedRef": 9, "sharedCite": 1, "kind": "similarity"}, {"source": "W2525778437", "target": "W2949335953", "sim": 0.1111, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W4224308101", "target": "W4362515116", "sim": 0.0477, "sharedRef": 66, "sharedCite": 0, "kind": "similarity"}, {"source": "W4224308101", "target": "W4360620450", "sim": 0.0037, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W4224308101", "target": "W3134642945", "sim": 0.235, "sharedRef": 11, "sharedCite": 2, "kind": "similarity"}, {"source": "W4224308101", "target": "W4384071683", "sim": 0.159, "sharedRef": 21, "sharedCite": 1, "kind": "similarity"}, {"source": "W4224308101", "target": "W4391876619", "sim": 0.1295, "sharedRef": 5, "sharedCite": 1, "kind": "similarity"}, {"source": "W4362515116", "target": "W4360620450", "sim": 0.0038, "sharedRef": 6, "sharedCite": 0, "kind": "similarity"}, {"source": "W4362515116", "target": "W4384071683", "sim": 0.0263, "sharedRef": 36, "sharedCite": 0, "kind": "similarity"}, {"source": "W2913946806", "target": "W4388979610", "sim": 0.1496, "sharedRef": 3, "sharedCite": 1, "kind": "similarity"}, {"source": "W2913946806", "target": "W2581624817", "sim": 0.1775, "sharedRef": 3, "sharedCite": 1, "kind": "similarity"}, {"source": "W2913946806", "target": "W2949605076", "sim": 0.0373, "sharedRef": 3, "sharedCite": 0, "kind": "similarity"}, {"source": "W2913946806", "target": "W2597655663", "sim": 0.0217, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W4321232185", "target": "W2955058313", "sim": 0.0654, "sharedRef": 5, "sharedCite": 0, "kind": "similarity"}, {"source": "W4388979610", "target": "W3134642945", "sim": 0.113, "sharedRef": 6, "sharedCite": 1, "kind": "similarity"}, {"source": "W4388979610", "target": "W4384071683", "sim": 0.2211, "sharedRef": 6, "sharedCite": 1, "kind": "similarity"}, {"source": "W4388979610", "target": "W4391876619", "sim": 0.222, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W4388979610", "target": "W2597655663", "sim": 0.0215, "sharedRef": 2, "sharedCite": 0, "kind": "similarity"}, {"source": "W3134642945", "target": "W4384071683", "sim": 0.1254, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W3134642945", "target": "W4391876619", "sim": 0.1227, "sharedRef": 2, "sharedCite": 1, "kind": "similarity"}, {"source": "W4384071683", "target": "W4391876619", "sim": 0.5117, "sharedRef": 4, "sharedCite": 1, "kind": "similarity"}, {"source": "W2581624817", "target": "W2613904329", "sim": 0.0977, "sharedRef": 9, "sharedCite": 0, "kind": "similarity"}, {"source": "W2613904329", "target": "W2949605076", "sim": 0.0576, "sharedRef": 4, "sharedCite": 0, "kind": "similarity"}, {"source": "W2626778328", "target": "W2194775991", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2964121744", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2064675550", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2963341956", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2095705004", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3177828909", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3138516171", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4312933868", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2133564696", "sim": 0.6, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3030520226", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2766453196", "sim": 0.7, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4384918448", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3119786062", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2130942839", "sim": 0.7, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W1924770834", "sim": 0.65, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2981731882", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3037932933", "sim": 0.6, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4312443924", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2963091558", "sim": 0.5, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3195577433", "sim": 0.55, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4390041933", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3159481202", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2950635152", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2086187432", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4224035735", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W1816313093", "sim": 0.55, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4390872297", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2911489562", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2525778437", "sim": 0.85, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3152893301", "sim": 0.55, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4224308101", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4362515116", "sim": 0.65, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4360620450", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2913946806", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4321232185", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3109585842", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4388979610", "sim": 0.5, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W3134642945", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2955058313", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4384071683", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2581624817", "sim": 0.85, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W4391876619", "sim": 0.35, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2020438216", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W1810943226", "sim": 0.55, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2613904329", "sim": 0.85, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2949605076", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2597655663", "sim": 0.6, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2949335953", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}, {"source": "W2626778328", "target": "W2612519453", "sim": 0.45, "sharedRef": 0, "sharedCite": 0, "kind": "seed"}]};</script>
+<script>
+(function () {
+  const graph = window.__GRAPH_DATA__;
+  const svg = document.getElementById('graph');
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const W = 900, H = 640;
+  const el = (name, attrs) => {
+    const n = document.createElementNS(SVGNS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const DEFAULT_FORCE = { repulsion: 2600, attraction: 0.025, linkDistance: 200 };
+  const state = {
+    nodes: [], edges: [], selected: null, raf: null, alpha: 1,
+    force: Object.assign({}, DEFAULT_FORCE),
+    view: { x: 0, y: 0, k: 1 }, viewport: null, drag: null
+  };
+
+  // 关联度归一化：实测种子边 0.35–0.85，映射到半径 6–24，放大差异
+  function seedSim(id) {
+    const seed = state.nodes.find(n => n.relation === 'seed');
+    if (!seed) return 0;
+    if (seed.id === id) return 1;
+    const e = state.edges.find(e =>
+      (e.source === seed.id && e.target === id) || (e.target === seed.id && e.source === id));
+    return e ? clamp(e.sim || 0, 0, 1) : 0;
+  }
+  function radiusFor(n) {
+    if (n.relation === 'seed') return 25;
+    const t = clamp((seedSim(n.id) - 0.35) / 0.5, 0, 1);
+    return 6 + 18 * Math.pow(t, 0.75);
+  }
+
+  // 连线粗细/透明度随缩放比例动态调整：缩小视图时变细变淡，避免密集连线杂乱；
+  // 放大视图时轻微加粗但不失控。保留 non-scaling-stroke，写入的即屏幕像素值。
+  function refreshEdgeStyles() {
+    const k = state.view.k;
+    const wf = clamp(Math.pow(k, .45), .45, 1.5);
+    const of = clamp(.55 + .45 * k, .55, 1);
+    for (const e of state.edges) {
+      const base = e.isPath ? 3.2 : e.kind === 'seed' ? 2.2 : 1.6;
+      const baseOpacity = e.isPath ? 1 : e.kind === 'seed' ? .9 : .72;
+      e.element.style.strokeWidth = (base * wf).toFixed(2);
+      e.element.style.opacity = (baseOpacity * of).toFixed(2);
+    }
+  }
+  function applyView() {
+    const v = state.view;
+    if (state.viewport) state.viewport.setAttribute('transform',
+      `translate(${v.x},${v.y}) scale(${v.k})`);
+    document.getElementById('zoomValue').textContent = Math.round(v.k * 100) + '%';
+    for (const n of state.nodes) {
+      if (!n.text) continue;
+      const fs = 10 / v.k;
+      n.text.setAttribute('font-size', fs.toFixed(2));
+      n.text.setAttribute('y', String(n.r + fs + 3));
+    }
+    refreshEdgeStyles();
+  }
+  function setView(x, y, k) {
+    state.view.x = x; state.view.y = y;
+    state.view.k = clamp(k, 0.25, 6);
+    applyView();
+  }
+  function zoomAt(factor, sx, sy) {
+    const v = state.view;
+    const k2 = clamp(v.k * factor, 0.25, 6);
+    const f = k2 / v.k;
+    setView(sx - (sx - v.x) * f, sy - (sy - v.y) * f, k2);
+  }
+  function zoomCenter(factor) { zoomAt(factor, W / 2, H / 2); }
+  function resetView() { setView(0, 0, 1); }
+  function pan(dx, dy) { setView(state.view.x + dx, state.view.y + dy, state.view.k); }
+  function fitView() {
+    if (!state.nodes.length) return resetView();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of state.nodes) {
+      minX = Math.min(minX, n.x - n.r - 30); maxX = Math.max(maxX, n.x + n.r + 30);
+      minY = Math.min(minY, n.y - n.r - 20); maxY = Math.max(maxY, n.y + n.r + 30);
+    }
+    const k = clamp(Math.min(W / Math.max(1, maxX - minX), H / Math.max(1, maxY - minY)), 0.25, 3);
+    setView(-(minX + maxX) / 2 * k + W / 2, -(minY + maxY) / 2 * k + H / 2, k);
+  }
+
+  function svgPoint(evt) {
+    const p = svg.createSVGPoint();
+    p.x = evt.clientX; p.y = evt.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const q = p.matrixTransform(ctm.inverse());
+    return { x: q.x, y: q.y };
+  }
+
+  function filtered() {
+    const q = document.getElementById('search').value.trim().toLowerCase();
+    const min = +document.getElementById('minSim').value / 100;
+    const nodes = graph.nodes.filter(n =>
+      n.relation === 'seed' || !q || String(n.title || '').toLowerCase().includes(q));
+    const ids = new Set(nodes.map(n => n.id));
+    const edges = graph.edges.filter(e =>
+      ids.has(e.source) && ids.has(e.target) && (e.sim || 0) >= min);
+    return { nodes, edges };
+  }
+
+  // ---- 力导向仿真：参数从 state.force 实时读取 ----
+  function paintLayout() {
+    for (const e of state.edges) {
+      e.element.setAttribute('x1', e.a.x); e.element.setAttribute('y1', e.a.y);
+      e.element.setAttribute('x2', e.b.x); e.element.setAttribute('y2', e.b.y);
+    }
+    for (const n of state.nodes) n.element.setAttribute('transform', `translate(${n.x},${n.y})`);
+  }
+  function tick() {
+    if (!state.nodes.length) { state.raf = null; return; }
+    const a = state.alpha;
+    const f = state.force;
+    // 节点间斥力 ∝ repulsion / distance²
+    for (let i = 0; i < state.nodes.length; i++) {
+      for (let j = i + 1; j < state.nodes.length; j++) {
+        const p = state.nodes[i], q = state.nodes[j];
+        let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
+        if (d2 < 1) { d2 = 1; dx = .1; dy = .1; }
+        const force = f.repulsion * a / d2, d = Math.sqrt(d2);
+        const fx = dx / d * force, fy = dy / d * force;
+        p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+      }
+    }
+    // 连线吸引力： spring = attraction × (distance - target)
+    for (const e of state.edges) {
+      const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.max(1, Math.hypot(dx, dy));
+      const target = f.linkDistance * (1 - 0.6 * (e.sim || 0));
+      const force = (d - target) / d * f.attraction * a;
+      const fx = dx * force, fy = dy * force;
+      e.a.vx += fx; e.a.vy += fy; e.b.vx -= fx; e.b.vy -= fy;
+    }
+    for (const n of state.nodes) {
+      if (n.pinned) { n.x = n.fx; n.y = n.fy; n.vx = 0; n.vy = 0; continue; }
+      n.vx += (W / 2 - n.x) * .0015 * a;
+      n.vy += (H / 2 - n.y) * .0015 * a;
+      n.vx *= .84; n.vy *= .84;
+      n.x = clamp(n.x + n.vx, 40, W - 40);
+      n.y = clamp(n.y + n.vy, 30, H - 30);
+    }
+    state.alpha *= .986;
+    // 拖拽期间保持低热度，邻居持续跟随，松手后自然冷却
+    if (state.drag && state.drag.type === 'node') state.alpha = Math.max(state.alpha, .08);
+    paintLayout();
+    if (state.alpha > .02 || (state.drag && state.drag.type === 'node')) {
+      state.raf = requestAnimationFrame(tick);
+    } else {
+      state.raf = null;
+    }
+  }
+  function reheat(alpha) {
+    state.alpha = Math.max(state.alpha, alpha == null ? .85 : alpha);
+    if (!state.raf) state.raf = requestAnimationFrame(tick);
+  }
+  function readForces() {
+    state.force.repulsion = Number(document.getElementById('repulsion').value);
+    state.force.attraction = Number(document.getElementById('attraction').value);
+    state.force.linkDistance = Number(document.getElementById('linkDistance').value);
+    document.getElementById('repulsionValue').textContent = state.force.repulsion;
+    document.getElementById('attractionValue').textContent = state.force.attraction.toFixed(3);
+    document.getElementById('linkDistanceValue').textContent = state.force.linkDistance;
+  }
+  // 拖动过的节点被固定（pinned），tick() 会跳过它。调整力参数时必须解除固定，
+  // 否则该节点永远停在 fx/fy，看起来像“参数对它无效”。正在拖拽的节点除外。
+  function unpinAll() {
+    for (const n of state.nodes) {
+      if (state.drag && state.drag.type === 'node' && state.drag.id === n.id) continue;
+      n.pinned = false;
+      n.fx = null;
+      n.fy = null;
+    }
+  }
+  function bindForceControls() {
+    for (const id of ['repulsion', 'attraction', 'linkDistance']) {
+      document.getElementById(id).addEventListener('input', () => {
+        readForces();
+        unpinAll();
+        reheat(.9);
+      });
+    }
+    document.getElementById('resetForces').addEventListener('click', () => {
+      document.getElementById('repulsion').value = DEFAULT_FORCE.repulsion;
+      document.getElementById('attraction').value = DEFAULT_FORCE.attraction;
+      document.getElementById('linkDistance').value = DEFAULT_FORCE.linkDistance;
+      readForces();
+      unpinAll();
+      reheat(1);
+    });
+  }
+
+  function render(data) {
+    if (state.raf) cancelAnimationFrame(state.raf);
+    state.raf = null;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    state.alpha = 1;
+    state.selected = null;
+    state.viewport = el('g', { class: 'viewport' });
+    svg.appendChild(state.viewport);
+
+    state.nodes = data.nodes.map((n, i) => Object.assign({}, n, {
+      x: 450 + Math.cos(i * 2.399) * (150 + i * 3),
+      y: 320 + Math.sin(i * 2.399) * (110 + i * 2), vx: 0, vy: 0
+    }));
+    const byId = new Map(state.nodes.map(n => [n.id, n]));
+    state.edges = data.edges.map(e => Object.assign({}, e, { a: byId.get(e.source), b: byId.get(e.target) }))
+                           .filter(e => e.a && e.b);
+
+    for (const e of state.edges) {
+      e.element = el('line', { class: 'edge' + (e.kind === 'seed' ? ' seed' : '') });
+      state.viewport.appendChild(e.element);
+    }
+    for (const n of state.nodes) {
+      const color = n.relation === 'seed' ? 'var(--seed)' : n.relation === 'reference' ? 'var(--link)'
+                  : n.relation === 'citation' ? '#8b5cf6' : '#4b5563';
+      n.r = radiusFor(n);
+      const g = el('g', { class: 'node' + (n.relation === 'seed' ? ' seed' : '') });
+      g.appendChild(el('circle', { r: n.r, fill: color, stroke: color }));
+      const t = el('text', { x: 0, y: n.r + 13, 'text-anchor': 'middle', 'font-size': 10 });
+      t.textContent = String(n.title || 'untitled').slice(0, 22);
+      g.appendChild(t);
+      const tip = el('title'); tip.textContent =
+        (n.title || '') + ' · 关联度 ' + (seedSim(n.id) * 100).toFixed(1) + '%';
+      g.appendChild(tip);
+      n.element = g; n.text = t;
+      g.__id = n.id;
+      state.viewport.appendChild(g);
+    }
+
+    paintLayout();
+    resetView();
+    reheat(1);
+    document.getElementById('status').textContent = `${state.nodes.length} 节点 / ${state.edges.length} 边`;
+  }
+
+  function select(id, focus) {
+    state.selected = id;
+    const seed = state.nodes.find(n => n.relation === 'seed');
+    const path = shortest(seed && seed.id, id);
+    const set = new Set();
+    for (let i = 0; i < path.length - 1; i++) {
+      set.add(path[i] + '>' + path[i + 1]); set.add(path[i + 1] + '>' + path[i]);
+    }
+    for (const e of state.edges) {
+      e.isPath = set.has(e.source + '>' + e.target);
+      e.element.classList.toggle('path', e.isPath);
+    }
+    refreshEdgeStyles();
+    for (const n of state.nodes) n.element.classList.toggle('selected', n.id === id);
+    const n = state.nodes.find(x => x.id === id);
+    if (!n) return;
+    const authors = (n.authors || []).map(a => a.name).slice(0, 6).join(', ') || '—';
+    const doi = (n.externalIds && n.externalIds.DOI) || '—';
+    const s = seed && seed.id !== id ? seedSim(id) : null;
+    document.getElementById('detail').innerHTML =
+      `<h3>${escapeHtml(n.title || '(untitled)')}</h3>` +
+      `<p><b>作者：</b>${escapeHtml(authors)}</p>` +
+      `<p><b>年份：</b>${n.year || '—'}</p>` +
+      `<p><b>被引：</b>${n.citationCount || 0}</p>` +
+      `<p><b>DOI：</b>${escapeHtml(doi)}</p>` +
+      `<p><b>与种子关联度：</b>${s === null ? '—' : (s * 100).toFixed(1) + '%'}</p>` +
+      `<p><b>关系：</b>${n.relation === 'seed' ? '种子' : n.relation === 'reference' ? '种子参考文献' : '种子施引文献'}</p>` +
+      `<p><b>节点半径：</b>${n.r.toFixed(1)}（关联度决定）</p>`;
+    if (focus) {
+      const v = state.view;
+      setView(W / 2 - n.x * v.k, H / 2 - n.y * v.k, v.k);
+    }
+  }
+
+  function shortest(from, to) {
+    if (!from || !to || from === to) return from ? [from] : [];
+    const adj = new Map();
+    for (const n of state.nodes) adj.set(n.id, []);
+    for (const e of state.edges) {
+      const cost = 1 / Math.max(.01, e.sim || .01);
+      adj.get(e.source).push([e.target, cost]); adj.get(e.target).push([e.source, cost]);
+    }
+    const dist = new Map([[from, 0]]), prev = new Map(), q = new Set([from]);
+    while (q.size) {
+      let cur = null, best = Infinity;
+      for (const id of q) if ((dist.get(id) ?? Infinity) < best) { best = dist.get(id); cur = id; }
+      if (cur === null || cur === to) break;
+      q.delete(cur);
+      for (const [next, cost] of adj.get(cur) || []) {
+        if (best + cost < (dist.get(next) ?? Infinity)) { dist.set(next, best + cost); prev.set(next, cur); q.add(next); }
+      }
+    }
+    if (!dist.has(to)) return [];
+    const path = [to]; let c = to;
+    while (prev.has(c)) { c = prev.get(c); path.unshift(c); }
+    return path;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---- 鼠标交互 ----
+  svg.addEventListener('mousedown', evt => {
+    if (evt.button !== 0) return;
+    const p = svgPoint(evt);
+    const g = evt.target.closest ? evt.target.closest('.node') : null;
+    state.drag = g
+      ? { type: 'node', id: g.__id, start: p, moved: false }
+      : { type: 'pan', start: p, moved: false };
+    svg.classList.add('panning');
+  });
+  window.addEventListener('mousemove', evt => {
+    if (!state.drag) return;
+    const p = svgPoint(evt);
+    const dx = p.x - state.drag.start.x, dy = p.y - state.drag.start.y;
+    if (Math.hypot(dx, dy) > 3) state.drag.moved = true;
+    if (state.drag.type === 'pan') {
+      pan(dx, dy);
+      state.drag.start = p;
+    } else if (state.drag.type === 'node') {
+      const n = state.nodes.find(x => x.id === state.drag.id);
+      if (n) {
+        n.x = clamp((p.x - state.view.x) / state.view.k, 20, W - 20);
+        n.y = clamp((p.y - state.view.y) / state.view.k, 20, H - 20);
+        n.fx = n.x; n.fy = n.y; n.pinned = true;
+        n.vx = 0; n.vy = 0;
+        paintLayout();
+        reheat(.7);
+      }
+    }
+  });
+  window.addEventListener('mouseup', () => {
+    if (!state.drag) return;
+    const moved = state.drag.moved;
+    const type = state.drag.type;
+    const id = state.drag.id;
+    state.drag = null;
+    svg.classList.remove('panning');
+    if (moved && type === 'node') reheat(.55);
+    if (!moved && type === 'node' && id) select(id);
+  });
+  svg.addEventListener('wheel', evt => {
+    evt.preventDefault();
+    const p = svgPoint(evt);
+    zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
+  }, { passive: false });
+
+  // ---- 键盘交互 ----
+  window.addEventListener('keydown', evt => {
+    const tag = (evt.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    const k = evt.key;
+    if (k === '+' || k === '=') { zoomCenter(1.2); evt.preventDefault(); }
+    else if (k === '-' || k === '_') { zoomCenter(1 / 1.2); evt.preventDefault(); }
+    else if (k === '0') { resetView(); evt.preventDefault(); }
+    else if (k === 'f' || k === 'F') { fitView(); evt.preventDefault(); }
+    else if (k === 'r' || k === 'R') { render(filtered()); evt.preventDefault(); }
+    else if (k === '?' || k === '/') { document.getElementById('help').style.display =
+        document.getElementById('help').style.display === 'none' ? '' : 'none'; evt.preventDefault(); }
+    else if (k === 'Tab') {
+      if (!state.nodes.length) return;
+      evt.preventDefault();
+      let idx = state.nodes.findIndex(n => n.id === state.selected);
+      idx = (idx + (evt.shiftKey ? -1 : 1) + state.nodes.length) % state.nodes.length;
+      select(state.nodes[idx].id, true);
+    }
+    else if (k.startsWith('Arrow')) {
+      evt.preventDefault();
+      const step = 24;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k];
+      if (evt.shiftKey && state.selected) {
+        const n = state.nodes.find(x => x.id === state.selected);
+        if (n) {
+          n.x = clamp(n.x + d[0] / state.view.k, 20, W - 20);
+          n.y = clamp(n.y + d[1] / state.view.k, 20, H - 20);
+          n.fx = n.x; n.fy = n.y; n.pinned = true;
+          paintLayout();
+          reheat(.6);
+        }
+      } else pan(d[0], d[1]);
+    }
+  });
+
+  document.getElementById('zoomIn').addEventListener('click', () => zoomCenter(1.2));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomCenter(1 / 1.2));
+  document.getElementById('zoomReset').addEventListener('click', resetView);
+  document.getElementById('resetView').addEventListener('click', resetView);
+  document.getElementById('fitView').addEventListener('click', fitView);
+  document.getElementById('resetFilter').addEventListener('click', () => {
+    document.getElementById('search').value = '';
+    document.getElementById('minSim').value = '0';
+    document.getElementById('simLabel').textContent = '0%';
+    render(filtered());
+  });
+  document.getElementById('minSim').addEventListener('input', e => {
+    document.getElementById('simLabel').textContent = e.target.value + '%';
+  });
+  document.getElementById('minSim').addEventListener('change', () => render(filtered()));
+  document.getElementById('search').addEventListener('change', () => render(filtered()));
+  document.getElementById('exportSvg').addEventListener('click', () => {
+    const s = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([s], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'graph.svg'; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  document.getElementById('exportCsv').addEventListener('click', () => {
+    const rows = [['title', 'year', 'seedSimilarity', 'radius', 'citations', 'relation']];
+    for (const n of state.nodes) rows.push([
+      JSON.stringify(n.title || ''), n.year || '', seedSim(n.id).toFixed(3),
+      n.r.toFixed(2), n.citationCount || 0, n.relation || ''
+    ]);
+    const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'graph.csv'; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById('meta').textContent =
+    graph.seedTitle + ' · ' + graph.nodes.length + ' 节点 · ' + graph.edges.length + ' 边';
+  bindForceControls();
+  readForces();
+  render(filtered());
+})();
+</script>
+</body>
+</html>

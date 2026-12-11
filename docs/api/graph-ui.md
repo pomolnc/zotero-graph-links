@@ -1,0 +1,71 @@
+# `content/graph.js` — `ZoteroGraphUI`
+
+独立图谱窗口的控制器。由 `graph.xhtml` 的内联 boot 脚本在模块加载完成后调用 `init(args)` 启动。
+
+## 生命周期与状态
+
+| 方法 | 说明 |
+|---|---|
+| `init(args)` | 校验必需 DOM（14 个节点）→ `applyTheme()` → 绑事件 → `autoBuild ? build() : drawPlaceholder()` |
+| `build()` | 主流程：`Cache.init` → provider 分派（失败回退另一源）→ `resolveSeed`×N → `loadNeighborhood` → `mergeRaw` → `Identity.buildIndex` → `Similarity.buildGraph` → `persistRelations` → `render` |
+| `prefillSeed(itemID)` | 用条目元数据预填输入框（视图菜单入口，`autoBuild=false`） |
+| `setStatus(msg)` | 写底部状态栏 |
+| `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底）；`reportError` 同时记日志 |
+| `drawPlaceholder()` | 空态提示 |
+
+## 数据组装
+
+| 方法 | 说明 |
+|---|---|
+| `mergeRaw(seeds)` | 多源合并：去重、标 `relation`、补 `_seedIds`、合并 `_refs`/`_citedBy` |
+| `rawFromLocalRelations(seeds)` | **本地兜底**：网络拿不到邻域/候选为空时，用 `relations.json` 已存记录构图，且**不回写**存储 |
+| `persistRelations(seeds, index, provider)` | 生成成功后把记录写回 `relations.json` |
+
+## 渲染与布局
+
+| 方法 | 说明 |
+|---|---|
+| `render(graph)` | 建 SVG 元素、图例、详情栏，触发布局 |
+| `makeLayout(graph)` | 力导向初始化（`state.force` 提供参数） |
+| `paintLayout()` / `reheat(alpha)` | 每帧统一更新所有节点 `transform` 与边端点 |
+| `nodeRadius(node)` | 分段幂次映射：`6 + 18·t^0.75`，种子固定 25 |
+| `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
+| `refreshEdgeStyles()` | 按缩放系数重算线宽与透明度 |
+
+## 交互
+
+| 方法 | 说明 |
+|---|---|
+| `bindGraphEvents()` | 滚轮缩放、拖拽平移/拖节点、点击选中、双击打开、键盘快捷键 |
+| `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情 |
+| `showDetail(node, graph)` / `similarityToSeed(node, graph)` | 详情栏 |
+| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
+| `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
+| `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale` |
+
+## 力参数
+
+| 方法 | 说明 |
+|---|---|
+| `readForces()` | 读三个滑块（排斥力/吸引力/目标长度）到 `state.force` |
+| `bindForceControls()` | `input` 事件 → 更新 + `unpinAll()` + `reheat(0.9)` |
+| `unpinAll()` | 清 `pinned`/`fx`/`fy`，正在拖拽的节点除外 |
+
+## 筛选与导出
+
+| 方法 | 说明 |
+|---|---|
+| `filteredGraph()` / `applyFilters()` / `clearFilters()` | 关键字、库内状态、`minSim` 边权阈值（**只过滤边**） |
+| `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
+| `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |
+
+## 主题
+
+`applyTheme()` 读 `browser.theme.toolbar-theme`（**0=深色 1=浅色 2=跟随系统**），写 `<html data-theme="dark|light">`；同时挂 `Services.prefs` observer 与 `matchMedia` 监听，窗口 `unload` 时注销。详见 [ADR-0004](../adr/0004-self-contained-theme-tokens.md)。
+
+独立 `openDialog` **不继承**主窗 `prefers-color-scheme` 的强制值，所以不能只靠媒体查询，必须读偏好。
+
+## 坑
+
+- 任何在 `bindGraphEvents()` 之前抛出的异常，表现为"按钮点了没反应"——`init` 必须逐步 `try/catch` 并 `reportError`。
+- 节点/边元素引用要同步回原始 `graph.nodes/edges`（不是布局副本），否则选中高亮、路径查找会拿不到元素。

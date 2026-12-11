@@ -1,0 +1,244 @@
+var ZoteroGraphSimilarity = {
+  buildDF(papers) {
+    const dfRef = new Map();
+    const dfCite = new Map();
+    let totalRef = 0;
+    let totalCite = 0;
+    for (const paper of papers) {
+      for (const id of paper._refs || []) {
+        dfRef.set(id, (dfRef.get(id) || 0) + 1);
+        totalRef++;
+      }
+      for (const id of paper._citedBy || []) {
+        dfCite.set(id, (dfCite.get(id) || 0) + 1);
+        totalCite++;
+      }
+    }
+    return { dfRef, dfCite, totalRef, totalCite };
+  },
+
+  idf(df, total, id) {
+    const n = df.get(id) || 0;
+    return Math.log(1 + total / Math.max(1, n));
+  },
+
+  weightedJaccard(a, b, df, total) {
+    const setA = a instanceof Set ? a : new Set(a || []);
+    const setB = b instanceof Set ? b : new Set(b || []);
+    if (!setA.size || !setB.size) return { score: 0, shared: 0 };
+
+    let intersection = 0;
+    let union = 0;
+    let shared = 0;
+    const ids = new Set([...setA, ...setB]);
+    for (const id of ids) {
+      const weight = this.idf(df, total, id);
+      const inA = setA.has(id);
+      const inB = setB.has(id);
+      if (inA && inB) {
+        intersection += weight;
+        shared++;
+      }
+      if (inA || inB) union += weight;
+    }
+    return { score: union ? intersection / union : 0, shared };
+  },
+
+  pairSimilarity(a, b, stats) {
+    const ref = this.weightedJaccard(a._refs, b._refs, stats.dfRef, stats.totalRef);
+    const cite = this.weightedJaccard(a._citedBy, b._citedBy, stats.dfCite, stats.totalCite);
+    return {
+      ref: ref.score,
+      cite: cite.score,
+      sharedRef: ref.shared,
+      sharedCite: cite.shared
+    };
+  },
+
+  seedSimilarity(paper, seedRefs) {
+    const refs = paper._refs || new Set();
+    const seed = seedRefs instanceof Set ? seedRefs : new Set(seedRefs || []);
+    let shared = 0;
+    for (const id of refs) if (seed.has(id)) shared++;
+    const base = paper.relation === 'reference' ? 0.45 : 0.35;
+    return shared >= 2 ? Math.min(0.85, base + shared / 20) : base;
+  },
+
+  /**
+   * @param {object} raw  邻域数据：candidates / seedRefs(/seedRefsById) / seedPaper(/seedPapers)
+   * @param {string|string[]} seedIdOrIds  单个种子或多种子（条目列表多选场景）
+   */
+  buildGraph(raw, seedIdOrIds, options) {
+    const opts = options || {};
+    const maxNodes = opts.maxNodes || 60;
+    const minShared = opts.minShared || 2;
+    const maxEdgesPerNode = opts.maxEdgesPerNode || 6;
+
+    const seedIds = (Array.isArray(seedIdOrIds) ? seedIdOrIds : [seedIdOrIds])
+      .filter(Boolean)
+      .filter((id, i, arr) => arr.indexOf(id) === i);
+    if (!seedIds.length) return { nodes: [], edges: [] };
+    const seedSet = new Set(seedIds);
+
+    const fallbackRefs = raw.seedRefs instanceof Set
+      ? raw.seedRefs : new Set(raw.seedRefs || []);
+    const refsById = raw.seedRefsById || {};
+    const refsFor = sid => (refsById[sid] ? new Set(refsById[sid]) : fallbackRefs);
+
+    const candidates = (raw.candidates || []).filter(p => p.paperId && !seedSet.has(p.paperId));
+    const stats = this.buildDF(candidates);
+    const edges = [];
+
+    for (let i = 0; i < candidates.length; i++) {
+      for (let j = i + 1; j < candidates.length; j++) {
+        const a = candidates[i];
+        const b = candidates[j];
+        const sim = this.pairSimilarity(a, b, stats);
+        if (sim.sharedRef < minShared && sim.sharedCite < minShared) continue;
+        const score = sim.sharedCite
+          ? 0.5 * sim.ref + 0.5 * sim.cite
+          : sim.ref;
+        if (score <= 0) continue;
+        edges.push({
+          source: a.paperId,
+          target: b.paperId,
+          sim: score,
+          sharedRef: sim.sharedRef,
+          sharedCite: sim.sharedCite,
+          kind: 'similarity'
+        });
+      }
+    }
+
+    // 种子边：多种子时，候选只连回「把它带进这张图」的那些种子
+    for (const paper of candidates) {
+      const owners = Array.isArray(paper._seedIds) && paper._seedIds.length
+        ? paper._seedIds.filter(sid => seedSet.has(sid))
+        : seedIds;
+      const from = owners.length ? owners : seedIds;
+      for (const sid of from) {
+        edges.push({
+          source: sid,
+          target: paper.paperId,
+          sim: this.seedSimilarity(paper, refsFor(sid)),
+          sharedRef: 0,
+          sharedCite: 0,
+          kind: 'seed'
+        });
+      }
+    }
+
+    const edgeScore = new Map(candidates.map(p => [p.paperId, 0]));
+    for (const edge of edges) {
+      if (!seedSet.has(edge.source)) {
+        edgeScore.set(edge.source, Math.max(edgeScore.get(edge.source) || 0, edge.sim));
+      }
+      if (!seedSet.has(edge.target)) {
+        edgeScore.set(edge.target, Math.max(edgeScore.get(edge.target) || 0, edge.sim));
+      }
+    }
+
+    // 多种子时要给种子节点本身留出位置，否则多选 4 篇会挤掉 4 个候选
+    const candidateBudget = Math.max(0, maxNodes - seedIds.length);
+    const chosen = candidates
+      .slice()
+      .sort((a, b) => (edgeScore.get(b.paperId) || 0) - (edgeScore.get(a.paperId) || 0))
+      .slice(0, candidateBudget);
+
+    const chosenIds = new Set([...seedIds, ...chosen.map(p => p.paperId)]);
+    const keptEdges = edges.filter(e => chosenIds.has(e.source) && chosenIds.has(e.target));
+
+    const byNode = new Map();
+    for (const edge of keptEdges) {
+      if (!byNode.has(edge.source)) byNode.set(edge.source, []);
+      if (!byNode.has(edge.target)) byNode.set(edge.target, []);
+      byNode.get(edge.source).push(edge);
+      byNode.get(edge.target).push(edge);
+    }
+
+    const keep = new Set();
+    // 种子边无条件保留：它们定义邻域骨架，且 sim 系统性高于相似边，
+    // 若参与 top-k 会挤掉所有节点间连线。
+    for (const edge of keptEdges) {
+      if (edge.kind === 'seed') keep.add(edge);
+    }
+    for (const list of byNode.values()) {
+      list.filter(edge => edge.kind !== 'seed')
+        .sort((a, b) => b.sim - a.sim)
+        .slice(0, maxEdgesPerNode)
+        .forEach(edge => keep.add(edge));
+    }
+
+    const seedNodes = [];
+    const known = new Map();
+    for (const p of (raw.seedPapers || [])) {
+      if (p && p.paperId && seedSet.has(p.paperId)) known.set(p.paperId, p);
+    }
+    if (raw.seedPaper && raw.seedPaper.paperId && seedSet.has(raw.seedPaper.paperId)
+      && !known.has(raw.seedPaper.paperId)) {
+      known.set(raw.seedPaper.paperId, raw.seedPaper);
+    }
+    for (const sid of seedIds) {
+      const meta = known.get(sid) || {};
+      seedNodes.push(Object.assign({
+        paperId: sid,
+        title: '种子文献',
+        authors: [],
+        year: null,
+        citationCount: 0
+      }, meta, { relation: 'seed', id: sid }));
+    }
+
+    const nodes = [
+      ...seedNodes,
+      ...chosen.map(p => Object.assign({}, p, { id: p.paperId }))
+    ];
+
+    return { nodes, edges: [...keep] };
+  },
+
+  shortestPath(graph, from, to) {
+    if (from === to) return [from];
+    const adjacency = new Map();
+    for (const node of graph.nodes || []) adjacency.set(node.id, []);
+    for (const edge of graph.edges || []) {
+      const cost = 1 / Math.max(0.01, edge.sim || 0.01);
+      if (!adjacency.has(edge.source)) adjacency.set(edge.source, []);
+      if (!adjacency.has(edge.target)) adjacency.set(edge.target, []);
+      adjacency.get(edge.source).push({ id: edge.target, cost });
+      adjacency.get(edge.target).push({ id: edge.source, cost });
+    }
+
+    const dist = new Map([[from, 0]]);
+    const prev = new Map();
+    const queue = new Set([from]);
+
+    while (queue.size) {
+      let current = null;
+      let best = Infinity;
+      for (const id of queue) {
+        const d = dist.get(id) ?? Infinity;
+        if (d < best) { best = d; current = id; }
+      }
+      if (current === null || current === to) break;
+      queue.delete(current);
+      for (const next of adjacency.get(current) || []) {
+        const alt = best + next.cost;
+        if (alt < (dist.get(next.id) ?? Infinity)) {
+          dist.set(next.id, alt);
+          prev.set(next.id, current);
+          queue.add(next.id);
+        }
+      }
+    }
+
+    if (!dist.has(to)) return [];
+    const path = [to];
+    let cursor = to;
+    while (prev.has(cursor)) {
+      cursor = prev.get(cursor);
+      path.unshift(cursor);
+    }
+    return path;
+  }
+};

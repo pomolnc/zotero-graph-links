@@ -1,0 +1,50 @@
+# 文档索引
+
+> Agent 写文档前先查此文件，找到内容归属。找不到就先在这里登记一行，不要直接塞进 `README.md`。
+
+## 文档地图
+
+| 文档 | 一句话说明 | 什么时候更新 | 当前状态 |
+|---|---|---|---|
+| `../AGENTS.md` | agent 入口：命令、约定、禁忌、工作流 | 约定或禁忌变化时 | 已填 · 2026-12-11 |
+| `../README.md` | 对外门面：定位、三入口、快速开始、导航 | 仅入口/安装方式变化时 | 已填 · 2026-12-11 |
+| `../CONTRIBUTING.md` | 协作流程：分支、提交、自查、PR、发布 | 团队流程变化时 | 已填 · 2026-12-11 |
+| `../CHANGELOG.md` | 版本记录 | 每次发版 | 已填 · 0.1.0 |
+| `assets/verification/README.md` | 真机验证截图与对应验证点 | 新增截图时 | 已填 · 2026-12-11 |
+| `architecture.md` | 分层、两条数据流、模块依赖、已知限制 | 模块边界或数据流变化时 | 已填 · 2026-12-11 |
+| `configuration.md` | 首选项、阈值语义、力参数与调参速查 | 新增 pref 或调参口径变化时 | 已填 · 2026-12-11 |
+| `compatibility.md` | Zotero 10 API 适配矩阵、权限、发布约束 | Zotero 升级或踩到 API 差异时 | 已填 · 2026-12-11 |
+| `onboarding.md` | 环境搭建、开发模式、调试、真机验证脚本 | 流程或依赖变化时 | 已填 · 2026-12-11 |
+| `troubleshooting.md` | 症状索引 + 分层排障 + 日志关键字总表 | 每遇到一个新坑 | 已填 · 2026-12-11 |
+| `api/README.md` | 模块接口总览、全局对象表、模块依赖 | 导出函数或模块增删时 | 已填 · 2026-12-11 |
+| `api/bootstrap-main.md` | 生命周期与入口层（`bootstrap.js` / `main.js`） | 菜单、栏目注册、窗口打开逻辑变化时 | 已填 · 2026-12-11 |
+| `api/openalex.md` | 默认数据源接口 | 端点、缓存 key、归一化字段变化时 | 已填 · 2026-12-11 |
+| `api/semantic-scholar.md` | 备用数据源接口 | 同上 | 已填 · 2026-12-11 |
+| `api/similarity.md` | 相似度与构图纯函数 | 算法或边权口径变化时 | 已填 · 2026-12-11 |
+| `api/identity.md` | 本地库索引与匹配 | 匹配优先级或导入行为变化时 | 已填 · 2026-12-11 |
+| `api/relations.md` | 引用/施引落盘格式 | JSON 结构或字段变化时 | 已填 · 2026-12-11 |
+| `api/item-pane.md` | 条目窗口两栏目渲染 | 栏目 UI、徽标、SVG 布局变化时 | 已填 · 2026-12-11 |
+| `api/cache.md` | TTL 缓存 | key 规则或失效策略变化时 | 已填 · 2026-12-11 |
+| `api/graph-ui.md` | 图谱窗口控制器（`content/graph.js`） | 交互、导出、主题逻辑变化时 | 已填 · 2026-12-11 |
+| `adr/` | 架构决策记录（6 篇） | 做选型或推翻旧决策时新建 | 0001–0006 |
+| `specs/item-context-menu.md` | 条目右键菜单规格 | 菜单行为变化时 | 已填 · 2026-12-11 |
+| `specs/item-pane-sections.md` | 条目窗口两栏目规格 | 栏目内容变化时 | 已填 · 2026-12-11 |
+| `specs/graph-canvas.md` | 图谱画布交互、尺寸映射、力参数、线宽 | 交互或渲染规则变化时 | 已填 · 2026-12-11 |
+| `specs/acceptance-checklist.md` | 发布前验收清单 | 每次发版前勾选并补充 | 已填 · 2026-12-11 |
+
+## ADR 列表
+
+| 编号 | 决策 |
+|---|---|
+| `adr/0001-openalex-as-default-provider.md` | 默认数据源选 OpenAlex，Semantic Scholar 作可选备用 |
+| `adr/0002-http-via-zotero-http-request.md` | 外部请求统一走 `Zotero.HTTP.request`，不用 `fetch` |
+| `adr/0003-relations-json-storage.md` | 引用/施引落盘为 profile 下单个 JSON，不写条目字段 |
+| `adr/0004-self-contained-theme-tokens.md` | 图谱窗口自带 `--zg-*` 令牌并读 Zotero 外观偏好 |
+| `adr/0005-idf-weighted-jaccard.md` | 用 IDF 加权 Jaccard 近似共引/耦合，不做全库共引 |
+| `adr/0006-module-loading-strategy.md` | `bootstrap.js` 预加载模块 + 弹窗内二次 `loadSubScript` |
+
+## 登记规则
+
+1. 新文档先在上表加一行（说明 + 何时更新 + 状态）。
+2. 状态用 `已填 / 占位 / 待补充 / 空`，并带最后更新日期。
+3. 单文件超 300 行：拆子文件并在本表登记，不要留超长单文件。

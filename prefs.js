@@ -1,0 +1,9 @@
+pref("extensions.zotero-graph.provider", "openalex");
+pref("extensions.zotero-graph.apiKey", "");
+pref("extensions.zotero-graph.maxCandidates", 60);
+pref("extensions.zotero-graph.maxCitingPapers", 20);
+pref("extensions.zotero-graph.maxNodes", 60);
+pref("extensions.zotero-graph.minShared", 2);
+pref("extensions.zotero-graph.maxEdgesPerNode", 6);
+pref("extensions.zotero-graph.cacheDays", 14);
+pref("extensions.zotero-graph.scope", "currentLibrary");

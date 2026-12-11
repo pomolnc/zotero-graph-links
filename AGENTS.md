@@ -1,0 +1,126 @@
+# AGENTS.md
+
+> 面向任何读 Markdown 的 AI agent。**改代码前读本文件，写文档前先查 `docs/INDEX.md`。**
+
+## 1. 项目概述
+
+| 项 | 值 |
+|---|---|
+| 名称 | Zotero Graph Links（插件 ID `zotero-graph@example.com`） |
+| 版本 | `0.1.0`（`manifest.json` / `package.json` / `update.json` 三处需同步） |
+| 形态 | Zotero 10 **bootstrapped** 插件，`manifest_version: 2`，非 overlay |
+| 技术栈 | 纯 JS（无模块系统、无打包器）+ XHTML + CSS + Fluent(FTL)，Python 仅用于打包/截图脚本 |
+| 定位 | 以 Zotero 条目为种子，拉取参考文献/施引文献，算近似共引与文献耦合，出力导向关系图谱，并标注"库内 / 疑似 / 未收录" |
+| 宿主 | Zotero **10.0.x**（Firefox 140 ESR），开发与验证在 Windows + Zotero 10.0.6 |
+
+三处界面入口：条目列表右键菜单、条目窗口"引用与施引"栏目、条目窗口"关系图谱"栏目。另有独立图谱窗口（视图菜单）。
+
+## 2. 常用命令
+
+| 目的 | 命令 |
+|---|---|
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 12/12） |
+| 打包 | `npm run build` → `build/zotero-graph-0.1.0.xpi`（即 `python scripts/build.py`） |
+| 打包并部署到本机 profile | `sh scripts/deploy.sh` |
+| 单文件语法检查 | `node --check main.js`（`modules/*.js`、`content/graph.js` 同理） |
+| 离线验证（不进 Zotero） | `cd offline && python fetch_demo_openalex.py --doi "10.48550/arXiv.1706.03762"` |
+| 带日志启动 Zotero | `zotero -ZoteroDebugText -purgecaches` |
+| 抓主窗口截图 | `python scripts/grab_main.py <出图路径>` |
+| 抓整屏（含弹窗/菜单） | `python scripts/grab_screen.py <出图路径>` |
+| 模拟点击选中条目 | `python scripts/click.py <x> <y>`（客户区坐标） |
+
+`scripts/deploy.sh` 里的 profile 路径是**硬编码**的（`.../Profiles/ctii3l4u.default`），换机必须改。部署后必须**完全重启 Zotero**，开关插件不重启通常不生效。
+
+## 3. 目录结构
+
+| 路径 | 职责 | 不负责 |
+|---|---|---|
+| `manifest.json` | 插件元数据、版本上下限 | — |
+| `bootstrap.js` | install/startup/shutdown 生命周期、`registerChrome`、预加载 `modules/*`、注册/注销条目面板栏目、退出清理 | 业务逻辑 |
+| `main.js` | `ZoteroGraph`：视图菜单与条目右键菜单注入、显示/禁用规则、`ItemPaneManager` 注册、打开图谱窗口 | 网络与构图 |
+| `prefs.js` | `extensions.zotero-graph.*` 默认值 | 运行时读写 |
+| `content/graph.xhtml` | 独立图谱窗口 UI + 内联 boot 脚本（校验 Zotero/Services → `loadSubScript` 模块 → `ZoteroGraphUI.init`） | 业务计算 |
+| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放、导出、主题 | 数据抓取细节 |
+| `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
+| `content/preferences.xhtml\|.js` | 设置面板 | — |
+| `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
+| `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
+| `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、构图、最短路径 | 网络 IO |
+| `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引、DOI>标题匹配、导入条目 | 图谱布局 |
+| `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
+| `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
+| `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染 | 抓取决策 |
+| `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
+| `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
+| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
+| `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
+| `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
+
+## 4. 编码约定
+
+- **无模块系统**：每个文件用 `var ZoteroGraphXxx = { ... }` 挂到插件作用域全局，跨文件靠全局名直接调用。不要引入 `import`/`export`/`require`。
+- 缩进 2 空格、单引号、行尾分号；对象内方法用简写 `name(args) {}`。
+- 异步统一 `async/await`；对外 API 抛 `Error`，UI 层 `try/catch` 后把文案写到**可见横幅**（`#canvasBanner` / 栏目 `status`），不要只写 debug 日志。
+- 日志统一 `Zotero.debug('Zotero Graph Links: ' + msg)`，新日志沿用该前缀，便于 `grep` 定位阶段。
+- **网络必须走 `Zotero.HTTP.request`**，`successCodes: false` 自己判状态码，429/5xx 指数退避。
+- 样式分两套策略：图谱窗口用自带 `--zg-*` 令牌 + `<html data-theme>`；条目面板用 Zotero 真实令牌 + `fill: currentColor`。新增颜色一律走令牌，不写死 hex。
+- FTL 里栏目 header/sidenav **只写属性**（`.label` / `.tooltiptext`）。
+- 纯函数（`normalize`、`match`、`weightedJaccard`、`buildGraph`、`toRecord`）必须能脱离 Zotero 运行；单测用最小打桩（`Object.assign` 造 `Zotero`/`Services`）加载模块。
+- 测试风格 `node:test` + `node:assert/strict`；**每个 bug 修复补一条回归用例**，用例名用英文完整句描述行为。
+- 注释写"为什么"（踩过的坑、Zotero 限制），不写"做了什么"。
+
+## 5. 禁忌清单
+
+1. **不要用 Zotero 7 的设计令牌**：`--material-foreground`、`--muted-foreground`、`--accent-purple`、`--border`、`--status-success` 在 Zotero 10 都不存在，用了会静默回退（暗色下文字近黑不可读）。
+2. **不要把栏目 FTL 写成"值"形式**：`key = 文本` 会让 l10n 引擎把 `collapsible-section` 的 `textContent` 覆盖掉，header+body 整体清空，栏目一片空白。
+3. **不要用 `window.fetch` 调外部 API**：特权 chrome 文档的 CSP/CORS 行为不可靠；统一 `Zotero.HTTP.request`。
+4. **不要读 `zotero.sqlite` 或复制主库**：Zotero 10 启用 WAL，复制得到不一致快照；一律走 `Zotero.Items` API。
+5. **不要用单数选择器**：`getSelectedCollection()` / `getSelectedLibraryID()` 在多选时抛错，只用 `getSelectedLibraryIDs()` / `Zotero.getActiveZoteroPane().getSelectedItems()`。
+6. **`registerChrome` 第 3 项不要传插件根**：它是 chrome provider 根，`chrome://zotero-graph/content/X` 映射到 `<root>/X`，必须传 `rootURI + 'content/'`。
+7. **不要对已归一化对象再 `normalize()`**：`normalize` 必须幂等，缓存的邻域走 `candidatesFromRaw()`，否则候选会被静默丢空。
+8. **不要把新文档塞进 `README.md`**：先查 `docs/INDEX.md` 定位归属文件。
+9. **不要放宽版本上限**：`strict_min_version=10.0`、`strict_max_version=10.0.*`，发布版会拒绝 `99.*` 或缺失上限；`update.json` 必须与 `manifest.json` 一致。
+10. **不要在提交前留调试探针**：临时 `window.__dbg`、计数器、改过的 `browser.theme.*` 偏好都要清空/还原。
+11. **不要只改源码不部署**：本机验证必须 `sh scripts/deploy.sh` + 完全重启 Zotero，源码改了不等于运行时改了。
+
+## 6. 文档管理
+
+### 路由表
+
+| 内容类型 | 放哪里 | 规则 |
+|---|---|---|
+| 架构决策（为什么选 X） | `docs/adr/NNNN-title.md` | 一个决策一个文件，4 位序号 |
+| 模块接口 | `docs/api/<module>.md` | 本项目 `modules/` 是平铺文件，模块文档集中放这里，不建目录树 |
+| 配置项 / 调参口径 | `docs/configuration.md` | 新增 pref 必须同 PR 更新 |
+| 宿主兼容与适配 | `docs/compatibility.md` | Zotero 升级或踩到 API 差异时 |
+| 排障 / 常见故障 | `docs/troubleshooting.md` | 按症状分节，>300 行再拆子文件 |
+| 新人上手 / 开发流程 | `docs/onboarding.md` | 环境、构建、调试、真机验证 |
+| 功能规格 / 验收清单 | `docs/specs/<feature>.md` | 开发前先写，验收勾选 |
+| 架构概览 | `docs/architecture.md` | 只写"为什么这样切"，实现细节进 `api/` |
+| 不确定放哪 | 在 `docs/INDEX.md` 登记一行 | 不要塞进 README |
+
+### 规则
+
+- 写任何文档前先查 `docs/INDEX.md`，确认目标文件与 scope。
+- 单文件超 300 行考虑拆分；超 30 天未更新要审计是否还准确。
+- `README.md` 只保留定位、入口、快速开始、目录、导航，**不再增长**。
+- 文档改动后同步 `docs/INDEX.md` 的"当前状态"列与日期。
+
+## 7. 工作流
+
+1. 读 `docs/INDEX.md`，按内容类型取相关文档（改渲染先读 `specs/graph-canvas.md`，改数据源先读 `api/openalex.md`）。
+2. 用全局对象名 grep 定位（`ZoteroGraphUI`、`ZoteroGraphOpenAlex` …）。
+3. 改代码 → `node --check <file>` → `npm test`。
+4. `sh scripts/deploy.sh` → 完全重启 Zotero → 真机验证；视觉类改动用 `scripts/grab_main.py` / `grab_screen.py` 留证。
+5. 需要联网验证时优先离线链路（`offline/`）先证明数据与构图没问题，再查窗口/UI。
+6. 补文档：功能写 `specs/`，坑写 `troubleshooting.md`，选型写 `adr/`。
+7. 更新 `docs/INDEX.md` 状态列。
+8. 交付时报告：改了哪些文件、验证证据（日志/截图/单测数）、遗留风险。
+
+## 8. 相关文档
+
+- 文档地图：`docs/INDEX.md`
+- 架构与数据流：`docs/architecture.md`
+- 模块接口：`docs/api/README.md`
+- 排障：`docs/troubleshooting.md`
+- 上手：`docs/onboarding.md`
