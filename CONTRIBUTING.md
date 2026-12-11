@@ -5,7 +5,7 @@
 ## 1. 本地跑通
 
 ```bash
-git clone https://cnb.cool/pomolnc/zotero-graph.git
+git clone https://cnb.cool/pomolnc/zotero-item-graph.git
 cd zotero-graph
 npm test            # 期望 12/12
 npm run build       # build/zotero-graph-0.1.0.xpi
