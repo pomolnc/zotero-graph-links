@@ -16,6 +16,7 @@
 | `compatibility.md` | Zotero 10 API 适配矩阵、权限、发布约束 | Zotero 升级或踩到 API 差异时 | 已填 · 2026-12-11 |
 | `onboarding.md` | 环境搭建、开发模式、调试、真机验证脚本 | 流程或依赖变化时 | 已填 · 2026-12-11 |
 | `troubleshooting.md` | 症状索引 + 分层排障 + 日志关键字总表 | 每遇到一个新坑 | 已填 · 2026-12-11 |
+| `competitive-analysis.md` | 与 Zotero-Citation-Graph / Zotero-reference-graph 的功能、算法、优劣与改进方向对比 | 参照项目有新版本、或本项目补齐 P0 项时 | 已填 · 2026-12-11 |
 | `api/README.md` | 模块接口总览、全局对象表、模块依赖 | 导出函数或模块增删时 | 已填 · 2026-12-11 |
 | `api/bootstrap-main.md` | 生命周期与入口层（`bootstrap.js` / `main.js`） | 菜单、栏目注册、窗口打开逻辑变化时 | 已填 · 2026-12-11 |
 | `api/openalex.md` | 默认数据源接口 | 端点、缓存 key、归一化字段变化时 | 已填 · 2026-12-11 |
