@@ -10,6 +10,7 @@
 | `ZoteroGraphOpenAlex` | `modules/openalex.js` | 服务层（默认数据源） |
 | `ZoteroGraphS2` | `modules/semantic-scholar.js` | 服务层（备用数据源） |
 | `ZoteroGraphSimilarity` | `modules/similarity.js` | 服务层（纯函数） |
+| `ZoteroGraphLayout` | `modules/graph-layout.js` | 视图层（纯函数：几何/截断/样式） |
 | `ZoteroGraphIdentity` | `modules/identity.js` | 服务层（本地库） |
 | `ZoteroGraphRelations` | `modules/relations.js` | 持久层 |
 | `ZoteroGraphCache` | `modules/cache.js` | 持久层 |
@@ -19,14 +20,15 @@
 ## 依赖关系
 
 ```
-main.js ──> item-pane ──> cache, identity, openalex, relations
+main.js ──> item-pane ──> cache, identity, openalex, relations, graph-layout
 graph-ui ─> cache, identity, openalex, s2, similarity, relations
 openalex ─> cache
 s2       ─> cache, identity
 similarity, relations ─> 无业务依赖
 ```
 
-无环。`similarity.js` 保持零 Zotero 依赖，是唯一能在 `node --test` 下真跑的模块。
+无环。零 Zotero 依赖的模块（`similarity.js`、`identity.js`、`graph-layout.js`）能在 `node --test` 下裸跑；
+`item-pane.js` 依赖 DOM，用 `tests/helpers/pane-harness.mjs` 的桩 DOM 也能测，不需要开 Zotero。
 
 ## 两个数据源必须保持同形
 
@@ -42,8 +44,8 @@ similarity, relations ─> 无业务依赖
 ## 新增模块的三步
 
 1. 新建 `modules/<name>.js`，首行 `var ZoteroGraph<Name> = { ... };`，不用 `import/export`。
-2. 在 `bootstrap.js` 的 `modules` 数组里加路径（条目面板要用），在 `content/graph.xhtml` 的 boot 列表里也加（图谱窗口要用）。**两处都要加**，只加一处会在另一个入口报 `undefined`。
-3. 若含纯函数，在 `tests/core.test.mjs` 补用例。测试用**最小 vm 上下文**加载，不 mock 整个 Zotero：
+2. 按用途登记加载入口：条目面板要用的加进 `bootstrap.js` 的 `modules` 数组，图谱窗口要用的加进 `content/graph.xhtml` 的 boot 列表；两边都用才两处都加。登记顺序即依赖顺序（被依赖的在前），例如 `graph-layout.js` 必须排在 `item-pane.js` 之前。
+3. 若含纯函数，按模块建 `tests/<module>.test.mjs` 补用例（`tests/core.test.mjs` 只留跨模块的核心算法）。测试用**最小 vm 上下文**加载，不 mock 整个 Zotero：
 
 ```js
 function loadModule(relativePath) {

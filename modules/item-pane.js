@@ -715,64 +715,32 @@ var ZoteroGraphItemPane = {
    * 条写在 data-shown / data-total 上，由页脚如实报出，不在这里写死文案。
    */
   buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth) {
-    const SVGNS = 'http://www.w3.org/2000/svg';
-    const MAX_ROWS = this.GRAPH_LIMIT;
-    const MIN_SIDE = 3;
-    const rowHeight = 26;
-    const seedR = 6.5;
-    const seedY = 14;
-    const padL = 12;
-    const trunkX = padL;
-    const dotX = 30;
-    const dotR = 4;
-    const labelX = dotX + dotR + 7;
-    const top = seedY + seedR + 18;
-
-    // 与容器同宽：1 个用户单位 = 1 个 CSS 像素
-    const width = Math.max(240, Math.round(panelWidth || 300));
-    // 标签从干线右侧铺到画布右缘，左右各留一点点余量
-    const labelPx = width - labelX - 6;
-    const seedX = trunkX + seedR + 7;
-    const seedPx = width - seedX - 6;
-
-    // 按显示宽度截断，不按字数：5.6px 只对拉丁文字成立，中文全角约 10.5px、箭头和
-    // 省略号在中文字体里也是整字宽。按字数截会让中文标题顶出画布右缘，而 SVG 根节点
-    // 会直接裁掉——连省略号都看不见。先量总宽，装得下就原样输出，装不下才留出「…」的位置。
-    // widePx/narrowPx 跟着字号走：行标签 10.5px，种子 11.5px 加粗。
-    const isWideChar = ch => /[\u1100-\u11ff\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u2190-\u21ff\u2026]/.test(ch);
-    const fitText = (s, maxPx, widePx, narrowPx) => {
-      const wide = widePx || 11;
-      const narrow = narrowPx || 5.6;
-      const wOf = ch => (isWideChar(ch) ? wide : narrow);
-      const text = String(s || '');
-      let total = 0;
-      for (const ch of text) total += wOf(ch);
-      if (total <= maxPx) return text;
-      let used = 0;
-      let i = 0;
-      // 截到「再加一个省略号仍不超宽」为止
-      while (i < text.length && used + wOf(text[i]) + wide <= maxPx) {
-        used += wOf(text[i]);
-        i++;
-      }
-      return text.slice(0, i) + '…';
-    };
-
-    let refCount = refs.length;
-    let citCount = cits.length;
-    if (refCount + citCount > MAX_ROWS) {
-      const reserve = citCount > 0 ? MIN_SIDE : 0;
-      refCount = Math.min(refCount, MAX_ROWS - reserve);
-      citCount = Math.min(citCount, MAX_ROWS - refCount);
-      // 施引侧装不满时把空位还给引用侧
-      refCount = Math.min(refs.length, MAX_ROWS - citCount);
+    // 加载顺序错了就当场报错，别让面板画出一张静默错位的图
+    if (typeof ZoteroGraphLayout === 'undefined') {
+      throw new Error('布局模块未加载（bootstrap.js 里的 modules/graph-layout.js）');
     }
-
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const MIN_SIDE = 3;
+    // 配额与几何都搬到了 modules/graph-layout.js：那套算术以前只能靠截图验证
+    const { refCount, citCount } = ZoteroGraphLayout.quotaFor(
+      refs.length, cits.length, this.GRAPH_LIMIT, MIN_SIDE);
     const rowsSpec = [];
     refs.slice(0, refCount).forEach(rec => rowsSpec.push({ rec, dir: 'out' }));
     cits.slice(0, citCount).forEach(rec => rowsSpec.push({ rec, dir: 'in' }));
-    const rows = Math.max(rowsSpec.length, 1);
-    const height = Math.max(96, Math.round(top + (rows - 1) * rowHeight + 14));
+
+    const geo = ZoteroGraphLayout.listGeometry(panelWidth, rowsSpec.length);
+    const width = geo.width;
+    const height = geo.height;
+    const trunkX = geo.trunkX;
+    const dotX = geo.dotX;
+    const dotR = geo.dotR;
+    const labelX = geo.labelX;
+    const seedX = geo.seedX;
+    const seedY = geo.seedY;
+    const seedR = geo.seedR;
+    const labelPx = geo.labelPx;
+    const seedPx = geo.seedPx;
+    const yFor = geo.rowY;
 
     const svg = doc.createElementNS(SVGNS, 'svg');
     svg.setAttribute('class', 'zgp-svg');
@@ -781,8 +749,6 @@ var ZoteroGraphItemPane = {
     svg.setAttribute('width', '100%');
     svg.setAttribute('data-shown', String(rowsSpec.length));
     svg.setAttribute('data-total', String(refs.length + cits.length));
-
-    const yFor = i => top + i * rowHeight;
 
     const addLine = (x1, y1, x2, y2, cls) => {
       const line = doc.createElementNS(SVGNS, 'line');
@@ -824,7 +790,7 @@ var ZoteroGraphItemPane = {
       text.setAttribute('y', y + 3.5);
       text.setAttribute('text-anchor', 'start');
       // 方向标记直接写进标签首字：单列后没有「左右两栏」可依，颜色又不能单独承载语义
-      text.textContent = fitText(
+      text.textContent = ZoteroGraphLayout.fitText(
         (row.dir === 'out' ? '→ ' : '← ') + String(rec.title || '(untitled)'),
         labelPx);
       g.appendChild(text);
@@ -847,7 +813,7 @@ var ZoteroGraphItemPane = {
     seedText.setAttribute('x', seedX);
     seedText.setAttribute('y', seedY + 4);
     seedText.setAttribute('text-anchor', 'start');
-    seedText.textContent = fitText(seedTitle, seedPx, 11.5, 6.2);
+    seedText.textContent = ZoteroGraphLayout.fitText(seedTitle, seedPx, { wide: 11.5, narrow: 6.2 });
     seedG.appendChild(seedText);
     svg.appendChild(seedG);
 
@@ -918,10 +884,11 @@ var ZoteroGraphItemPane = {
     };
     canvas.appendChild(this.buildMiniGraphSvg(doc, graph, levels, width, height, onOpen));
 
-    const simEdges = graph.edges.filter(e => e.kind !== 'seed').length;
-    const liEdges = graph.edges.filter(e => e.kind === 'seed').length;
+    const stats = ZoteroGraphLayout.miniGraphStats(graph);
+    const simEdges = stats.simEdges;
+    const liEdges = stats.liEdges;
     cap.textContent = '';
-    cap.appendChild(this.el(doc, 'b', null, String(graph.nodes.length)));
+    cap.appendChild(this.el(doc, 'b', null, String(stats.nodes)));
     cap.appendChild(this.el(doc, 'span', null, ' 个节点 · '));
     cap.appendChild(this.el(doc, 'b', null, String(simEdges)));
     cap.appendChild(this.el(doc, 'span', null,
@@ -959,10 +926,8 @@ var ZoteroGraphItemPane = {
       if (degree.has(edge.target)) degree.set(edge.target, degree.get(edge.target) + 1);
     }
 
-    // 顶部留 22px 给角落按钮，别让节点钻到按钮下面
-    this.layoutMiniGraph(nodes, edges, {
-      left: 17, right: width - 17, top: 22, bottom: height - 12
-    });
+    // 内框由模块给出：顶部 22px 是给角落「全图」按钮让的位，别让节点钻到按钮下面
+    this.layoutMiniGraph(nodes, edges, ZoteroGraphLayout.miniBox(width, height));
 
     const svg = doc.createElementNS(SVGNS, 'svg');
     svg.setAttribute('class', 'zgp-svg');
@@ -976,19 +941,13 @@ var ZoteroGraphItemPane = {
       const a = byId.get(edge.source);
       const b = byId.get(edge.target);
       if (!a || !b) continue;
-      const seedEdge = edge.kind === 'seed';
-      const target = seedEdge ? b : null;
-      const stroke = seedEdge
-        ? (target && target.relation === 'citation'
-          ? 'var(--tag-purple, #9a5fd0)' : 'var(--accent-blue, #4072e5)')
-        : 'var(--fill-tertiary, #9a9a9a)';
-      const sim = edge.sim || 0;
+      const style = ZoteroGraphLayout.miniEdgeStyle(edge, edge.kind === 'seed' ? b : null);
       const line = doc.createElementNS(SVGNS, 'line');
       line.setAttribute('x1', a.x.toFixed(1)); line.setAttribute('y1', a.y.toFixed(1));
       line.setAttribute('x2', b.x.toFixed(1)); line.setAttribute('y2', b.y.toFixed(1));
-      line.setAttribute('stroke', stroke);
-      line.setAttribute('stroke-width', seedEdge ? '1.2' : (0.6 + sim * 1.4).toFixed(2));
-      line.setAttribute('stroke-opacity', seedEdge ? '0.5' : (0.16 + sim * 0.45).toFixed(2));
+      line.setAttribute('stroke', style.stroke);
+      line.setAttribute('stroke-width', style.width);
+      line.setAttribute('stroke-opacity', style.opacity);
       line.setAttribute('class', 'zgp-edge');
       svg.appendChild(line);
     }
@@ -997,7 +956,9 @@ var ZoteroGraphItemPane = {
       const rec = levels.get(node.id) || null;
       const isSeed = node.relation === 'seed';
       const level = rec ? rec.localLevel : (isSeed ? 'matched' : 'missing');
-      const r = (isSeed ? 8 : 3.2 + Math.min(2, (degree.get(node.id) || 0) * 0.4));
+      const style = ZoteroGraphLayout.miniNodeStyle(node, {
+        isSeed, degree: degree.get(node.id) || 0, level
+      });
       const g = doc.createElementNS(SVGNS, 'g');
       g.setAttribute('class', 'zgp-node');
       const tip = doc.createElementNS(SVGNS, 'title');
@@ -1008,15 +969,13 @@ var ZoteroGraphItemPane = {
       const circle = doc.createElementNS(SVGNS, 'circle');
       circle.setAttribute('cx', node.x.toFixed(1));
       circle.setAttribute('cy', node.y.toFixed(1));
-      circle.setAttribute('r', r.toFixed(1));
-      circle.setAttribute('fill', level === 'matched'
-        ? 'var(--accent-green, #2a9a4b)'
-        : (level === 'ambiguous' ? 'var(--accent-gold, #9a6b00)' : 'var(--fill-tertiary, #9a9a9a)'));
-      circle.setAttribute('fill-opacity', isSeed ? '1' : '0.95');
+      circle.setAttribute('r', style.r.toFixed(1));
+      circle.setAttribute('fill', style.fill);
+      circle.setAttribute('fill-opacity', style.fillOpacity);
       // 种子加一圈底色描边：它是整个邻域的枢纽，又被自己的边包住，不描边认不出来
-      if (isSeed) {
-        circle.setAttribute('stroke', 'var(--color-background, #fff)');
-        circle.setAttribute('stroke-width', '2');
+      if (style.stroke) {
+        circle.setAttribute('stroke', style.stroke);
+        circle.setAttribute('stroke-width', style.strokeWidth);
       }
       g.appendChild(circle);
       g.addEventListener('click', () => onOpen(node, rec));
@@ -1027,102 +986,23 @@ var ZoteroGraphItemPane = {
   },
 
   /**
-   * 一次算完的松弛布局（Fruchterman-Reingold 的简版），不跑 rAF。
+   * 把模块算出的坐标写回节点。
    *
-   * 面板每次切条目都会重建栏目，跑动画循环既费电又会让用户看到没收敛的半成品；
-   * 这里固定 120 次迭代 + 温度退火，结果只跟节点顺序有关，是确定性的。
-   * 最后加几轮「最小间距推开」，保证圆点不叠在一起（标签不参与，面板里本来也不显示）。
+   * 数学（120 次迭代 + 温度退火 + 最小间距推开）在 modules/graph-layout.js，
+   * 那里返回按输入顺序排列的坐标数组、不改入参；这里保留「就地写回」的旧契约，
+   * 让渲染端照旧读 node.x / node.y，行为不变。
    */
   layoutMiniGraph(nodes, edges, box) {
-    const n = nodes.length;
-    if (!n) return;
-    const byId = new Map(nodes.map(node => [node.id, node]));
-    const cx = (box.left + box.right) / 2;
-    const cy = (box.top + box.bottom) / 2;
-    const w = Math.max(1, box.right - box.left);
-    const h = Math.max(1, box.bottom - box.top);
-    const k = Math.sqrt((w * h) / n) * 1.05;
-    const clamp = node => {
-      node.x = Math.min(box.right, Math.max(box.left, node.x));
-      node.y = Math.min(box.bottom, Math.max(box.top, node.y));
-    };
-
-    // 初值：种子居中，其余按黄金角撒在同心圆上（确定性，不用随机数）
+    if (typeof ZoteroGraphLayout === 'undefined') {
+      throw new Error('布局模块未加载（bootstrap.js 里的 modules/graph-layout.js）');
+    }
+    const positions = ZoteroGraphLayout.layoutMiniGraph(nodes, edges, box);
     nodes.forEach((node, i) => {
-      if (node.relation === 'seed') { node.x = cx; node.y = cy; return; }
-      const angle = i * 2.399963;
-      const radius = Math.min(w, h) * (0.26 + (i % 4) * 0.07);
-      node.x = cx + Math.cos(angle) * radius;
-      node.y = cy + Math.sin(angle) * radius;
+      const p = positions[i];
+      if (!p) return;
+      node.x = p.x;
+      node.y = p.y;
     });
+  },
 
-    let temp = Math.min(w, h) / 5;
-    for (let iter = 0; iter < 120; iter++) {
-      for (const node of nodes) { node.dx = 0; node.dy = 0; }
-
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const a = nodes[i];
-          const b = nodes[j];
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          let dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < 0.01) { dx = (i - j) * 0.3 + 0.1; dy = 0.3; dist = 0.4; }
-          const force = (k * k) / dist / 2;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          a.dx += ux * force; a.dy += uy * force;
-          b.dx -= ux * force; b.dy -= uy * force;
-        }
-      }
-
-      for (const edge of edges) {
-        const a = byId.get(edge.source);
-        const b = byId.get(edge.target);
-        if (!a || !b) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.max(0.4, Math.sqrt(dx * dx + dy * dy));
-        // 种子边更硬：邻域骨架要拉住，否则节点会被斥力甩到角落
-        const force = ((dist * dist) / k) * (edge.kind === 'seed' ? 1.5 : 1);
-        const ux = dx / dist;
-        const uy = dy / dist;
-        a.dx += ux * force; a.dy += uy * force;
-        b.dx -= ux * force; b.dy -= uy * force;
-      }
-
-      for (const node of nodes) {
-        node.dx += (cx - node.x) * 0.06;
-        node.dy += (cy - node.y) * 0.06;
-        const len = Math.sqrt(node.dx * node.dx + node.dy * node.dy);
-        if (len < 0.001) continue;
-        const step = Math.min(len, temp);
-        node.x += (node.dx / len) * step;
-        node.y += (node.dy / len) * step;
-        clamp(node);
-      }
-      temp *= 0.965;
-    }
-
-    for (let pass = 0; pass < 6; pass++) {
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const a = nodes[i];
-          const b = nodes[j];
-          let dx = b.x - a.x;
-          let dy = b.y - a.y;
-          let dist = Math.sqrt(dx * dx + dy * dy);
-          const minDist = 15;
-          if (dist >= minDist) continue;
-          if (dist < 0.01) { dx = 0.5; dy = 0.5; dist = 0.7; }
-          const push = (minDist - dist) / 2;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          a.x -= ux * push; a.y -= uy * push;
-          b.x += ux * push; b.y += uy * push;
-        }
-      }
-      for (const node of nodes) clamp(node);
-    }
-  }
 };

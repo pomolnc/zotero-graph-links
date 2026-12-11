@@ -60,6 +60,8 @@ function startup({ id, version, rootURI }, reason) {
     'modules/relations.js',
     'modules/openalex.js',
     'modules/similarity.js',
+    // graph-layout 必须在 item-pane 之前：条目面板的几何与截断都从它取
+    'modules/graph-layout.js',
     'modules/item-pane.js'
   ];
   for (const modulePath of modules) {

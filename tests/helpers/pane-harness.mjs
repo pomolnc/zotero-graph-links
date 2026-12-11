@@ -30,6 +30,8 @@ export function createDocument() {
 }
 
 export function loadItemPane() {
+  // 真实运行环境里 bootstrap 先加载 graph-layout 再加载 item-pane，测试照抄这个顺序
+  const layoutFile = fileURLToPath(new URL('../../modules/graph-layout.js', import.meta.url));
   const file = fileURLToPath(new URL('../../modules/item-pane.js', import.meta.url));
   const context = {
     console,
@@ -38,6 +40,7 @@ export function loadItemPane() {
     Zotero: { debug() {} }
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(layoutFile, 'utf8'), context, { filename: layoutFile });
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   return context.ZoteroGraphItemPane;
 }

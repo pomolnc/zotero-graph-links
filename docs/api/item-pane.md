@@ -21,10 +21,10 @@
 | `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
 | `renderRow(doc, rec, index)` | 单行：标题 + 年份/ venue + 徽标 |
 | `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |
-| `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它） |
+| `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md) |
 | `paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width)` | 缩略图谱：`loadNeighborhood` + `buildGraph`（与独立窗口同一份缓存、同一个构图函数），节点预算 `MINI_NODES=16` |
-| `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG；边宽/透明度按 sim，点色按库内状态 |
-| `layoutMiniGraph(nodes, edges, box)` | 确定性松弛布局（120 次迭代 + 温度退火 + 最小间距推开），不跑 rAF |
+| `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG；边与节点样式取自 `ZoteroGraphLayout.miniEdgeStyle` / `miniNodeStyle` |
+| `layoutMiniGraph(nodes, edges, box)` | 薄包装：调 `ZoteroGraphLayout.layoutMiniGraph` 拿坐标再就地写回 `x/y`，保留旧契约 |
 | `openFullGraph(ctx)` | 右上角「全图 ↗」：`ZoteroGraph.openGraph(win, { items: [item], autoBuild: true })` |
 | `resolveBody(paneID, body)` | body 解析兜底（见下） |
 | `getIndex(force)` | 复用 `Identity.buildIndex` 结果，避免每栏重建索引 |

@@ -136,7 +136,9 @@ ZoteroGraphCache.init()
 
 ### 图谱布局的回归网
 
-布局与渲染的可判定行为由 `tests/item-pane-graph.test.mjs` 锁定（共 31 条，走 `buildNetworkSvg` / `layoutMiniGraph` / `buildMiniGraphSvg` 三个公开方法，桩 DOM 免 Zotero）：
+几何、截断、配额与样式算术都在 `modules/graph-layout.js`（零 Zotero、零 DOM），单测 `tests/graph-layout.test.mjs` 34 条；`modules/item-pane.js` 只负责建 SVG 元素。
+
+端到端行为由 `tests/item-pane-graph.test.mjs` 锁定（31 条，走 `buildNetworkSvg` / `layoutMiniGraph` / `buildMiniGraphSvg` 三个公开方法，桩 DOM 免 Zotero）：
 
 - 几何：画布宽度与实测一致、无 `height` 属性、行距 26px、连线全在标签左侧；
 - 配额：12 行上限、任一侧至少 3 行、空侧不预留、空位回填；
