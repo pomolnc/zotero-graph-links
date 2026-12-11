@@ -17,7 +17,7 @@
 ```bash
 npm test          # 纯函数单测，当前 12/12
 npm run build     # 产出 build/zotero-graph-0.1.0.xpi
-sh scripts/deploy.sh   # 打包并覆盖本机 profile 里的 xpi（profile 路径硬编码，换机需改）
+sh scripts/deploy.sh   # 打包并覆盖本机 profile 里的 xpi（profile 自动探测，可用 ZOTERO_PROFILE 覆盖）
 ```
 
 安装（用户）：

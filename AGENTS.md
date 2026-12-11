@@ -29,7 +29,7 @@
 | 抓整屏（含弹窗/菜单） | `python scripts/grab_screen.py <出图路径>` |
 | 模拟点击选中条目 | `python scripts/click.py <x> <y>`（客户区坐标） |
 
-`scripts/deploy.sh` 里的 profile 路径是**硬编码**的（`.../Profiles/ctii3l4u.default`），换机必须改。部署后必须**完全重启 Zotero**，开关插件不重启通常不生效。
+`scripts/deploy.sh` 的 profile 路径不再硬编码：默认从 `profiles.ini` 挑 `Default=1` 的 profile（Windows 走 `$APPDATA/Zotero/Zotero`，Linux/macOS 依次探测），可用 `ZOTERO_PROFILE` / `ZOTERO_PROFILE_DIR` 覆盖，换机不用改代码。首次安装仍需在 Zotero「工具 → 插件 → Install Add-on From File」装一次 xpi——投放式 sideload 会被登记为禁用态。部署后必须**完全重启 Zotero**，开关插件不重启通常不生效。
 
 ## 3. 目录结构
 
@@ -52,7 +52,7 @@
 | `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染 | 抓取决策 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
-| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
+| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
 

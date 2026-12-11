@@ -22,14 +22,18 @@ npm run build       # 产出 build/zotero-graph-0.1.0.xpi
 sh scripts/deploy.sh
 ```
 
-`deploy.sh` 做两件事：打包 + 把 xpi 覆盖到本机 profile：
+`deploy.sh` 做三件事：打包 → 解析本机 profile → 覆盖 xpi 并报告插件状态。
+
+profile 不需要手改：脚本从 `profiles.ini` 里挑 `Default=1` 的那个，Windows 走 `$APPDATA/Zotero/Zotero`，Linux/macOS 依次探测常见数据目录。需要指定时用环境变量覆盖：
 
 ```sh
-PROFILE="/c/Users/yangzhixiong/AppData/Roaming/Zotero/Zotero/Profiles/ctii3l4u.default"
-cp build/zotero-graph-0.1.0.xpi "$PROFILE/extensions/zotero-graph@example.com.xpi"
+ZOTERO_PROFILE=/c/Users/xxx/AppData/Roaming/Zotero/Zotero/Profiles/abcd.default sh scripts/deploy.sh
+ZOTERO_PROFILE_DIR=/c/Users/xxx/AppData/Roaming/Zotero/Zotero sh scripts/deploy.sh
 ```
 
-**换机必须改 `PROFILE`**（在 Zotero「帮助 → 故障排除信息 → 打开配置文件夹」里确认实际目录）。部署后**完全退出并重启 Zotero**，仅在插件管理器里禁用/启用通常不生效。
+**首次安装要手动装一次**：把 xpi 直接丢进 `extensions/` 属于 sideload，Zotero 7+ 会把它登记成「已安装但禁用」，而且扫描新投放的 xpi 只在宿主版本变化时才发生。所以第一台机器上是「工具 → 插件 → 齿轮 → Install Add-on From File…」选中 `build/zotero-graph-0.1.0.xpi`，之后 `deploy.sh` 覆盖 xpi + 重启即可；脚本会用 `scripts/addon_state.py` 判断状态，输出 `active` / `disabled` / `missing` 并给出对应动作。
+
+部署后**完全退出并重启 Zotero**，仅在插件管理器里禁用/启用通常不生效。
 
 ## 3. 安装为普通用户
 
