@@ -344,7 +344,10 @@ var ZoteroGraphItemPane = {
     body.appendChild(this.renderGroup(doc, entry, 'citation'));
     body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' },
       '数据源 OpenAlex · 更新于 ' + this.fmtTime(entry.updatedAt)
-      + ' · 已保存到本地（zotero-graph-relations.json）'));
+      + (entry.persisted === false
+        // 写盘失败必须说清楚：重启/重读后这条就没了，不能继续显示"已保存"
+        ? ' · 写入本地存储失败，重启后会丢失'
+        : ' · 已保存到本地（zotero-graph-relations.json）')));
   },
 
   async refresh(ctx) {
@@ -362,6 +365,10 @@ var ZoteroGraphItemPane = {
       if (ctx.token !== this._tokenRefs) return;
       refreshBtn.textContent = '重新获取';
       this.paintReferences(ctx, entry);
+      if (entry && entry.persisted === false) {
+        status.textContent = '已获取，但写入本地存储失败：'
+          + (ZoteroGraphRelations.lastError || '未知原因');
+      }
       // 落盘成功必须让「关系图谱」栏跟着重画：两栏各持 token、各自只在挂载时读一次，
       // 列表栏重绘不会波及图谱栏——不通知就会出现「列表 46 条、图谱说暂无数据」。
       if (!this.notifyRelationsChanged(item)) {
@@ -661,7 +668,16 @@ var ZoteroGraphItemPane = {
       return;
     }
     const entry = ZoteroGraphRelations.get(item);
-    this.paintNetwork(ctx, entry, entry ? null : '已重新读取本地文件，其中仍没有该条目的记录。');
+    if (entry) {
+      this.paintNetwork(ctx, entry);
+      return;
+    }
+    // 空态里带上文件里现有多少条，避免"到底没读到还是本来没有"分不清
+    let total = 0;
+    try { total = Object.keys(ZoteroGraphRelations.data.items || {}).length; }
+    catch (e) { total = 0; }
+    this.paintNetwork(ctx, null, '已重新读取本地文件，其中仍没有该条目的记录。'
+      + '（文件里现有 ' + total + ' 篇文献的记录）');
   },
 
   buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth) {

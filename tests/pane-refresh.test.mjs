@@ -145,16 +145,31 @@ test('notifyRelationsChanged falls back to remounting the live body', () => {
 /* ---------------- 强制重读本地文件 ---------------- */
 
 function relationStore(initial) {
-  const state = { content: initial };
-  const profFile = { path: 'C:/fake/zotero-graph-relations.json', append: () => {} };
+  // 按路径存：关系数据和审计日志是两个文件，共用一个槽位会让日志把 JSON 覆盖掉
+  const DATA = 'C:/fake/zotero-graph-relations.json';
+  const files = new Map([[DATA, initial]]);
+  const state = {
+    get content() { return files.get(DATA); },
+    set content(v) { files.set(DATA, v); }
+  };
   const globals = {
-    Services: { dirsvc: { get: () => profFile } },
+    Services: {
+      dirsvc: {
+        get: () => ({
+          path: 'C:/fake',
+          append(name) { this.path = 'C:/fake/' + name; }
+        })
+      }
+    },
     Ci: { nsIFile: {} },
     Zotero: {
       debug: () => {},
       File: {
-        getContentsAsync: async () => state.content,
-        putContentsAsync: async (path, text) => { state.content = text; },
+        getContentsAsync: async path => {
+          if (!files.has(path)) throw new Error('NS_ERROR_FILE_NOT_FOUND');
+          return files.get(path);
+        },
+        putContentsAsync: async (path, text) => { files.set(path, text); },
       },
     },
   };
@@ -198,4 +213,23 @@ test('relations reload does not lose the saved file when disk read fails', async
   // 读失败时回到空结构，但 loaded 必须为 true，否则每次 get 都要重试读盘
   assert.equal(ZoteroGraphRelations.loaded, true);
   assert.equal(ZoteroGraphRelations.get({ libraryID: 1, key: 'X' }), null);
+});
+
+/* ---------------- 启动预读 ---------------- */
+
+test('startup preloads relations once', () => {
+  let calls = 0;
+  const { ZoteroGraph } = loadModule('../main.js', {
+    Zotero: silentZotero,
+    ZoteroGraphRelations: {
+      init: async () => { calls++; return { items: { '1-A': {} } }; }
+    }
+  });
+  ZoteroGraph.init({ id: 'x', version: '1', rootURI: 'r://', chromeRegistered: true });
+  assert.equal(calls, 1, '启动时应当预读一次');
+});
+
+test('startup preload tolerates a missing relations module', () => {
+  const { ZoteroGraph } = loadModule('../main.js', { Zotero: silentZotero });
+  assert.doesNotThrow(() => ZoteroGraph.init({ id: 'x', version: '1', rootURI: 'r://' }));
 });

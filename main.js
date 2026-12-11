@@ -16,6 +16,29 @@ var ZoteroGraph = {
     this.version = version;
     this.rootURI = rootURI;
     this.chromeRegistered = !!chromeRegistered;
+    this.preloadRelations();
+  },
+
+  /**
+   * 启动时预读一次引用/施引数据。
+   *
+   * 两个作用：栏目首次挂载不用再等读盘；持久化出问题时，审计日志
+   * （<profile>/zotero-graph-relations.log）第一行就是 `init items=N`，
+   * 不必等用户点开栏目才发现"磁盘上其实有数据"。
+   */
+  preloadRelations() {
+    try {
+      if (typeof ZoteroGraphRelations === 'undefined' || !ZoteroGraphRelations) return;
+      ZoteroGraphRelations.init()
+        .then(data => {
+          const n = Object.keys((data && data.items) || {}).length;
+          this.log('relations preloaded, items=' + n);
+        })
+        .catch(e => this.log('relations preload failed: ' + e));
+    }
+    catch (e) {
+      this.log('relations preload skipped: ' + e);
+    }
   },
 
   log(msg) {

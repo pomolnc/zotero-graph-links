@@ -600,7 +600,7 @@ var ZoteroGraphUI = {
         .map(p => ZoteroGraphRelations.toRecord(p, 'citation', matchFn));
       if (!references.length && !citations.length) continue;
       try {
-        await ZoteroGraphRelations.saveForItem(entry.item, {
+        const saved = await ZoteroGraphRelations.saveForItem(entry.item, {
           provider,
           seed: {
             paperId: entry.seed.paperId,
@@ -611,8 +611,14 @@ var ZoteroGraphUI = {
           references,
           citations
         });
-        Zotero.debug('Zotero Graph Links UI: relations saved for item '
-          + entry.item.key + ' refs=' + references.length + ' cits=' + citations.length);
+        if (saved && saved.persisted === false) {
+          Zotero.debug('Zotero Graph Links UI: relations NOT persisted for item '
+            + entry.item.key + ': ' + (ZoteroGraphRelations.lastError || 'unknown'));
+        }
+        else {
+          Zotero.debug('Zotero Graph Links UI: relations saved for item '
+            + entry.item.key + ' refs=' + references.length + ' cits=' + citations.length);
+        }
       }
       catch (e) {
         Zotero.debug('Zotero Graph Links UI: relations save failed: ' + e);

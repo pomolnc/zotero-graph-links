@@ -12,58 +12,150 @@
  * records[] 每条都显式标注方向：
  *   type='reference'  relation='cites'    direction='out'  label='本文引用'
  *   type='citation'   relation='citedBy'  direction='in'   label='引用本文'
+ *
+ * 多副本问题（2026-12 修）：
+ *   本文件会被加载两次——bootstrap.js 加载进插件作用域（条目面板用），
+ *   content/graph.xhtml 又用 loadSubScript(..., window) 给每个图谱弹窗加载一份。
+ *   两份各有自己的 data 和写队列，早期 save() 直接整文件覆盖写，于是：
+ *     面板读了 {A} → 弹窗保存 {A,B,C} → 面板再存 D，写回 {A,D}，B/C 消失。
+ *   现场表现就是「几篇文献的数据在刷新/重读/重启后全没了」。
+ *   现在：写盘前先读盘合并（同 key 取 updatedAt 更新者，删除用 removed 时间戳判定），
+ *   同进程内所有副本共用挂在 Zotero 单例上的一个写队列，写完广播变更让其它副本失效重读。
  */
 var ZoteroGraphRelations = {
   VERSION: 1,
   MAX_RECORDS_PER_TYPE: 300,
+  FILE_NAME: 'zotero-graph-relations.json',
+  AUDIT_FILE: 'zotero-graph-relations.log',
+  AUDIT_MAX_BYTES: 32768,
+  NOTIFY_TOPIC: 'zotero-graph:relations-changed',
+
   path: null,
-  data: { version: 1, items: {} },
+  data: { version: 1, items: {}, removed: {} },
   loaded: false,
+  /** 最近一次写盘失败的原因；成功后置回 null，便于界面如实提示 */
+  lastError: null,
   _queue: Promise.resolve(),
+  _initPromise: null,
+  _observer: null,
+  _id: 'rel-' + Math.random().toString(36).slice(2),
+
+  /**
+   * 同进程内跨副本共享的写队列。
+   *
+   * 挂在 `Zotero` 单例上：插件作用域和各弹窗 window 虽然是不同全局，但 `Zotero`
+   * 是同一个对象，所以能拿到同一个队列。队列把「读盘 → 合并 → 写盘」串起来，
+   * 避免两个副本同时读改写。
+   */
+  _sync() {
+    const root = (typeof Zotero !== 'undefined' && Zotero) ? Zotero : globalThis;
+    if (!root.__zoteroGraphRelationsSync) {
+      root.__zoteroGraphRelationsSync = { queue: Promise.resolve() };
+    }
+    return root.__zoteroGraphRelationsSync;
+  },
+
+  _empty() {
+    return { version: this.VERSION, items: {}, removed: {} };
+  },
 
   async init() {
     if (this.loaded) return this.data;
-    try {
-      const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
-      file.append('zotero-graph-relations.json');
-      this.path = file.path;
-      const text = await Zotero.File.getContentsAsync(this.path);
-      if (text) {
-        const parsed = JSON.parse(text);
-        if (parsed && typeof parsed === 'object' && parsed.items
-          && typeof parsed.items === 'object') {
-          this.data = parsed;
+    // 并发 init 合流：栏目挂载与重读常常同时进来，两次读盘各自赋值会把
+    // 先完成的那个结果冲掉（包括刚写进去的条目）。
+    if (this._initPromise) return this._initPromise;
+
+    this._registerObserver();
+    this._initPromise = (async () => {
+      try {
+        const disk = await this._readFile();
+        // 合并而非替换：init 之前内存里可能已有尚未落盘的条目
+        this.data = this._merge(disk, this.data);
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph Relations: init read skipped (' + e + ')');
+        if (!this.data || typeof this.data !== 'object' || !this.data.items) {
+          this.data = this._empty();
         }
       }
+      this.loaded = true;
+      this._audit('init items=' + Object.keys(this.data.items || {}).length);
+      return this.data;
+    })();
+
+    try {
+      return await this._initPromise;
     }
-    catch (e) {
-      // 首次运行没有文件，或文件损坏：从空结构开始
-      Zotero.debug('Zotero Graph Relations: init read skipped (' + e + ')');
-      this.data = { version: this.VERSION, items: {} };
+    finally {
+      this._initPromise = null;
     }
-    if (!this.data.items) this.data.items = {};
-    this.loaded = true;
-    return this.data;
   },
 
   /**
    * 强制重新读盘。
    *
-   * 用途：栏目已经挂载、内存里的 data 却是旧的（另一个窗口刚写过文件、或首次挂载时
-   * 文件还没读出来）。init() 在 loaded=true 时直接短路，所以这里先清掉 loaded。
-   * 先等排队中的写入落盘，避免读到写了一半的状态。
+   * 用途：栏目已经挂载、内存里的 data 却是旧的（另一个窗口/弹窗刚写过文件）。
+   * init() 在 loaded=true 时直接短路，所以这里先清掉 loaded。先等排队中的写入落盘，
+   * 避免读到写了一半的状态；读到的内容与内存合并，磁盘损坏时也不丢内存里能用的条目。
    */
   async reload() {
     try {
-      await this._queue;
+      await this._sync().queue;
     }
     catch (e) {
-      // 队列里的失败已经在 save() 里吞掉了，这里只是防御
+      // 队列里的失败已经在 save() 里记到 lastError，这里只等它结束
     }
     this.loaded = false;
-    this.path = null;
-    this.data = { version: this.VERSION, items: {} };
     return this.init();
+  },
+
+  async _readFile() {
+    const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
+    file.append(this.FILE_NAME);
+    this.path = file.path;
+    const text = await Zotero.File.getContentsAsync(this.path);
+    if (!text) return this._empty();
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || !parsed.items
+      || typeof parsed.items !== 'object') {
+      throw new Error('unexpected file shape');
+    }
+    if (!parsed.removed || typeof parsed.removed !== 'object') parsed.removed = {};
+    return parsed;
+  },
+
+  /**
+   * 合并两份视图。
+   *
+   * - 同 key 取 `updatedAt` 更新的一条（相等时取 incoming，即本次调用方）；
+   * - `removed` 记录删除时间戳，凡是 updatedAt 不晚于删除时间的条目一律剔除，
+   *   这样旧副本再写也不会把删掉的条目搬回来。
+   */
+  _merge(base, incoming) {
+    const baseItems = (base && base.items) || {};
+    const nextItems = (incoming && incoming.items) || {};
+    const out = {};
+    for (const key of Object.keys(baseItems)) out[key] = baseItems[key];
+    for (const key of Object.keys(nextItems)) {
+      const cur = out[key];
+      const next = nextItems[key];
+      if (!cur || ((next && next.updatedAt) || 0) >= ((cur && cur.updatedAt) || 0)) {
+        out[key] = next;
+      }
+    }
+
+    const removed = {};
+    for (const src of [(base && base.removed) || {}, (incoming && incoming.removed) || {}]) {
+      for (const key of Object.keys(src)) {
+        const ts = src[key];
+        if (!removed[key] || ts > removed[key]) removed[key] = ts;
+      }
+    }
+    for (const key of Object.keys(removed)) {
+      if (!out[key]) continue;
+      if ((removed[key] || 0) >= ((out[key].updatedAt) || 0)) delete out[key];
+    }
+    return { version: this.VERSION, items: out, removed };
   },
 
   itemKey(item) {
@@ -131,9 +223,20 @@ var ZoteroGraphRelations = {
     return record;
   },
 
+  /**
+   * 保存一条文献的引用/施引记录。
+   *
+   * 返回值上的 `persisted`（不可枚举，不会写进 JSON）表示是否真的落盘成功——
+   * 界面据此决定说"已保存到本地"还是报错，避免写失败还显示已保存。
+   */
   async saveForItem(item, payload) {
     const key = this.itemKey(item);
-    if (!key) return null;
+    if (!key) {
+      // 以前这里静默返回 null，界面照样显示"已保存"，实际什么都没写
+      this.lastError = '无法确定条目标识（libraryID/key），未写入本地存储';
+      Zotero.debug('Zotero Graph Relations: ' + this.lastError);
+      throw new Error(this.lastError);
+    }
     await this.init();
 
     const references = (payload.references || [])
@@ -155,32 +258,179 @@ var ZoteroGraphRelations = {
       counts: { references: references.length, citations: citations.length },
       records
     };
+    // updatedAt 必须严格大于此前该 key 的时间戳，否则合并时会被旧数据顶掉
+    const prev = this.data.items[key];
+    if (prev && prev.updatedAt >= entry.updatedAt) entry.updatedAt = prev.updatedAt + 1;
     this.data.items[key] = entry;
-    await this.save();
-    return entry;
+    if (this.data.removed && this.data.removed[key]) delete this.data.removed[key];
+
+    const written = await this.save();
+    // 合并后本实例内存里可能是别处写的同 key 更新版本，以那份为准（数据一致）
+    const stored = written ? (this.data.items[key] || entry) : entry;
+    const persisted = written ? await this._verify(key) : false;
+    Object.defineProperty(stored, 'persisted', {
+      value: persisted, enumerable: false, configurable: true, writable: true
+    });
+    if (!persisted && !this.lastError) this.lastError = '写入本地存储失败';
+    return stored;
   },
 
   async removeForItem(item) {
     const key = this.itemKey(item);
-    if (!key || !this.data.items[key]) return false;
+    if (!key) return false;
+    await this.init();
+    const existed = !!this.data.items[key];
+    // 删除时间戳要晚于条目自身的更新时间，合并时才能压住旧副本
+    const prev = (this.data.items[key] || {}).updatedAt || 0;
     delete this.data.items[key];
+    if (!this.data.removed) this.data.removed = {};
+    this.data.removed[key] = Math.max(Date.now(), prev + 1);
     await this.save();
+    return existed;
+  },
+
+  /**
+   * 串行写盘。写入前重新读盘合并，因此并发/多副本都不会互相覆盖。
+   * 返回的 Promise 解析为 true（成功）/ false（失败，原因见 lastError）。
+   */
+  save() {
+    const local = this._snapshot();
+    const sync = this._sync();
+    const run = () => this._write(local);
+    const task = sync.queue.then(run, run);
+    sync.queue = task.then(() => {}, () => {});
+    this._queue = sync.queue;
+    return task.catch(e => {
+      this.lastError = String((e && e.message) || e);
+      Zotero.debug('Zotero Graph Relations: save failed: ' + e);
+      this._audit('save FAILED ' + this.lastError);
+      return false;
+    });
+  },
+
+  _snapshot() {
+    try {
+      return JSON.parse(JSON.stringify(this.data));
+    }
+    catch (e) {
+      return this._empty();
+    }
+  },
+
+  async _write(local) {
+    if (!this.path) {
+      // init 一定先跑过，走到这里说明 profile 路径没解析出来
+      await this._readFile();
+    }
+    let disk = null;
+    try {
+      disk = await this._readFile();
+    }
+    catch (e) {
+      const missing = e && (e.name === 'NS_ERROR_FILE_NOT_FOUND'
+        || /FILE_NOT_FOUND|does not exist|could not be found/i.test(String(e)));
+      if (!missing) {
+        // 文件损坏时不能直接丢掉：把坏文件留个备份，再按本地视图重建
+        Zotero.debug('Zotero Graph Relations: disk read failed (' + e + '), rebuilding');
+        try { await this._backupCorrupt(); }
+        catch (e2) { /* 备份失败不阻断写入 */ }
+      }
+      disk = null;
+    }
+
+    const merged = this._merge(disk, local);
+    await Zotero.File.putContentsAsync(this.path, JSON.stringify(merged));
+    this.data = merged;
+    this.loaded = true;
+    this.lastError = null;
+    this._audit('save ok items=' + Object.keys(merged.items || {}).length);
+    this._notify();
     return true;
   },
 
-  // 串行写盘：并发保存会互相覆盖，用队列把写入排队
-  save() {
-    const snapshot = JSON.stringify(this.data);
-    this._queue = this._queue.then(async () => {
-      if (!this.path) return;
-      try {
-        await Zotero.File.putContentsAsync(this.path, snapshot);
+  /**
+   * 极简审计日志（<profile>/zotero-graph-relations.log）。
+   *
+   * 为什么不是 Zotero.debug：Windows 上 `-ZoteroDebugText` 的输出不落文件，
+   * 这个项目的头号故障（数据保存了却读不到）恰好只能从"读了几条、写成功没有"看出来，
+   * 所以把关键节点各留一行，出问题直接看文件，不用开控制台。超过 32KB 时截掉前半段。
+   */
+  _audit(line) {
+    try {
+      const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
+      file.append(this.AUDIT_FILE);
+      const path = file.path;
+      const row = new Date().toISOString() + ' ' + line + '\n';
+      const prev = this._auditQueue || Promise.resolve();
+      this._auditQueue = prev.then(async () => {
+        let text = '';
+        try { text = await Zotero.File.getContentsAsync(path); }
+        catch (e) { text = ''; }
+        if (text.length > this.AUDIT_MAX_BYTES) {
+          text = text.slice(-Math.floor(this.AUDIT_MAX_BYTES / 2));
+        }
+        await Zotero.File.putContentsAsync(path, text + row);
+      }).catch(() => {});
+    }
+    catch (e) {
+      // 审计失败绝不影响主流程
+    }
+  },
+
+  async _backupCorrupt() {
+    if (!this.path) return;
+    try {
+      const text = await Zotero.File.getContentsAsync(this.path);
+      if (!text) return;
+      await Zotero.File.putContentsAsync(this.path + '.corrupt', text);
+    }
+    catch (e) { /* 读不出来就算了 */ }
+  },
+
+  /** 写完回读校验：确认该 key 真的在文件里，失败即视为没保存 */
+  async _verify(key) {
+    try {
+      const disk = await this._readFile();
+      const ok = !!(disk.items && disk.items[key]);
+      if (!ok) {
+        this.lastError = '写入后回读未找到该条目';
+        Zotero.debug('Zotero Graph Relations: verify failed for ' + key);
       }
-      catch (e) {
-        Zotero.debug('Zotero Graph Relations: save failed: ' + e);
+      return ok;
+    }
+    catch (e) {
+      this.lastError = String((e && e.message) || e);
+      return false;
+    }
+  },
+
+  _notify() {
+    try {
+      if (typeof Services !== 'undefined' && Services.obs) {
+        Services.obs.notifyObservers(null, this.NOTIFY_TOPIC, this._id);
       }
-    }).catch(() => {});
-    return this._queue;
+    }
+    catch (e) { /* 通知失败不影响已完成的写入 */ }
+  },
+
+  /** 别的副本写了文件 → 本副本标记失效并在后台重读，避免长期拿着旧视图 */
+  _registerObserver() {
+    if (this._observer) return;
+    try {
+      this._observer = {
+        observe: (subject, topic, data) => {
+          if (topic !== this.NOTIFY_TOPIC || data === this._id) return;
+          this.loaded = false;
+          this.init().catch(e => {
+            Zotero.debug('Zotero Graph Relations: remote refresh failed: ' + e);
+          });
+        }
+      };
+      Services.obs.addObserver(this._observer, this.NOTIFY_TOPIC);
+    }
+    catch (e) {
+      this._observer = null;
+    }
   },
 
   // 会话内查找：按 paperId 找所有标记过该文献的条目（用于“哪些条目研究过这篇”）

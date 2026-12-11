@@ -5,8 +5,9 @@
 ## 存储
 
 - 文件：`<ProfD>/zotero-graph-relations.json`
-- 键：`"<libraryID>-<itemKey>"`（同一 key 在不同库不串数据；缺 `libraryID` 或 `key` 时返回 `''`）
-- 结构：`{ version: 1, items: { "<lib>-<key>": entry } }`
+- 审计：`<ProfD>/zotero-graph-relations.log`，每次读盘/写盘各一行（超 32KB 截掉前半段）
+- 键：`"<libraryID>-<itemKey>"`（同一 key 在不同库不串数据；缺 `libraryID` 或 `key` 时 `saveForItem` 直接抛错，不再静默丢弃）
+- 结构：`{ version: 1, items: { "<lib>-<key>": entry }, removed: { "<lib>-<key>": 删除时间戳 } }`
 - `entry`：`{ seed, updatedAt, provider, counts, records[] }`
 - 单侧上限 `MAX_RECORDS_PER_TYPE = 300`
 
@@ -14,18 +15,33 @@
 
 | 方法 | 说明 |
 |---|---|
-| `init()` | 读盘（幂等，`loaded` 后直接返回）；文件缺失/损坏时从空结构开始，不抛错 |
-| `reload()` | **强制**重读磁盘（清 `loaded` 后重新 `init`，先等排队中的写入落盘）；用于另一窗口刚写过、或界面读早了 |
+| `init()` | 读盘（幂等，`loaded` 后直接返回；并发调用合流）；读到的内容与内存**合并**，文件缺失/损坏时保留内存里已有条目 |
+| `reload()` | **强制**重读磁盘（等排队写入落盘 → 清 `loaded` → `init` 合并）；用于另一个副本刚写过、或界面读早了 |
 | `itemKey(item)` | `"<libraryID>-<key>"`，无效返回 `''` |
 | `get(item)` | 返回 entry 或 `null`（不联网） |
 | `has(item)` | 是否已有记录 |
 | `stats(entry)` | `{ references, citations, total }` |
 | `ageDays(entry)` | 距 `updatedAt` 的天数，用于"数据陈旧"提示 |
 | `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果） |
-| `saveForItem(item, payload)` | 写 entry 并按 `MAX_RECORDS_PER_TYPE` 截断，串行落盘 |
-| `removeForItem(item)` | 删 entry |
-| `save()` | 串行写盘（内部 `_queue`，避免并发写坏文件） |
+| `saveForItem(item, payload)` | 写 entry 并按 `MAX_RECORDS_PER_TYPE` 截断，合并落盘；返回值带 `persisted`（见下） |
+| `removeForItem(item)` | 删 entry 并写入 `removed` 时间戳（防止旧副本复活） |
+| `save()` | 合并写盘，返回 `Promise<boolean>`；失败原因在 `lastError` |
+| `lastError` | 最近一次写盘/校验失败的原因，成功后置 `null` |
 | `findByPaperId(paperId)` | 跨条目反查：哪些条目存过这篇文献 |
+
+`saveForItem` 返回值上的 `persisted` 是**不可枚举**属性（不会写进 JSON）：写完回读文件确认该 key 真的在盘上才为 `true`。界面据此决定显示"已保存到本地"还是"写入本地存储失败，重启后会丢失"。
+
+## 多副本：为什么写入必须合并
+
+本文件会被加载两次——`bootstrap.js` 进插件作用域（条目面板），`content/graph.xhtml` 又 `loadSubScript(..., window)` 给每个弹窗一份。两份各有 `data`，早期整文件覆盖写会互相抹数据（见 [`../troubleshooting.md#k`](../troubleshooting.md#k)）。
+
+现在的约束：
+
+- **写入永远先读盘再合并**：`_merge(base, incoming)` 同 key 取 `updatedAt` 更新者；`removed` 时间戳不早于条目 `updatedAt` 时条目剔除；
+- **同进程共用一个写队列**：`_sync()` 把队列挂在 `Zotero` 单例上，跨作用域可见；
+- **写完广播**：`Services.obs` 主题 `zotero-graph:relations-changed`，其它副本失效后重读；
+- **`init()` 合并而非替换**：读盘失败也不清空内存里可用的条目。
+
 
 ## 记录形状
 

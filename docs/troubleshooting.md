@@ -26,6 +26,7 @@
 | 暗色主题下文字几乎看不见 | [§G](#g) |
 | 离线 `demo.html` 有节点但一条连线都没有 | [§H](#h) |
 | 「引用与施引」有数据，「关系图谱」却说暂无关系数据 | [§J](#j) |
+| 抓到的引用/施引数据在重读或重启后全部丢失 | [§K](#k) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -319,3 +320,57 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 **回归单测**：`tests/pane-refresh.test.mjs`（`refreshSection` 调用/跳过已销毁实例/清空登记、`applySummary` 两栏文案一致、`notifyRelationsChanged` 优先官方钩子并保留兜底、`reload()` 读到另一窗口写入的记录）。
 
 **不要做的事**：别用 `body.isConnected` 去判"栏目是否在显示"（折叠时会短暂为 false，见 [§F](#f)）；它只用来判断"这个 section 实例是不是已经销毁"，处置是**跳过刷新**而不是跳过渲染。
+
+<a id="k"></a>
+## K. 抓到的数据在重读/重启后全部丢失
+
+**症状**：在条目面板对几篇文献分别点了「获取引用数据」，列表和图谱都出来了；切条目、点「重新读取本地数据」或重启 Zotero 之后，只剩最后一两篇，其余全没了。
+
+**先看磁盘**（`<profile>/zotero-graph-relations.json`）：
+
+| 观察 | 说明 |
+|---|---|
+| `items` 里只剩少数几个键，`updatedAt` 很新 | 被某个"内存里只有部分条目"的副本整文件覆盖了 → 本文这一条 |
+| 文件时间戳停在上一次成功抓取，之后没更新 | 后续保存根本没落盘：看 `save failed` / `persisted=false` 日志 |
+| 文件是完整 JSON 但某条目 `counts` 对不上界面 | 界面画的是返回值，不是磁盘内容 → 看 `persisted` |
+
+另外还有一个极简审计日志 `<profile>/zotero-graph-relations.log`，每次启动读盘和每次写盘各一行（Windows 上 `-ZoteroDebugText` 抓不到文件，只能靠它）：
+
+```
+2026-12-11T14:50:51.459Z init items=1          # 启动预读：磁盘上有 1 篇
+2026-12-11T15:02:10.118Z save ok items=3       # 写完一共 3 篇
+2026-12-11T15:03:44.902Z save FAILED disk full # 写失败及原因
+```
+
+`init items=N` 的 N 比你预期少 → 文件早就被覆盖了；完全看不到 `init` 行 → 插件没加载或版本不对。
+
+**根因**：`modules/relations.js` 被加载进**两个互不相干的全局**：
+
+- `bootstrap.js` → 插件作用域（条目面板用它）；
+- `content/graph.xhtml` 的 boot 脚本 → `Services.scriptloader.loadSubScript(root + file, window)`，**每个图谱弹窗一份**。
+
+两份各有自己的 `data` 和写队列，`init()` 只在各自首次调用时读一次盘，而 `save()` 是整文件覆盖写。于是经典交错：
+
+```
+面板 init 读到 {A}          弹窗 init 读到 {A}
+面板 saveForItem(D)  → 写 {A,D}      ← 内存里没有 B/C
+弹窗 saveForItem(B/C) → 写 {A,B,C,D}（弹窗先写的话）
+面板再存一篇          → 写 {A,D,...}，B/C 被抹掉
+```
+
+面板从启动就 `init()` 完、之后再不读盘，所以它越早启动、丢得越多；重启后再看就是"全丢了"。
+
+**修复**（`modules/relations.js`，0.1.2）：
+
+| 环节 | 做法 |
+|---|---|
+| 写盘 | 改成「读盘 → 合并 → 原子写」：`_merge()` 同 key 取 `updatedAt` 更新的一条，旧副本覆盖不掉新数据 |
+| 跨副本互斥 | 写队列挂在 `Zotero` 单例上（`_sync()`），插件作用域和弹窗拿到同一个队列，不会同时读改写 |
+| 删除 | `removeForItem()` 写 `removed[key] = 时间戳`，合并时按时间戳压住旧副本，删掉的条目不会被复活 |
+| 并发 init | `_initPromise` 合流，两次读盘不再互相冲掉结果；读盘失败时保留内存里已有的条目 |
+| 跨副本可见 | 写完 `Services.obs` 广播 `zotero-graph:relations-changed`，其它副本标记失效并在后台重读 |
+| 诚实报告 | `saveForItem()` 写完回读校验，返回值上挂不可枚举的 `persisted`；失败时界面显示"写入本地存储失败，重启后会丢失"，不再假装已保存 |
+
+**验证**：`tests/relations-persist.test.mjs` —— 用同一个假磁盘 + 两个独立 vm context 模拟插件作用域与弹窗，覆盖跨实例合并、删除传播、写失败标记、并发 init、坏文件保留内存数据。
+
+**已知边界**：合并写能处理同进程多副本；若同时开两个 Zotero 进程写同一 profile（极少见），原子写保证文件不损坏，但仍是后写者胜。`removed` 目前不自动清理，单条目一条记录，量级可忽略。
