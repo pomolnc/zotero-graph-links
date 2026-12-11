@@ -17,7 +17,12 @@ var ZoteroGraphItemPane = {
   XHTML: 'http://www.w3.org/1999/xhtml',
   CSS_ID: 'zotero-graph-pane-style',
   PAGE_SIZE: 40,
-  GRAPH_LIMIT: 14,
+  // 图内最多画的节点总数（引用 + 施引合计）。单列布局下这个数直接决定图高：
+  // 12 × 26px 行距 + 顶部种子区 ≈ 342px，加上图例和页脚仍落在面板可视高度内。
+  GRAPH_LIMIT: 12,
+  // 缩略图谱的节点预算。300px 宽的面板里超过十几个点就成毛球，
+  // 完整图谱交给独立窗口（那里 maxNodes 默认 60）。
+  MINI_NODES: 16,
   _tokenRefs: 0,
   _tokenNet: 0,
   _index: null,
@@ -91,6 +96,11 @@ var ZoteroGraphItemPane = {
 .zgp-svg .zgp-ref circle { fill: var(--accent-blue, #4072e5); opacity: 0.75; }
 .zgp-svg .zgp-cit circle { fill: var(--tag-purple, #9a5fd0); opacity: 0.75; }
 .zgp-svg .zgp-miss circle { fill: var(--fill-tertiary, #9a9a9a); opacity: 0.9; }
+/* 缩略图容器：角落按钮压在图上，所以要 position:relative */
+.zgp-mini { position: relative; }
+.zgp-mini-btn { position: absolute; top: 0; right: 0; z-index: 1; padding: 1px 7px; font-size: 11px; }
+.zgp-mini-cap { color: var(--fill-secondary, #6b6b6b); font-size: 11px; margin-top: 3px; line-height: 1.6; }
+.zgp-mini-cap b { color: var(--fill-primary, inherit); font-variant-numeric: tabular-nums; }
 `;
     (doc.head || doc.documentElement).appendChild(style);
   },
@@ -623,26 +633,35 @@ var ZoteroGraphItemPane = {
     const seedTitle = (entry.seed && entry.seed.title)
       || String(item.getField('title') || '(未命名条目)');
 
-    // 条目面板通常只有 400~500px 宽。viewBox 必须按实测宽度铺，否则整张图会被
-    // 等比缩小，10.5px 的字最后只剩 6px。取不到宽度时退化到 460。
+    // 面板宽度就是画布宽度。量不到时（栏目折叠状态下 clientWidth 为 0）按 300 兜底，
+    // 不再跳 460：那个阈值让 299px 的面板被当成 460 来画，整图缩到 65%，
+    // 10.5px 的字只剩 6.8px——图上什么都看不清。
     let width = 0;
     try {
       width = Math.round(body.getBoundingClientRect().width || body.clientWidth || 0);
     }
     catch (e) { width = 0; }
-    if (!width || width < 300) width = 460;
+    if (!width) width = 300;
 
-    body.appendChild(this.buildNetworkSvg(doc, seedTitle, refs, cits, width));
+    // 缩略图谱：和独立窗口共用缓存与构图函数，只是节点预算更小、布局一次算完不跑动画。
+    // 角落按钮把「看全貌」这件事交还给独立窗口（那里有缩放、筛选、60 个节点的空间）。
+    const canvas = this.el(doc, 'div', { class: 'zgp-mini' });
+    const openBtn = this.el(doc, 'button', { class: 'zgp-btn zgp-mini-btn', type: 'button' },
+      '全图 ↗');
+    openBtn.title = '在独立窗口打开完整图谱（可缩放、可筛选）';
+    openBtn.addEventListener('click', () => this.openFullGraph(ctx));
+    canvas.appendChild(openBtn);
+    body.appendChild(canvas);
 
-    const legend = this.el(doc, 'div', { class: 'zgp-legend' });
-    legend.appendChild(this.el(doc, 'span', null, '左：本文引用的文献（' + refs.length + '）'));
-    legend.appendChild(this.el(doc, 'span', null, '右：引用本文的文献（' + cits.length + '）'));
-    legend.appendChild(this.el(doc, 'span', null, '灰点＝未收录，实心＝库内或疑似'));
-    body.appendChild(legend);
+    const cap = this.el(doc, 'div', { class: 'zgp-mini-cap' }, '正在计算邻居之间的关联…');
+    body.appendChild(cap);
+
+    this.paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width).catch(e => {
+      Zotero.debug('Zotero Graph ItemPane: paintMiniGraph failed: ' + e);
+    });
+
     body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' },
-      '更新于 ' + this.fmtTime(entry.updatedAt)
-      + (refs.length > this.GRAPH_LIMIT || cits.length > this.GRAPH_LIMIT
-        ? ' · 图内每侧最多显示 ' + this.GRAPH_LIMIT + ' 条' : '')));
+      '更新于 ' + this.fmtTime(entry.updatedAt) + ' · 与独立图谱窗口同一份数据来源'));
   },
 
   /** 空态下的「重新读取本地数据」：强制重读磁盘，不联网 */
@@ -680,33 +699,88 @@ var ZoteroGraphItemPane = {
       + '（文件里现有 ' + total + ' 篇文献的记录）');
   },
 
+  /**
+   * 面板内的关系图：种子在左上，邻居单列竖排，连线走左侧竖直干线。
+   *
+   * 两个坑是被实测钉出来的，别改回去：
+   *  1) viewBox 必须等于容器实测宽度。曾把宽度钳到 320（实际面板 300），整图缩
+   *     6.25%，10.5px 的字落到 9.84px、1px 的线落到 0.94px，暗色下糊成一片。
+   *     同理不要再写死 svg 的 height 属性，让浏览器按 viewBox 比例算，才 1:1。
+   *  2) 连线不能从种子向两侧扇形发散。镜像双列时每条边都要横穿本列上方各行的
+   *     标签，截图上标题被连线切掉三分之一。改成「竖直干线 + 短横线接节点」后，
+   *     干支线全在标签左侧的专用通道里，几何上压不到字。
+   *
+   * 代价是单列矮一半：同样高度装不下原来 22 条，所以按比例截到 GRAPH_LIMIT 条
+   * （任一侧有数据时至少留 MIN_SIDE 行，避免一侧被另一侧挤成零）。实际画了多少
+   * 条写在 data-shown / data-total 上，由页脚如实报出，不在这里写死文案。
+   */
   buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth) {
-    const limit = this.GRAPH_LIMIT;
-    const refSide = refs.slice(0, limit);
-    const citSide = cits.slice(0, limit);
-    const rows = Math.max(refSide.length, citSide.length, 1);
-    const rowHeight = 28;
-    // viewBox 与容器同宽：1 个用户单位 = 1 个 CSS 像素，字号不会被缩放吃掉
-    const width = Math.max(320, Math.round(panelWidth || 460));
-    const cx = width / 2;
-    // 种子放在顶部做「轮毂」，标签落在两侧列之上，避免和任何一行标签抢位置
-    const seedY = 26;
-    const seedLabelY = seedY + 9 + 15;
-    const top = seedLabelY + 20;
-    const height = Math.max(180, top + (rows - 1) * rowHeight + 26);
-    // 两侧节点贴边、标签向内展开
-    const leftX = 22;
-    const rightX = width - 22;
-    // 每侧可用的标签宽度 ≈ 半个画布减去圆点与留白，按 5.6px/字估算截断长度
-    const labelChars = Math.max(12, Math.floor((width / 2 - 42) / 5.6));
     const SVGNS = 'http://www.w3.org/2000/svg';
+    const MAX_ROWS = this.GRAPH_LIMIT;
+    const MIN_SIDE = 3;
+    const rowHeight = 26;
+    const seedR = 6.5;
+    const seedY = 14;
+    const padL = 12;
+    const trunkX = padL;
+    const dotX = 30;
+    const dotR = 4;
+    const labelX = dotX + dotR + 7;
+    const top = seedY + seedR + 18;
+
+    // 与容器同宽：1 个用户单位 = 1 个 CSS 像素
+    const width = Math.max(240, Math.round(panelWidth || 300));
+    // 标签从干线右侧铺到画布右缘，左右各留一点点余量
+    const labelPx = width - labelX - 6;
+    const seedX = trunkX + seedR + 7;
+    const seedPx = width - seedX - 6;
+
+    // 按显示宽度截断，不按字数：5.6px 只对拉丁文字成立，中文全角约 10.5px、箭头和
+    // 省略号在中文字体里也是整字宽。按字数截会让中文标题顶出画布右缘，而 SVG 根节点
+    // 会直接裁掉——连省略号都看不见。先量总宽，装得下就原样输出，装不下才留出「…」的位置。
+    // widePx/narrowPx 跟着字号走：行标签 10.5px，种子 11.5px 加粗。
+    const isWideChar = ch => /[\u1100-\u11ff\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u2190-\u21ff\u2026]/.test(ch);
+    const fitText = (s, maxPx, widePx, narrowPx) => {
+      const wide = widePx || 11;
+      const narrow = narrowPx || 5.6;
+      const wOf = ch => (isWideChar(ch) ? wide : narrow);
+      const text = String(s || '');
+      let total = 0;
+      for (const ch of text) total += wOf(ch);
+      if (total <= maxPx) return text;
+      let used = 0;
+      let i = 0;
+      // 截到「再加一个省略号仍不超宽」为止
+      while (i < text.length && used + wOf(text[i]) + wide <= maxPx) {
+        used += wOf(text[i]);
+        i++;
+      }
+      return text.slice(0, i) + '…';
+    };
+
+    let refCount = refs.length;
+    let citCount = cits.length;
+    if (refCount + citCount > MAX_ROWS) {
+      const reserve = citCount > 0 ? MIN_SIDE : 0;
+      refCount = Math.min(refCount, MAX_ROWS - reserve);
+      citCount = Math.min(citCount, MAX_ROWS - refCount);
+      // 施引侧装不满时把空位还给引用侧
+      refCount = Math.min(refs.length, MAX_ROWS - citCount);
+    }
+
+    const rowsSpec = [];
+    refs.slice(0, refCount).forEach(rec => rowsSpec.push({ rec, dir: 'out' }));
+    cits.slice(0, citCount).forEach(rec => rowsSpec.push({ rec, dir: 'in' }));
+    const rows = Math.max(rowsSpec.length, 1);
+    const height = Math.max(96, Math.round(top + (rows - 1) * rowHeight + 14));
 
     const svg = doc.createElementNS(SVGNS, 'svg');
     svg.setAttribute('class', 'zgp-svg');
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
-    svg.setAttribute('height', String(height));
     svg.setAttribute('width', '100%');
+    svg.setAttribute('data-shown', String(rowsSpec.length));
+    svg.setAttribute('data-total', String(refs.length + cits.length));
 
     const yFor = i => top + i * rowHeight;
 
@@ -718,60 +792,337 @@ var ZoteroGraphItemPane = {
       svg.appendChild(line);
     };
 
-    const addNode = (x, y, r, cls, label, anchor, record) => {
+    // 主干：从种子底部垂直下行到最后一个节点，全程在标签左边界之外
+    if (rowsSpec.length) {
+      addLine(trunkX, seedY + seedR, trunkX, yFor(rowsSpec.length - 1), 'zgp-trunk');
+    }
+
+    rowsSpec.forEach((row, i) => {
+      const y = yFor(i);
+      const rec = row.rec;
+      // 短横线只占干线到圆点之间那 22px，不进标签区
+      addLine(trunkX, y, dotX - dotR - 2, y, row.dir);
+
       const g = doc.createElementNS(SVGNS, 'g');
-      g.setAttribute('class', 'zgp-node ' + cls);
+      g.setAttribute('class', 'zgp-node '
+        + (row.dir === 'out' ? 'zgp-ref' : 'zgp-cit')
+        + (rec.localLevel === 'missing' ? ' zgp-miss' : ''));
       const title = doc.createElementNS(SVGNS, 'title');
-      title.textContent = record
-        ? (record.title || '')
-          + (record.year ? ' (' + record.year + ')' : '')
-          + (record.type === 'reference' ? ' · 本文引用' : ' · 引用本文')
-          + (record.localLevel === 'matched' ? ' · 库内' : '')
-        : seedTitle;
+      title.textContent = (rec.title || '')
+        + (rec.year ? ' (' + rec.year + ')' : '')
+        + (rec.type === 'reference' ? ' · 本文引用' : ' · 引用本文')
+        + (rec.localLevel === 'matched' ? ' · 库内' : '');
       g.appendChild(title);
+
       const circle = doc.createElementNS(SVGNS, 'circle');
-      circle.setAttribute('cx', x); circle.setAttribute('cy', y); circle.setAttribute('r', r);
+      circle.setAttribute('cx', dotX); circle.setAttribute('cy', y);
+      circle.setAttribute('r', dotR);
       g.appendChild(circle);
+
       const text = doc.createElementNS(SVGNS, 'text');
-      if (anchor === 'middle') {
-        text.setAttribute('x', x);
-        text.setAttribute('y', y + r + 15);
-      }
-      else {
-        text.setAttribute('x', anchor === 'end' ? x - r - 6 : x + r + 6);
-        text.setAttribute('y', y + 3.5);
-      }
-      text.setAttribute('text-anchor', anchor);
-      text.textContent = label;
+      text.setAttribute('x', labelX);
+      text.setAttribute('y', y + 3.5);
+      text.setAttribute('text-anchor', 'start');
+      // 方向标记直接写进标签首字：单列后没有「左右两栏」可依，颜色又不能单独承载语义
+      text.textContent = fitText(
+        (row.dir === 'out' ? '→ ' : '← ') + String(rec.title || '(untitled)'),
+        labelPx);
       g.appendChild(text);
-      if (record) g.addEventListener('click', () => this.openRecord(record));
+
+      g.addEventListener('click', () => this.openRecord(rec));
       svg.appendChild(g);
-      return g;
-    };
-
-    const truncate = (s, n) => {
-      const text = String(s || '');
-      return text.length > n ? text.slice(0, n - 1) + '…' : text;
-    };
-
-    refSide.forEach((rec, i) => addLine(cx - 10, seedY + 9, leftX + 5, yFor(i), 'out'));
-    citSide.forEach((rec, i) => addLine(cx + 10, seedY + 9, rightX - 5, yFor(i), 'in'));
-
-    refSide.forEach((rec, i) => {
-      addNode(leftX, yFor(i), 4.5,
-        'zgp-ref' + (rec.localLevel === 'missing' ? ' zgp-miss' : ''),
-        truncate(rec.title, labelChars), 'start', rec);
-    });
-    citSide.forEach((rec, i) => {
-      addNode(rightX, yFor(i), 4.5,
-        'zgp-cit' + (rec.localLevel === 'missing' ? ' zgp-miss' : ''),
-        truncate(rec.title, labelChars), 'end', rec);
     });
 
-    // 种子标签独占顶部一行，横向空间大得多，按整幅宽度截断
-    addNode(cx, seedY, 9, 'zgp-seed',
-      truncate(seedTitle, Math.max(16, Math.floor((width - 80) / 6.2))), 'middle', null);
+    // 种子放最后画，压在干线之上
+    const seedG = doc.createElementNS(SVGNS, 'g');
+    seedG.setAttribute('class', 'zgp-node zgp-seed');
+    const seedTip = doc.createElementNS(SVGNS, 'title');
+    seedTip.textContent = seedTitle;
+    seedG.appendChild(seedTip);
+    const seedCircle = doc.createElementNS(SVGNS, 'circle');
+    seedCircle.setAttribute('cx', trunkX); seedCircle.setAttribute('cy', seedY);
+    seedCircle.setAttribute('r', seedR);
+    seedG.appendChild(seedCircle);
+    const seedText = doc.createElementNS(SVGNS, 'text');
+    seedText.setAttribute('x', seedX);
+    seedText.setAttribute('y', seedY + 4);
+    seedText.setAttribute('text-anchor', 'start');
+    seedText.textContent = fitText(seedTitle, seedPx, 11.5, 6.2);
+    seedG.appendChild(seedText);
+    svg.appendChild(seedG);
 
     return svg;
+  },
+
+  /**
+   * 缩略图谱的数据与渲染。
+   *
+   * 关键点：走的是和独立窗口**同一条链**——
+   *   ZoteroGraphOpenAlex.loadNeighborhood(seedId)
+   *     → 缓存键 oa:raw:v2:<seedId>（两个入口共用，TTL 14 天）
+   *     → ZoteroGraphSimilarity.buildGraph(raw, [seedId], {...})
+   * 所以节点集合、关联边、库内匹配口径都是同一套；差别只有两点，而且都是显式参数：
+   *   maxNodes（这里 16 / 窗口 60）、布局（这里一次松弛 / 窗口力导向 + 动画）。
+   *
+   * 以前面板画不出邻居之间的边，不是因为算法不在，而是因为面板读的是落盘记录，
+   * 而 relations.toRecord 只留了标题/年份/库内状态，把 _refs（每个邻居的参考文献集合）
+   * 丢了 —— 没有它就算不出共引与文献耦合。这里绕开落盘记录，直接问同一个数据源。
+   */
+  async paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width) {
+    const doc = canvas.ownerDocument;
+    const height = 250;
+    const levels = new Map();
+    for (const rec of entry.records || []) {
+      if (rec && rec.paperId) levels.set(rec.paperId, rec);
+    }
+
+    let graph = null;
+    try {
+      const seedId = entry.seed && entry.seed.paperId;
+      if (!seedId) throw new Error('本地记录里没有种子 paperId');
+      await ZoteroGraphCache.init();
+      const raw = await ZoteroGraphOpenAlex.loadNeighborhood(seedId);
+      graph = ZoteroGraphSimilarity.buildGraph(raw, [seedId], {
+        maxNodes: this.MINI_NODES,
+        minShared: 2,
+        maxEdgesPerNode: 3
+      });
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph ItemPane: mini graph data failed: ' + e);
+      graph = null;
+    }
+    // 异步回来时栏目可能已被重建/收起：token 变了就丢，容器已脱离文档也丢
+    if (ctx.token !== this._tokenNet) return;
+    if (typeof canvas.isConnected === 'boolean' && !canvas.isConnected) return;
+
+    // 拿不到邻域（离线、缓存过期且网络失败）时退回邻域清单：星形也比空白强，
+    // 但必须说清楚这不是图谱，别让人以为邻居之间真的没有关联。
+    if (!graph || !graph.nodes || graph.nodes.length < 2) {
+      canvas.appendChild(this.buildNetworkSvg(doc, seedTitle,
+        (entry.records || []).filter(r => r.type === 'reference'),
+        (entry.records || []).filter(r => r.type === 'citation'),
+        width));
+      cap.textContent = '邻居之间的关联边没算出来（离线或数据源缺参考文献集合），'
+        + '下面先按清单显示；点右上角「全图」可在窗口里重试。';
+      return;
+    }
+
+    const onOpen = (node, rec) => {
+      if (rec) { this.openRecord(rec); return; }
+      if (node.relation === 'seed') { this.openRecord({ localItemID: ctx.item.id }); return; }
+      this.openRecord({
+        url: node.url,
+        doi: node.externalIds && node.externalIds.DOI
+      });
+    };
+    canvas.appendChild(this.buildMiniGraphSvg(doc, graph, levels, width, height, onOpen));
+
+    const simEdges = graph.edges.filter(e => e.kind !== 'seed').length;
+    const liEdges = graph.edges.filter(e => e.kind === 'seed').length;
+    cap.textContent = '';
+    cap.appendChild(this.el(doc, 'b', null, String(graph.nodes.length)));
+    cap.appendChild(this.el(doc, 'span', null, ' 个节点 · '));
+    cap.appendChild(this.el(doc, 'b', null, String(simEdges)));
+    cap.appendChild(this.el(doc, 'span', null,
+      ' 条邻居关联边 · ' + liEdges + ' 条引用/施引边'
+      + (liEdges + simEdges === 0 ? '（数据源没给出可比的参考文献集合）' : '')));
+    cap.appendChild(this.el(doc, 'div', null,
+      '蓝线 本文引用 · 紫线 引用本文 · 灰线 邻居互引；绿点 库内 · 金点 疑似 · 灰点 未收录'));
+  },
+
+  /** 打开完整图谱窗口：复用「查看 → 关系图谱」那条入口，同一份数据、同一个构图函数 */
+  openFullGraph(ctx) {
+    try {
+      const win = ctx.body && ctx.body.ownerDocument
+        ? ctx.body.ownerDocument.defaultView
+        : Zotero.getMainWindow();
+      if (typeof ZoteroGraph === 'undefined' || !ZoteroGraph
+        || typeof ZoteroGraph.openGraph !== 'function') {
+        throw new Error('图谱窗口入口不可用');
+      }
+      ZoteroGraph.openGraph(win, { items: [ctx.item], autoBuild: true });
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph ItemPane: openFullGraph failed: ' + e);
+    }
+  },
+
+  buildMiniGraphSvg(doc, graph, levels, width, height, onOpen) {
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const nodes = graph.nodes || [];
+    const edges = graph.edges || [];
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const degree = new Map(nodes.map(node => [node.id, 0]));
+    for (const edge of edges) {
+      if (degree.has(edge.source)) degree.set(edge.source, degree.get(edge.source) + 1);
+      if (degree.has(edge.target)) degree.set(edge.target, degree.get(edge.target) + 1);
+    }
+
+    // 顶部留 22px 给角落按钮，别让节点钻到按钮下面
+    this.layoutMiniGraph(nodes, edges, {
+      left: 17, right: width - 17, top: 22, bottom: height - 12
+    });
+
+    const svg = doc.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('class', 'zgp-svg');
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.setAttribute('width', '100%');
+    // 不写 height：按 viewBox 比例算，缩放时线宽和字号才不失真
+
+    // 边画在节点下面。类名故意用没有 CSS 规则的 zgp-edge：颜色/透明度按边的类型
+    // 和强度逐条给，用 .zgp-link 会被 CSS 里的固定 stroke 盖掉。
+    for (const edge of edges) {
+      const a = byId.get(edge.source);
+      const b = byId.get(edge.target);
+      if (!a || !b) continue;
+      const seedEdge = edge.kind === 'seed';
+      const target = seedEdge ? b : null;
+      const stroke = seedEdge
+        ? (target && target.relation === 'citation'
+          ? 'var(--tag-purple, #9a5fd0)' : 'var(--accent-blue, #4072e5)')
+        : 'var(--fill-tertiary, #9a9a9a)';
+      const sim = edge.sim || 0;
+      const line = doc.createElementNS(SVGNS, 'line');
+      line.setAttribute('x1', a.x.toFixed(1)); line.setAttribute('y1', a.y.toFixed(1));
+      line.setAttribute('x2', b.x.toFixed(1)); line.setAttribute('y2', b.y.toFixed(1));
+      line.setAttribute('stroke', stroke);
+      line.setAttribute('stroke-width', seedEdge ? '1.2' : (0.6 + sim * 1.4).toFixed(2));
+      line.setAttribute('stroke-opacity', seedEdge ? '0.5' : (0.16 + sim * 0.45).toFixed(2));
+      line.setAttribute('class', 'zgp-edge');
+      svg.appendChild(line);
+    }
+
+    for (const node of nodes) {
+      const rec = levels.get(node.id) || null;
+      const isSeed = node.relation === 'seed';
+      const level = rec ? rec.localLevel : (isSeed ? 'matched' : 'missing');
+      const r = (isSeed ? 8 : 3.2 + Math.min(2, (degree.get(node.id) || 0) * 0.4));
+      const g = doc.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', 'zgp-node');
+      const tip = doc.createElementNS(SVGNS, 'title');
+      tip.textContent = (node.title || '(untitled)')
+        + (node.year ? ' (' + node.year + ')' : '')
+        + (isSeed ? ' · 种子文献' : (node.relation === 'citation' ? ' · 引用本文' : ' · 本文引用'));
+      g.appendChild(tip);
+      const circle = doc.createElementNS(SVGNS, 'circle');
+      circle.setAttribute('cx', node.x.toFixed(1));
+      circle.setAttribute('cy', node.y.toFixed(1));
+      circle.setAttribute('r', r.toFixed(1));
+      circle.setAttribute('fill', level === 'matched'
+        ? 'var(--accent-green, #2a9a4b)'
+        : (level === 'ambiguous' ? 'var(--accent-gold, #9a6b00)' : 'var(--fill-tertiary, #9a9a9a)'));
+      circle.setAttribute('fill-opacity', isSeed ? '1' : '0.95');
+      // 种子加一圈底色描边：它是整个邻域的枢纽，又被自己的边包住，不描边认不出来
+      if (isSeed) {
+        circle.setAttribute('stroke', 'var(--color-background, #fff)');
+        circle.setAttribute('stroke-width', '2');
+      }
+      g.appendChild(circle);
+      g.addEventListener('click', () => onOpen(node, rec));
+      svg.appendChild(g);
+    }
+
+    return svg;
+  },
+
+  /**
+   * 一次算完的松弛布局（Fruchterman-Reingold 的简版），不跑 rAF。
+   *
+   * 面板每次切条目都会重建栏目，跑动画循环既费电又会让用户看到没收敛的半成品；
+   * 这里固定 120 次迭代 + 温度退火，结果只跟节点顺序有关，是确定性的。
+   * 最后加几轮「最小间距推开」，保证圆点不叠在一起（标签不参与，面板里本来也不显示）。
+   */
+  layoutMiniGraph(nodes, edges, box) {
+    const n = nodes.length;
+    if (!n) return;
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const cx = (box.left + box.right) / 2;
+    const cy = (box.top + box.bottom) / 2;
+    const w = Math.max(1, box.right - box.left);
+    const h = Math.max(1, box.bottom - box.top);
+    const k = Math.sqrt((w * h) / n) * 1.05;
+    const clamp = node => {
+      node.x = Math.min(box.right, Math.max(box.left, node.x));
+      node.y = Math.min(box.bottom, Math.max(box.top, node.y));
+    };
+
+    // 初值：种子居中，其余按黄金角撒在同心圆上（确定性，不用随机数）
+    nodes.forEach((node, i) => {
+      if (node.relation === 'seed') { node.x = cx; node.y = cy; return; }
+      const angle = i * 2.399963;
+      const radius = Math.min(w, h) * (0.26 + (i % 4) * 0.07);
+      node.x = cx + Math.cos(angle) * radius;
+      node.y = cy + Math.sin(angle) * radius;
+    });
+
+    let temp = Math.min(w, h) / 5;
+    for (let iter = 0; iter < 120; iter++) {
+      for (const node of nodes) { node.dx = 0; node.dy = 0; }
+
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = nodes[i];
+          const b = nodes[j];
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 0.01) { dx = (i - j) * 0.3 + 0.1; dy = 0.3; dist = 0.4; }
+          const force = (k * k) / dist / 2;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          a.dx += ux * force; a.dy += uy * force;
+          b.dx -= ux * force; b.dy -= uy * force;
+        }
+      }
+
+      for (const edge of edges) {
+        const a = byId.get(edge.source);
+        const b = byId.get(edge.target);
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(0.4, Math.sqrt(dx * dx + dy * dy));
+        // 种子边更硬：邻域骨架要拉住，否则节点会被斥力甩到角落
+        const force = ((dist * dist) / k) * (edge.kind === 'seed' ? 1.5 : 1);
+        const ux = dx / dist;
+        const uy = dy / dist;
+        a.dx += ux * force; a.dy += uy * force;
+        b.dx -= ux * force; b.dy -= uy * force;
+      }
+
+      for (const node of nodes) {
+        node.dx += (cx - node.x) * 0.06;
+        node.dy += (cy - node.y) * 0.06;
+        const len = Math.sqrt(node.dx * node.dx + node.dy * node.dy);
+        if (len < 0.001) continue;
+        const step = Math.min(len, temp);
+        node.x += (node.dx / len) * step;
+        node.y += (node.dy / len) * step;
+        clamp(node);
+      }
+      temp *= 0.965;
+    }
+
+    for (let pass = 0; pass < 6; pass++) {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = nodes[i];
+          const b = nodes[j];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          let dist = Math.sqrt(dx * dx + dy * dy);
+          const minDist = 15;
+          if (dist >= minDist) continue;
+          if (dist < 0.01) { dx = 0.5; dy = 0.5; dist = 0.7; }
+          const push = (minDist - dist) / 2;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          a.x -= ux * push; a.y -= uy * push;
+          b.x += ux * push; b.y += uy * push;
+        }
+      }
+      for (const node of nodes) clamp(node);
+    }
   }
 };

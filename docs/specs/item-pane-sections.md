@@ -26,19 +26,38 @@ Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-
 
 ## 2. "关系图谱"栏目
 
-读同一份本地数据画 SVG：
+画的是**缩略图谱**，不是邻域清单：
 
-- 种子在**顶部做轮毂**；
-- 左侧蓝点 = 本文引用的文献，右侧紫点 = 引用本文的文献；
-- 每侧最多 `GRAPH_LIMIT=14` 个（超出显示"+N"提示）；
-- 点可点击跳转；未收录为空心灰点。
+- 种子居中偏大（带底色描边），邻居按松弛布局铺开，**邻居之间的共引/耦合边也画出来**（灰线，越粗越像）；
+- 蓝线 = 本文引用，紫线 = 引用本文，灰线 = 邻居互引；绿点 库内 / 金点 疑似 / 灰点 未收录；
+- 最多 `MINI_NODES=16` 个节点，完整图谱（60 节点、可缩放筛选）由右上角「全图 ↗」按钮在独立窗口打开；
+- 点节点跳转：库内条目直接选中，否则打开 DOI/URL。
 
-### 窄面板的两个硬约束
+### 数据来源必须与独立窗口一致
 
-1. **`viewBox` 必须按容器实测宽度 1:1 铺**：`W = body.getBoundingClientRect().width`，`viewBox="0 0 W H"`。固定 760 宽在 450px 面板里会等比缩小，10.5px 字渲染成 6px。
-2. **种子标签放顶部独占一行**：不能用"种子居中 + 标签压中间行"，居中标签会横穿两侧行标签。标签截断长度按 `(半幅宽 - 42) / 5.6` 估算。
+面板**不要**用 `ZoteroGraphRelations.get()` 的落盘记录构图：`relations.toRecord` 只保留标题/年份/库内状态，把每个候选的 `_refs`（参考文献集合）丢掉了，没有它就算不出邻居之间的共引与文献耦合——这正是"面板只有星形、窗口才有边"的根因。
 
-布局自检目标：`labelClash=0`（SVG 标签互不重叠）、`overflow=0`（无越界）。
+正确路径（与 `content/graph.js` 完全同一套）：
+
+```
+ZoteroGraphCache.init()
+  → ZoteroGraphOpenAlex.loadNeighborhood(seedId)      // 缓存键 oa:raw:v2:<seedId>，两入口共用
+  → ZoteroGraphSimilarity.buildGraph(raw, [seedId], { maxNodes: MINI_NODES, minShared: 2, maxEdgesPerNode: 3 })
+```
+
+差异只允许出现在显式参数上：节点预算（面板 16 / 窗口 60）与布局（面板一次松弛 / 窗口力导向 + 动画）。节点集合、边的定义、种子与库内匹配口径必须相同。
+
+### 窄面板的三个硬约束
+
+1. **`viewBox` 必须按容器实测宽度 1:1 铺**：`W = body.getBoundingClientRect().width`，`viewBox="0 0 W H"`，且**不写 `height` 属性**。曾把宽度钳到 320（面板 300）会整图缩 6.25%，10.5px 字渲染成 9.8px；量不到宽度按 300 兜底，不要跳 460。
+2. **布局不许跑 rAF 动画**：面板每次切条目都重建，动画循环既费电又会露出没收敛的半成品；用 `layoutMiniGraph` 的固定迭代 + 温度退火，结果确定。
+3. **布局必须留出按钮位**：顶部 22px 内不放节点，否则右上角「全图」按钮会压住节点、吞掉点击。
+
+### 退化路径
+
+`loadNeighborhood` 失败（离线 / 缓存过期 / 数据源缺 `referenced_works`）时，退回 `buildNetworkSvg` 的单列清单，并在图注里明说"关联边没算出来"，不要静默画成星形让人误以为邻居之间真的没有关联。
+
+自检目标：`labelClash=0`（若回退到清单布局，标签互不重叠）、`overflow=0`（无越界）、`nodeOverlap=0`（节点最小间距 ≥15px）。
 
 ## 3. 视觉规则
 
