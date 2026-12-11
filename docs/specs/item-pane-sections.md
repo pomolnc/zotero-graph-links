@@ -133,3 +133,15 @@ ZoteroGraphCache.init()
 这条场景是关键回归：旧版本在抓取完成后图谱栏仍停在空态，必须切换条目才恢复。
 
 **未在真机确认**：折叠摘要（`setSectionSummary`）的实际显示——折叠态截取时坐标定位反复失败，机制由单测 `both panes show the same summary…` 覆盖，显示效果待下次折叠截图补。
+
+### 图谱布局的回归网
+
+布局与渲染的可判定行为由 `tests/item-pane-graph.test.mjs` 锁定（共 31 条，走 `buildNetworkSvg` / `layoutMiniGraph` / `buildMiniGraphSvg` 三个公开方法，桩 DOM 免 Zotero）：
+
+- 几何：画布宽度与实测一致、无 `height` 属性、行距 26px、连线全在标签左侧；
+- 配额：12 行上限、任一侧至少 3 行、空侧不预留、空位回填；
+- 截断：全角 11px / 半角 5.6px 口径下标签不越右缘；
+- 布局：确定性、全部在框内、最小间距 15px、种子居中、空图与悬空边不产生 NaN；
+- 行为冻结：`tests/fixtures/item-pane-svg.json` 里 4 组列表 + 1 组缩略图的逐属性快照。
+
+**改布局必须一起改基线**：跑 `node tests/fixtures/make-item-pane-svg.mjs` 重生成 JSON，然后 review 这份 diff——它涨了什么、掉了什么，就是用户会看到的视觉变化。只改代码不重生成，冻结测试会红；重生成却不看 diff，等于把回归网剪断。

@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 12/12） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 68/68） |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
 | 打包并部署到本机 profile | `sh scripts/deploy.sh` |
 | 单文件语法检查 | `node --check main.js`（`modules/*.js`、`content/graph.js` 同理） |

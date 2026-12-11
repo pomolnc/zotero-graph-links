@@ -1,0 +1,2653 @@
+{
+ "lists": {
+  "w300": {
+   "tag": "svg",
+   "attrs": {
+    "class": "zgp-svg",
+    "viewBox": "0 0 300 339",
+    "preserveAspectRatio": "xMinYMin meet",
+    "width": "100%",
+    "data-shown": "12",
+    "data-total": "28"
+   },
+   "children": [
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "20.5",
+      "x2": "12",
+      "y2": "324.5",
+      "class": "zgp-link zgp-trunk"
+     }
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "38.5",
+      "x2": "24",
+      "y2": "38.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #0 (2000) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "38.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "42",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "64.5",
+      "x2": "24",
+      "y2": "64.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #1 (2001) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "64.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "68",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "90.5",
+      "x2": "24",
+      "y2": "90.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #2 (2002) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "90.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "94",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robo…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "116.5",
+      "x2": "24",
+      "y2": "116.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #3 (2003) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "116.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "120",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "142.5",
+      "x2": "24",
+      "y2": "142.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Deep learning for welding seam tracking with arc light interference #4 (2004) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "142.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "146",
+        "text-anchor": "start"
+       },
+       "text": "→ Deep learning for welding seam tracking …"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "168.5",
+      "x2": "24",
+      "y2": "168.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #5 (2005) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "168.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "172",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "194.5",
+      "x2": "24",
+      "y2": "194.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #6 (2006) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "194.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "198",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "220.5",
+      "x2": "24",
+      "y2": "220.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #7 (2007) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "220.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "224",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robo…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "246.5",
+      "x2": "24",
+      "y2": "246.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #8 (2008) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "246.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "250",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "272.5",
+      "x2": "24",
+      "y2": "272.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Haptic guidance can enhance motor learning of a steering task #0 (2000) · 引用本文 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "272.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "276",
+        "text-anchor": "start"
+       },
+       "text": "← Haptic guidance can enhance motor learni…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "298.5",
+      "x2": "24",
+      "y2": "298.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "多模态数据采集系统在弧焊机器人中的应用 #1 (2001) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "298.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "302",
+        "text-anchor": "start"
+       },
+       "text": "← 多模态数据采集系统在弧焊机器人中的应用 #1"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "324.5",
+      "x2": "24",
+      "y2": "324.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Gravity compensation in robotics: a tutorial #2 (2002) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "324.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "328",
+        "text-anchor": "start"
+       },
+       "text": "← Gravity compensation in robotics: a tuto…"
+      }
+     ]
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-seed"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "12",
+        "cy": "14",
+        "r": "6.5"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "25.5",
+        "y": "18",
+        "text-anchor": "start"
+       },
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      }
+     ]
+    }
+   ]
+  },
+  "w500": {
+   "tag": "svg",
+   "attrs": {
+    "class": "zgp-svg",
+    "viewBox": "0 0 500 339",
+    "preserveAspectRatio": "xMinYMin meet",
+    "width": "100%",
+    "data-shown": "12",
+    "data-total": "28"
+   },
+   "children": [
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "20.5",
+      "x2": "12",
+      "y2": "324.5",
+      "class": "zgp-link zgp-trunk"
+     }
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "38.5",
+      "x2": "24",
+      "y2": "38.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #0 (2000) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "38.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "42",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applications in surgical robotics #0"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "64.5",
+      "x2": "24",
+      "y2": "64.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #1 (2001) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "64.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "68",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法研究 #1"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "90.5",
+      "x2": "24",
+      "y2": "90.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #2 (2002) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "90.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "94",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robotic surgery: a survey #2"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "116.5",
+      "x2": "24",
+      "y2": "116.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #3 (2003) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "116.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "120",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参数优化 #3"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "142.5",
+      "x2": "24",
+      "y2": "142.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Deep learning for welding seam tracking with arc light interference #4 (2004) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "142.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "146",
+        "text-anchor": "start"
+       },
+       "text": "→ Deep learning for welding seam tracking with arc light interference #4"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "168.5",
+      "x2": "24",
+      "y2": "168.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #5 (2005) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "168.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "172",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applications in surgical robotics #5"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "194.5",
+      "x2": "24",
+      "y2": "194.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #6 (2006) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "194.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "198",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法研究 #6"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "220.5",
+      "x2": "24",
+      "y2": "220.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #7 (2007) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "220.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "224",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robotic surgery: a survey #7"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "246.5",
+      "x2": "24",
+      "y2": "246.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #8 (2008) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "246.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "250",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参数优化 #8"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "272.5",
+      "x2": "24",
+      "y2": "272.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Haptic guidance can enhance motor learning of a steering task #0 (2000) · 引用本文 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "272.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "276",
+        "text-anchor": "start"
+       },
+       "text": "← Haptic guidance can enhance motor learning of a steering task #0"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "298.5",
+      "x2": "24",
+      "y2": "298.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "多模态数据采集系统在弧焊机器人中的应用 #1 (2001) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "298.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "302",
+        "text-anchor": "start"
+       },
+       "text": "← 多模态数据采集系统在弧焊机器人中的应用 #1"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "324.5",
+      "x2": "24",
+      "y2": "324.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Gravity compensation in robotics: a tutorial #2 (2002) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "324.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "328",
+        "text-anchor": "start"
+       },
+       "text": "← Gravity compensation in robotics: a tutorial #2"
+      }
+     ]
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-seed"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "12",
+        "cy": "14",
+        "r": "6.5"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "25.5",
+        "y": "18",
+        "text-anchor": "start"
+       },
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      }
+     ]
+    }
+   ]
+  },
+  "refsOnly": {
+   "tag": "svg",
+   "attrs": {
+    "class": "zgp-svg",
+    "viewBox": "0 0 300 339",
+    "preserveAspectRatio": "xMinYMin meet",
+    "width": "100%",
+    "data-shown": "12",
+    "data-total": "20"
+   },
+   "children": [
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "20.5",
+      "x2": "12",
+      "y2": "324.5",
+      "class": "zgp-link zgp-trunk"
+     }
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "38.5",
+      "x2": "24",
+      "y2": "38.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #0 (2000) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "38.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "42",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "64.5",
+      "x2": "24",
+      "y2": "64.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #1 (2001) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "64.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "68",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "90.5",
+      "x2": "24",
+      "y2": "90.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #2 (2002) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "90.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "94",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robo…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "116.5",
+      "x2": "24",
+      "y2": "116.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #3 (2003) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "116.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "120",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "142.5",
+      "x2": "24",
+      "y2": "142.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Deep learning for welding seam tracking with arc light interference #4 (2004) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "142.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "146",
+        "text-anchor": "start"
+       },
+       "text": "→ Deep learning for welding seam tracking …"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "168.5",
+      "x2": "24",
+      "y2": "168.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #5 (2005) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "168.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "172",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "194.5",
+      "x2": "24",
+      "y2": "194.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #6 (2006) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "194.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "198",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "220.5",
+      "x2": "24",
+      "y2": "220.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #7 (2007) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "220.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "224",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robo…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "246.5",
+      "x2": "24",
+      "y2": "246.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "面向人形机器人的自主焊接轨迹规划与工艺参数优化 #8 (2008) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "246.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "250",
+        "text-anchor": "start"
+       },
+       "text": "→ 面向人形机器人的自主焊接轨迹规划与工艺参…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "272.5",
+      "x2": "24",
+      "y2": "272.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Deep learning for welding seam tracking with arc light interference #9 (2009) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "272.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "276",
+        "text-anchor": "start"
+       },
+       "text": "→ Deep learning for welding seam tracking …"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "298.5",
+      "x2": "24",
+      "y2": "298.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #10 (2010) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "298.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "302",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "324.5",
+      "x2": "24",
+      "y2": "324.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #11 (2011) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "324.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "328",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-seed"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Only references"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "12",
+        "cy": "14",
+        "r": "6.5"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "25.5",
+        "y": "18",
+        "text-anchor": "start"
+       },
+       "text": "Only references"
+      }
+     ]
+    }
+   ]
+  },
+  "sparse": {
+   "tag": "svg",
+   "attrs": {
+    "class": "zgp-svg",
+    "viewBox": "0 0 300 183",
+    "preserveAspectRatio": "xMinYMin meet",
+    "width": "100%",
+    "data-shown": "6",
+    "data-total": "6"
+   },
+   "children": [
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "20.5",
+      "x2": "12",
+      "y2": "168.5",
+      "class": "zgp-link zgp-trunk"
+     }
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "38.5",
+      "x2": "24",
+      "y2": "38.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "A review of recent methods and applications in surgical robotics #0 (2000) · 本文引用 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "38.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "42",
+        "text-anchor": "start"
+       },
+       "text": "→ A review of recent methods and applicati…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "64.5",
+      "x2": "24",
+      "y2": "64.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "基于视觉的焊接熔池特征提取与缺陷识别方法研究 #1 (2001) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "64.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "68",
+        "text-anchor": "start"
+       },
+       "text": "→ 基于视觉的焊接熔池特征提取与缺陷识别方法…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "90.5",
+      "x2": "24",
+      "y2": "90.5",
+      "class": "zgp-link out"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-ref zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Real-time soft tissue modelling for robotic surgery: a survey #2 (2002) · 本文引用"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "90.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "94",
+        "text-anchor": "start"
+       },
+       "text": "→ Real-time soft tissue modelling for robo…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "116.5",
+      "x2": "24",
+      "y2": "116.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Haptic guidance can enhance motor learning of a steering task #0 (2000) · 引用本文 · 库内"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "116.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "120",
+        "text-anchor": "start"
+       },
+       "text": "← Haptic guidance can enhance motor learni…"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "142.5",
+      "x2": "24",
+      "y2": "142.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "多模态数据采集系统在弧焊机器人中的应用 #1 (2001) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "142.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "146",
+        "text-anchor": "start"
+       },
+       "text": "← 多模态数据采集系统在弧焊机器人中的应用 #1"
+      }
+     ]
+    },
+    {
+     "tag": "line",
+     "attrs": {
+      "x1": "12",
+      "y1": "168.5",
+      "x2": "24",
+      "y2": "168.5",
+      "class": "zgp-link in"
+     }
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-cit zgp-miss"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "Gravity compensation in robotics: a tutorial #2 (2002) · 引用本文"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "30",
+        "cy": "168.5",
+        "r": "4"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "41",
+        "y": "172",
+        "text-anchor": "start"
+       },
+       "text": "← Gravity compensation in robotics: a tuto…"
+      }
+     ]
+    },
+    {
+     "tag": "g",
+     "attrs": {
+      "class": "zgp-node zgp-seed"
+     },
+     "children": [
+      {
+       "tag": "title",
+       "attrs": {},
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      },
+      {
+       "tag": "circle",
+       "attrs": {
+        "cx": "12",
+        "cy": "14",
+        "r": "6.5"
+       }
+      },
+      {
+       "tag": "text",
+       "attrs": {
+        "x": "25.5",
+        "y": "18",
+        "text-anchor": "start"
+       },
+       "text": "集成熔池相机的焊枪用于焊接过程数据采集"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "mini": {
+  "tag": "svg",
+  "attrs": {
+   "class": "zgp-svg",
+   "viewBox": "0 0 300 250",
+   "width": "100%"
+  },
+  "children": [
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "119.3",
+     "y2": "146.8",
+     "stroke": "var(--tag-purple, #9a5fd0)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "87.4",
+     "y2": "86.4",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "98.7",
+     "y2": "189.9",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "73.0",
+     "y2": "156.8",
+     "stroke": "var(--tag-purple, #9a5fd0)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "169.9",
+     "y2": "191.5",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "135.6",
+     "y2": "201.0",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "69.8",
+     "y2": "117.9",
+     "stroke": "var(--tag-purple, #9a5fd0)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "186.7",
+     "y2": "95.7",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "157.0",
+     "y2": "36.0",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "240.0",
+     "y2": "100.7",
+     "stroke": "var(--tag-purple, #9a5fd0)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "210.5",
+     "y2": "162.2",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "225.4",
+     "y2": "64.1",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "234.6",
+     "y2": "136.3",
+     "stroke": "var(--tag-purple, #9a5fd0)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "128.1",
+     "y2": "56.5",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "154.6",
+     "y1": "119.4",
+     "x2": "192.7",
+     "y2": "43.1",
+     "stroke": "var(--accent-blue, #4072e5)",
+     "stroke-width": "1.2",
+     "stroke-opacity": "0.5",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "87.4",
+     "y2": "86.4",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "0.81",
+     "stroke-opacity": "0.23",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "98.7",
+     "y2": "189.9",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.02",
+     "stroke-opacity": "0.30",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "73.0",
+     "y2": "156.8",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.23",
+     "stroke-opacity": "0.36",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "169.9",
+     "y2": "191.5",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.44",
+     "stroke-opacity": "0.43",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "135.6",
+     "y2": "201.0",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "0.60",
+     "stroke-opacity": "0.16",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "69.8",
+     "y2": "117.9",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "0.81",
+     "stroke-opacity": "0.23",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "119.3",
+     "y1": "146.8",
+     "x2": "186.7",
+     "y2": "95.7",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.02",
+     "stroke-opacity": "0.30",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "157.0",
+     "y2": "36.0",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "240.0",
+     "y2": "100.7",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "210.5",
+     "y2": "162.2",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "225.4",
+     "y2": "64.1",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "234.6",
+     "y2": "136.3",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "128.1",
+     "y2": "56.5",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "line",
+    "attrs": {
+     "x1": "186.7",
+     "y1": "95.7",
+     "x2": "192.7",
+     "y2": "43.1",
+     "stroke": "var(--fill-tertiary, #9a9a9a)",
+     "stroke-width": "1.16",
+     "stroke-opacity": "0.34",
+     "class": "zgp-edge"
+    }
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Seed paper (2018) · 种子文献"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "154.6",
+       "cy": "119.4",
+       "r": "8.0",
+       "fill": "var(--accent-green, #2a9a4b)",
+       "fill-opacity": "1",
+       "stroke": "var(--color-background, #fff)",
+       "stroke-width": "2"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 0 — a fairly long title to exercise tooltips (2005) · 引用本文"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "119.3",
+       "cy": "146.8",
+       "r": "5.2",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 1 — a fairly long title to exercise tooltips (2006) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "87.4",
+       "cy": "86.4",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 2 — a fairly long title to exercise tooltips (2007) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "98.7",
+       "cy": "189.9",
+       "r": "4.0",
+       "fill": "var(--accent-green, #2a9a4b)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 3 — a fairly long title to exercise tooltips (2008) · 引用本文"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "73.0",
+       "cy": "156.8",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 4 — a fairly long title to exercise tooltips (2009) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "169.9",
+       "cy": "191.5",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 5 — a fairly long title to exercise tooltips (2010) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "135.6",
+       "cy": "201.0",
+       "r": "4.0",
+       "fill": "var(--accent-gold, #9a6b00)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 6 — a fairly long title to exercise tooltips (2011) · 引用本文"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "69.8",
+       "cy": "117.9",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 7 — a fairly long title to exercise tooltips (2012) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "186.7",
+       "cy": "95.7",
+       "r": "5.2",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 8 — a fairly long title to exercise tooltips (2013) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "157.0",
+       "cy": "36.0",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 9 — a fairly long title to exercise tooltips (2014) · 引用本文"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "240.0",
+       "cy": "100.7",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 10 — a fairly long title to exercise tooltips (2015) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "210.5",
+       "cy": "162.2",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 11 — a fairly long title to exercise tooltips (2016) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "225.4",
+       "cy": "64.1",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 12 — a fairly long title to exercise tooltips (2017) · 引用本文"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "234.6",
+       "cy": "136.3",
+       "r": "4.0",
+       "fill": "var(--accent-green, #2a9a4b)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 13 — a fairly long title to exercise tooltips (2018) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "128.1",
+       "cy": "56.5",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   },
+   {
+    "tag": "g",
+    "attrs": {
+     "class": "zgp-node"
+    },
+    "children": [
+     {
+      "tag": "title",
+      "attrs": {},
+      "text": "Node 14 — a fairly long title to exercise tooltips (2019) · 本文引用"
+     },
+     {
+      "tag": "circle",
+      "attrs": {
+       "cx": "192.7",
+       "cy": "43.1",
+       "r": "4.0",
+       "fill": "var(--fill-tertiary, #9a9a9a)",
+       "fill-opacity": "0.95"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
