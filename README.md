@@ -16,13 +16,13 @@
 
 ```bash
 npm test          # 纯函数单测，当前 12/12
-npm run build     # 产出 build/zotero-graph-0.1.0.xpi
+npm run build     # 产出 build/zotero-graph-<version>.xpi
 sh scripts/deploy.sh   # 打包并覆盖本机 profile 里的 xpi（profile 自动探测，可用 ZOTERO_PROFILE 覆盖）
 ```
 
 安装（用户）：
 
-1. 下载 `build/zotero-graph-0.1.0.xpi`；
+1. 下载 `build/zotero-graph-<version>.xpi`；
 2. Zotero → 工具 → 插件 → 齿轮 → Install Add-on From File…；
 3. **完全重启** Zotero；
 4. 视图菜单或条目右键菜单触发生成。

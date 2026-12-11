@@ -232,7 +232,7 @@ var ZoteroGraphItemPane = {
 
   /* ---------------- 引用与施引栏目 ---------------- */
 
-  mountReferences(container, item) {
+  mountReferences(container, item, opts) {
     const doc = container.ownerDocument;
     this.ensureStyle(doc);
     const token = ++this._tokenRefs;
@@ -253,7 +253,10 @@ var ZoteroGraphItemPane = {
     root.appendChild(body);
     body.appendChild(this.el(doc, 'div', { class: 'zgp-empty' }, '正在读取本地记录…'));
 
-    const ctx = { container, root, status, refreshBtn, body, item, token };
+    const ctx = {
+      container, root, status, refreshBtn, body, item, token,
+      setSummary: opts && opts.setSectionSummary
+    };
     refreshBtn.addEventListener('click', () => this.refresh(ctx));
 
     this.fillReferences(ctx).catch(e => {
@@ -274,6 +277,7 @@ var ZoteroGraphItemPane = {
       body.appendChild(this.el(doc, 'div', { class: 'zgp-empty' }, '请选择一条文献条目。'));
       status.textContent = '未选择文献';
       refreshBtn.disabled = true;
+      this.setSummaryText(ctx, '');
       return;
     }
 
@@ -286,10 +290,32 @@ var ZoteroGraphItemPane = {
     this.paintReferences(ctx, entry);
   },
 
+  /**
+   * 栏目标题在折叠时显示的摘要。
+   *
+   * 两栏刻意用同一串文案（`引用 26 · 施引 20`）：折叠状态下并排一看，数字不一致
+   * 就说明其中一栏读的是旧数据——这正是这次「列表有数据、图谱说没有」的现场。
+   */
+  setSummaryText(ctx, text) {
+    if (!ctx || typeof ctx.setSummary !== 'function') return;
+    try { ctx.setSummary(String(text == null ? '' : text)); }
+    catch (e) { Zotero.debug('Zotero Graph ItemPane: setSectionSummary failed: ' + e); }
+  },
+
+  applySummary(ctx, entry) {
+    if (!entry) {
+      this.setSummaryText(ctx, '未获取');
+      return;
+    }
+    const counts = ZoteroGraphRelations.stats(entry);
+    this.setSummaryText(ctx, '引用 ' + counts.references + ' · 施引 ' + counts.citations);
+  },
+
   paintReferences(ctx, entry) {
     const { body, status } = ctx;
     const doc = body.ownerDocument;
     this.clear(body);
+    this.applySummary(ctx, entry);
 
     if (!entry) {
       status.textContent = '';
@@ -336,6 +362,12 @@ var ZoteroGraphItemPane = {
       if (ctx.token !== this._tokenRefs) return;
       refreshBtn.textContent = '重新获取';
       this.paintReferences(ctx, entry);
+      // 落盘成功必须让「关系图谱」栏跟着重画：两栏各持 token、各自只在挂载时读一次，
+      // 列表栏重绘不会波及图谱栏——不通知就会出现「列表 46 条、图谱说暂无数据」。
+      if (!this.notifyRelationsChanged(item)) {
+        Zotero.debug('Zotero Graph ItemPane: network pane refresh unavailable,'
+          + ' it will update on next mount');
+      }
     }
     catch (e) {
       refreshBtn.textContent = original;
@@ -347,6 +379,51 @@ var ZoteroGraphItemPane = {
     finally {
       refreshBtn.disabled = false;
       this._busy.delete(body);
+    }
+  },
+
+  /**
+   * 通知「关系图谱」栏重新渲染。
+   *
+   * 首选 Zotero 自己的 section refresh：它在 `onInit` 里以 `refresh` 属性下发
+   * （`itemPaneCustomSection.js#_handleInit`），内部走 `_forceRenderAll()`，
+   * 会清掉渲染标记后重跑 onRender/onAsyncRender，等于完整重挂一次栏目。
+   * 拿不到（旧版本、或 onInit 未触发）时退回直接按 DOM 找 body 重画。
+   */
+  notifyRelationsChanged(item) {
+    try {
+      if (typeof ZoteroGraph !== 'undefined' && ZoteroGraph
+        && typeof ZoteroGraph.refreshSection === 'function'
+        && ZoteroGraph.refreshSection('zotero-graph-network')) {
+        return true;
+      }
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph ItemPane: refreshSection failed: ' + e);
+    }
+    return this.remountNetwork(item);
+  },
+
+  /** 兜底：按 paneID 找到活着的 body，直接重挂一次图谱栏 */
+  remountNetwork(item) {
+    let doc = null;
+    try { doc = Zotero.getMainWindow().document; }
+    catch (e) { doc = null; }
+    if (!doc) return false;
+    let host = null;
+    try {
+      host = doc.querySelector('item-pane-custom-section[data-pane="zotero-graph-network"]');
+    }
+    catch (e) { host = null; }
+    const body = host && host.querySelector('[data-type="body"]');
+    if (!body) return false;
+    try {
+      this.mountNetwork(body, item);
+      return true;
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph ItemPane: remountNetwork failed: ' + e);
+      return false;
     }
   },
 
@@ -464,7 +541,7 @@ var ZoteroGraphItemPane = {
 
   /* ---------------- 关系图谱栏目 ---------------- */
 
-  mountNetwork(container, item) {
+  mountNetwork(container, item, opts) {
     const doc = container.ownerDocument;
     this.ensureStyle(doc);
     const token = ++this._tokenNet;
@@ -476,7 +553,10 @@ var ZoteroGraphItemPane = {
     root.appendChild(body);
     body.appendChild(this.el(doc, 'div', { class: 'zgp-empty' }, '正在读取关系数据…'));
 
-    const ctx = { container, root, body, item, token };
+    const ctx = {
+      container, root, body, item, token,
+      setSummary: opts && opts.setSectionSummary
+    };
     this.fillNetwork(ctx).catch(e => {
       if (token !== this._tokenNet) return;
       this.clear(body);
@@ -493,6 +573,7 @@ var ZoteroGraphItemPane = {
     if (!this.isRegular(item)) {
       this.clear(body);
       body.appendChild(this.el(doc, 'div', { class: 'zgp-empty' }, '请选择一条文献条目。'));
+      this.setSummaryText(ctx, '');
       return;
     }
 
@@ -502,15 +583,25 @@ var ZoteroGraphItemPane = {
     this.paintNetwork(ctx, ZoteroGraphRelations.get(item));
   },
 
-  paintNetwork(ctx, entry) {
+  paintNetwork(ctx, entry, notice) {
     const { body, item } = ctx;
     const doc = body.ownerDocument;
     this.clear(body);
+    this.applySummary(ctx, entry);
 
     if (!entry) {
       body.appendChild(this.el(doc, 'div', { class: 'zgp-empty' },
-        '暂无关系数据。请先在「引用与施引」栏目点击「获取引用数据」，'
-        + '图谱会用同一份本地数据绘制。'));
+        '该条目还没有关系数据。在「引用与施引」栏点「获取引用数据」联网拉一次，'
+        + '两栏画的是同一份本地记录。'));
+      // 内存里的 data 可能落后于磁盘（另一个窗口刚写过），给一个不联网的重读入口，
+      // 免得用户被迫重新联网抓一遍。
+      const row = this.el(doc, 'div', { class: 'zgp-toolbar' });
+      const reread = this.el(doc, 'button', { class: 'zgp-btn', type: 'button' },
+        '重新读取本地数据');
+      reread.addEventListener('click', () => this.reloadNetwork(ctx, reread));
+      row.appendChild(reread);
+      body.appendChild(row);
+      if (notice) body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' }, notice));
       return;
     }
 
@@ -545,6 +636,32 @@ var ZoteroGraphItemPane = {
       '更新于 ' + this.fmtTime(entry.updatedAt)
       + (refs.length > this.GRAPH_LIMIT || cits.length > this.GRAPH_LIMIT
         ? ' · 图内每侧最多显示 ' + this.GRAPH_LIMIT + ' 条' : '')));
+  },
+
+  /** 空态下的「重新读取本地数据」：强制重读磁盘，不联网 */
+  async reloadNetwork(ctx, btn) {
+    const { item, token } = ctx;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '读取中…';
+    }
+    let ok = true;
+    try {
+      await ZoteroGraphRelations.reload();
+    }
+    catch (e) {
+      ok = false;
+      Zotero.debug('Zotero Graph ItemPane: relations reload failed: ' + e);
+    }
+    if (token !== this._tokenNet) return;
+    if (!ok) {
+      this.clear(ctx.body);
+      ctx.body.appendChild(this.el(ctx.body.ownerDocument, 'div', { class: 'zgp-error' },
+        '读取本地记录失败，稍后再试。'));
+      return;
+    }
+    const entry = ZoteroGraphRelations.get(item);
+    this.paintNetwork(ctx, entry, entry ? null : '已重新读取本地文件，其中仍没有该条目的记录。');
   },
 
   buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth) {

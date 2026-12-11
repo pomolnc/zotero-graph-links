@@ -7,6 +7,8 @@ var ZoteroGraph = {
   _paneKeys: [],
   _panesRegistered: false,
   _menuHandlers: new Map(),
+  // paneID -> [{ body, refresh }]，refresh 只能从 onInit 拿到（见 trackSectionRefresh）
+  _paneRefresh: new Map(),
 
   init({ id, version, rootURI, chromeRegistered }) {
     if (this.rootURI) return;
@@ -211,30 +213,33 @@ var ZoteroGraph = {
         },
         // 正文容器由 Zotero 自己生成（content() 里的 <html:div data-type="body">），
         // 内容全部在 onRender 里同步写入，不再用 bodyXHTML 预置占位节点。
-        onInit: ({ body, doc: hookDoc }) => {
+        onInit: ({ body, doc: hookDoc, refresh }) => {
           try { ZoteroGraphItemPane.ensureStyle((body && body.ownerDocument) || hookDoc); }
           catch (e) { this.log('pane onInit failed: ' + e); }
+          // refresh 只在 init 钩子里下发（itemPaneCustomSection.js#_handleInit），
+          // 其余钩子拿不到，所以必须在这里存下来供后续主动刷新用。
+          this.trackSectionRefresh(paneID, body, refresh);
         },
-        onRender: ({ paneID, body, item }) => {
+        onRender: ({ paneID, body, item, setSectionSummary }) => {
           // 必须同步：Zotero 在 render 之后才测量栏目高度，异步写入会导致高度固定为 0
           const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
           if (!target) {
             this.log('pane onRender: body is null for ' + paneID);
             return;
           }
-          try { ZoteroGraphItemPane[mountName](target, item); }
+          try { ZoteroGraphItemPane[mountName](target, item, { setSectionSummary }); }
           catch (e) { this.log('pane onRender failed: ' + paneID + ': ' + e); }
         },
         // 仅当 pane 可见时才会调用；用来补一次渲染，覆盖“先渲染后被插入文档”的情况
-        onAsyncRender: ({ paneID, body, item }) => {
+        onAsyncRender: ({ paneID, body, item, setSectionSummary }) => {
           const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
           if (!target) return;
-          try { ZoteroGraphItemPane[mountName](target, item); }
+          try { ZoteroGraphItemPane[mountName](target, item, { setSectionSummary }); }
           catch (e) { this.log('pane onAsyncRender failed: ' + e); }
         },
-        onItemChange: ({ paneID, body, item }) => {
+        onItemChange: ({ paneID, body, item, setSectionSummary }) => {
           const target = ZoteroGraphItemPane.resolveBody(paneID, body) || body;
-          try { ZoteroGraphItemPane[mountName](target, item); }
+          try { ZoteroGraphItemPane[mountName](target, item, { setSectionSummary }); }
           catch (e) { this.log('pane onItemChange failed: ' + e); }
         }
       };
@@ -255,6 +260,58 @@ var ZoteroGraph = {
     this._panesRegistered = true;
   },
 
+  /**
+   * 记下 section 的 refresh 回调。
+   *
+   * 同一个 paneID 在多个窗口（主窗 + 独立条目窗）里会各有一份实例，所以按 body
+   * 去重后存成列表；refresh 只在 init 钩子里下发，错过就没法刷新。
+   */
+  trackSectionRefresh(paneID, body, refresh) {
+    if (typeof refresh !== 'function') {
+      this.log('no refresh hook for ' + paneID + '; section cannot be refreshed');
+      return;
+    }
+    const list = (this._paneRefresh.get(paneID) || []).filter(it => it.body !== body);
+    list.push({ body, refresh });
+    this._paneRefresh.set(paneID, list);
+  },
+
+  /**
+   * 主动刷新某个栏目。
+   *
+   * Zotero 内部会清掉渲染标记后重跑 onRender/onAsyncRender，等于完整重挂一次；
+   * 折叠状态下只置 pending，展开时自动补渲染。
+   *
+   * @returns {boolean} 是否至少触发了一个存活实例
+   */
+  refreshSection(paneID) {
+    const list = this._paneRefresh.get(paneID);
+    if (!list || !list.length) {
+      this.log('refreshSection: no live hook for ' + paneID);
+      return false;
+    }
+    const live = [];
+    let called = 0;
+    for (const item of list) {
+      // 已销毁的 section 调 refresh 只会画进孤儿节点，顺手剔除
+      if (item.body && item.body.isConnected === false) continue;
+      live.push(item);
+      try {
+        const pending = item.refresh();
+        if (pending && typeof pending.catch === 'function') {
+          pending.catch(e => this.log('refreshSection(' + paneID + ') rejected: ' + e));
+        }
+        called++;
+      }
+      catch (e) {
+        this.log('refreshSection(' + paneID + ') failed: ' + e);
+      }
+    }
+    this._paneRefresh.set(paneID, live);
+    this.log('refreshSection ' + paneID + ': called=' + called);
+    return called > 0;
+  },
+
   unregisterItemPanes() {
     if (typeof Zotero.ItemPaneManager === 'undefined') return;
     for (const key of this._paneKeys) {
@@ -267,6 +324,7 @@ var ZoteroGraph = {
     }
     this._paneKeys = [];
     this._panesRegistered = false;
+    this._paneRefresh.clear();
   },
 
   addToAllWindows() {

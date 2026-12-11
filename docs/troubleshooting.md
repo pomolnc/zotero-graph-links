@@ -25,6 +25,7 @@
 | 条目窗口栏目一片空白（有标题无内容） | [§F](#f) |
 | 暗色主题下文字几乎看不见 | [§G](#g) |
 | 离线 `demo.html` 有节点但一条连线都没有 | [§H](#h) |
+| 「引用与施引」有数据，「关系图谱」却说暂无关系数据 | [§J](#j) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -41,7 +42,7 @@
 - `帮助 → About` 确认实际版本是 10.0.x；Zotero 9/8 不要用开发代理强载。
 - `manifest.json`：`manifest_version=2`、`strict_min_version=10.0`、`strict_max_version=10.0.*`。
 - `update.json` 的上限与 manifest 一致。
-- `unzip -l build/zotero-graph-0.1.0.xpi` 确认含 `bootstrap.js`、`main.js`、`content/graph.xhtml`、`modules/*.js`。
+- `unzip -l build/zotero-graph-<version>.xpi` 确认含 `bootstrap.js`、`main.js`、`content/graph.xhtml`、`modules/*.js`。
 
 ### A.3 抓脚本报错
 
@@ -290,4 +291,31 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 | `init done, buildBtn bound` | 按钮已绑定 | 无此行 = 上面某步抛错 |
 | `build clicked` → `cache init ok` → `seed=` → `neighborhood candidates=` → `graph nodes=… edges=…` → `render done` | 生成链路 | 断在哪行就查哪层 |
 | `Zotero Graph Links UI error:` | 渲染期异常 | 查该行堆栈 + DOM 节点缺失提示 |
+| `refreshSection <paneID>: called=` | 主动刷新栏目 | `called=0` + 上一行 `no live hook` = 该栏从未 init 过 |
+| `no refresh hook for` | `onInit` 没拿到 `refresh` | 宿主版本变化时先查钩子参数 |
 | `shutdown done` | 卸载清理完成 | 有残留 DOM 时查 `removeFromAllWindows` |
+
+<a id="j"></a>
+## J. 「引用与施引」有数据，「关系图谱」仍说暂无关系数据
+
+**症状**：上方列表已经列出 26 条引用 + 20 条施引，下方图谱还是空态（旧文案："暂无关系数据，请先在「引用与施引」点击获取"）。再点一次获取也没用。
+
+**先确认数据在不在**：`<profile>/zotero-graph-relations.json` 里该条目键（`<libraryID>-<itemKey>`）存在、`counts` 与界面一致，就说明抓取和落盘都没问题，是**界面没跟上**。
+
+**根因**：两个栏目是两次独立注册，各自只在 `mount` / `onItemChange` 时读一次 `Relations.get(item)`。抓取成功后 `refresh()` 只调 `paintReferences()` 重绘列表栏，没有任何路径通知图谱栏；两栏 token 互相独立（`_tokenRefs` / `_tokenNet`），所以列表栏的更新天然传不过去。
+
+**30 秒判定**：切到旁边条目、再切回来，图谱出现 → 就是这一条（数据是对的，DOM 是旧的）。
+
+**修复（`main.js` + `modules/item-pane.js`）**：
+
+| 环节 | 做法 |
+|---|---|
+| 拿刷新入口 | `refresh` 只在 `onInit` 的 props 里下发（`itemPaneCustomSection.js#_handleInit`），其余钩子拿不到 → `trackSectionRefresh()` 存下来，按 `body` 去重（多窗口各一份实例） |
+| 刷新别的栏 | `ZoteroGraph.refreshSection(paneID)` → 调该回调 → 宿主 `_forceRenderAll()` 清渲染标记后重跑 `onRender`/`onAsyncRender`；折叠态只置 pending，展开时补渲染 |
+| 通知时机 | `refresh()` 落盘成功后 `notifyRelationsChanged(item)`；钩子拿不到时按 `item-pane-custom-section[data-pane="…-network"] [data-type="body"]` 直接重挂（兜底，不写存储） |
+| 内存落后磁盘 | 图谱空态给「重新读取本地数据」→ `Relations.reload()` 强制重读（另一个窗口刚写过、或首次挂载读早了），不用重新联网 |
+| 一眼看出不同步 | 两栏折叠摘要都用 `引用 N · 施引 M`，数字不一致 = 有一栏是旧数据 |
+
+**回归单测**：`tests/pane-refresh.test.mjs`（`refreshSection` 调用/跳过已销毁实例/清空登记、`applySummary` 两栏文案一致、`notifyRelationsChanged` 优先官方钩子并保留兜底、`reload()` 读到另一窗口写入的记录）。
+
+**不要做的事**：别用 `body.isConnected` 去判"栏目是否在显示"（折叠时会短暂为 false，见 [§F](#f)）；它只用来判断"这个 section 实例是不是已经销毁"，处置是**跳过刷新**而不是跳过渲染。

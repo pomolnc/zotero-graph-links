@@ -8,6 +8,7 @@
   python dt.py focus <标题子串>          还原并前置窗口
   python dt.py shot <输出png> [x y w h]  整屏或指定区域截图
   python dt.py click <x> <y> [--double] 屏幕坐标（物理像素）单击/双击
+  python dt.py wheel <x> <y> <n>         在 (x,y) 处滚轮，正数向上、负数向下
   python dt.py type "<文本>"             以 Unicode 键入（支持中文）
   python dt.py key <KEY> [<KEY> ...]     发送按键，如 CTRL+L / CTRL+V / ENTER / TAB
 """
@@ -29,6 +30,7 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_WHEEL = 0x0800
 
 ULONG_PTR = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
 
@@ -164,6 +166,16 @@ def focus(sub):
     time.sleep(0.35)
     user32.SetForegroundWindow(hwnd)
     time.sleep(0.25)
+    # SetForegroundWindow 被前台锁拒绝时（全屏游戏/另一个 app 正持锁）会静默失败，
+    # 表现为"窗口没前置、截图还是别人"。用 TOPMOST 往返把 Z 序强行顶上来再验一次。
+    if user32.GetForegroundWindow() != hwnd:
+        HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+        SWP_NOMOVE, SWP_NOSIZE = 0x0002, 0x0001
+        flags = SWP_NOMOVE | SWP_NOSIZE
+        user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
+        user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.3)
     return w
 
 
@@ -227,6 +239,17 @@ def shot(path, box=None):
     print('saved', path, width, height)
 
 
+def wheel(x, y, notches, settle=0.3):
+    """在 (x, y) 处滚轮：notches>0 向上，<0 向下；一个 notch = 120 单位。"""
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.1)
+    step = 120 if notches > 0 else -120
+    for _ in range(abs(int(notches))):
+        user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, step, 0)
+        time.sleep(0.06)
+    time.sleep(settle)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'list'
     if cmd == 'list':
@@ -248,6 +271,9 @@ def main(argv):
             send_keys(spec)
             time.sleep(0.12)
         print('keys', argv[2:])
+    elif cmd == 'wheel':
+        wheel(int(argv[2]), int(argv[3]), int(argv[4]))
+        print('wheel', argv[2], argv[3], argv[4])
     elif cmd == 'active':
         hwnd = user32.GetForegroundWindow()
         n = user32.GetWindowTextLengthW(hwnd)

@@ -46,6 +46,26 @@ var ZoteroGraphRelations = {
     return this.data;
   },
 
+  /**
+   * 强制重新读盘。
+   *
+   * 用途：栏目已经挂载、内存里的 data 却是旧的（另一个窗口刚写过文件、或首次挂载时
+   * 文件还没读出来）。init() 在 loaded=true 时直接短路，所以这里先清掉 loaded。
+   * 先等排队中的写入落盘，避免读到写了一半的状态。
+   */
+  async reload() {
+    try {
+      await this._queue;
+    }
+    catch (e) {
+      // 队列里的失败已经在 save() 里吞掉了，这里只是防御
+    }
+    this.loaded = false;
+    this.path = null;
+    this.data = { version: this.VERSION, items: {} };
+    return this.init();
+  },
+
   itemKey(item) {
     if (!item) return '';
     const lib = item.libraryID;

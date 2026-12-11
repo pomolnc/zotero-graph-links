@@ -45,7 +45,7 @@
 2. `manifest.json` 的 `strict_max_version` 与 `update.json` 中每条的 `strict_max_version` 必须一致为 `10.0.*`。
 3. 发布前替换占位 URL：`homepage_url`、`update_url`、`update_link`。
 4. `scripts/build.py` 的 `INCLUDE` 列表决定打包内容；新增顶层目录必须同步加入，否则安装后缺文件。
-5. 打包后核对条目数：`unzip -l build/zotero-graph-0.1.0.xpi`，应包含 `bootstrap.js`、`main.js`、`content/graph.xhtml`、`modules/*.js`、`locale/*`。
+5. 打包后核对条目数：`unzip -l build/zotero-graph-<version>.xpi`，应包含 `bootstrap.js`、`main.js`、`content/graph.xhtml`、`modules/*.js`、`locale/*`。
 
 ## 5. 真机验证基线（Zotero 10.0.6 / Windows 11）
 

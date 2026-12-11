@@ -18,7 +18,7 @@
 ```bash
 cd zotero-graph
 npm test            # 期望 12/12 通过
-npm run build       # 产出 build/zotero-graph-0.1.0.xpi
+npm run build       # 产出 build/zotero-graph-<version>.xpi
 sh scripts/deploy.sh
 ```
 
@@ -31,13 +31,17 @@ ZOTERO_PROFILE=/c/Users/xxx/AppData/Roaming/Zotero/Zotero/Profiles/abcd.default 
 ZOTERO_PROFILE_DIR=/c/Users/xxx/AppData/Roaming/Zotero/Zotero sh scripts/deploy.sh
 ```
 
-**首次安装要手动装一次**：把 xpi 直接丢进 `extensions/` 属于 sideload，Zotero 7+ 会把它登记成「已安装但禁用」，而且扫描新投放的 xpi 只在宿主版本变化时才发生。所以第一台机器上是「工具 → 插件 → 齿轮 → Install Add-on From File…」选中 `build/zotero-graph-0.1.0.xpi`，之后 `deploy.sh` 覆盖 xpi + 重启即可；脚本会用 `scripts/addon_state.py` 判断状态，输出 `active` / `disabled` / `missing` 并给出对应动作。
+**首次安装要手动装一次**：把 xpi 直接丢进 `extensions/` 属于 sideload，Zotero 7+ 会把它登记成「已安装但禁用」，而且扫描新投放的 xpi 只在宿主版本变化时才发生。所以第一台机器上是「工具 → 插件 → 齿轮 → Install Add-on From File…」选中 `build/zotero-graph-<version>.xpi`（版本号取自 `manifest.json`），之后 `deploy.sh` 覆盖 xpi + 重启即可；脚本会用 `scripts/addon_state.py` 判断状态，输出 `active` / `disabled` / `missing` 并给出对应动作。
 
 部署后**完全退出并重启 Zotero**，仅在插件管理器里禁用/启用通常不生效。
 
+> 强杀 Zotero 之后重启会「闪一下就退出」：profile 里留下 `parent.lock`，窗口只是被吞掉。删掉 `parent.lock` 再启动即可。
+>
+> 另外 `extensions.json` 里的 `version` 不一定跟着 xpi 更新，别拿它判断代码有没有生效——看界面文案或 `Zotero Graph Links:` 日志更可靠。
+
 ## 3. 安装为普通用户
 
-1. 下载 `build/zotero-graph-0.1.0.xpi`；
+1. 下载 `build/zotero-graph-<version>.xpi`；
 2. Zotero → 工具 → 插件 → 齿轮 → Install Add-on From File…；
 3. 完全重启；
 4. 视图菜单出现"生成文献关联图谱…"，条目右键出现同名项。

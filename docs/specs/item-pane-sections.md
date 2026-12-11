@@ -54,10 +54,14 @@ Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-
 ## 4. 状态与切换
 
 - 切换条目**不得残留**上一个条目的内容：`mount*` 时清空容器，异步回调用 token 守卫。
-- 守卫只判 token，不判 `body.isConnected`——面板折叠/重挂时 `isConnected` 会短暂为 `false`，用它做守卫会把正常渲染丢掉。
+- 守卫只判 token，不判 `body.isConnected`——面板折叠/重挂时 `isConnected` 会短暂为 `false`，用它做守卫会把正常渲染丢掉。（`isConnected` 只用于判断 section 实例是否已销毁，见 §5.2。）
 - 两个栏目各自持有 token（`_tokenRefs` / `_tokenNet`），互不干扰。
+- 抓取成功后必须**主动刷新另一栏**，见 §5.2。
+- 折叠摘要：两栏统一显示 `引用 N · 施引 M`（`setSectionSummary`），数字不一致即为不同步。
 
 ## 5. 已知一致性陷阱
+
+### 5.1 图谱窗口 vs 条目面板（同一份缓存，两条路径）
 
 面板走 `loadRelations()`（只 `slim()`），图谱走 `loadNeighborhood()`（走候选池）。两条路径若对同一份缓存做了不同的归一化，就会出现"面板有数据、图谱说没有"。
 
@@ -68,6 +72,20 @@ Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-
 - 图谱侧失败允许用 `rawFromLocalRelations()` 兜底，但**只读不写**。
 
 排查步骤见 [`../troubleshooting.md#e`](../troubleshooting.md#e)。
+
+### 5.2 「引用与施引」vs 「关系图谱」（同一份本地记录，两次独立挂载）
+
+两栏各注册一个 section、各自只在 `mount` / `onItemChange` 读一次 `Relations.get(item)`，token 也各自独立。抓取落盘只重绘列表栏，图谱栏会停在旧 DOM 上——表现为"列表 46 条、图谱说暂无数据"。
+
+约束：
+
+- 抓取成功后必须调 `notifyRelationsChanged()`；
+- 刷新走宿主下发的 `refresh`（**只有 `onInit` 的 props 里有**，其余钩子没有），插件侧封装为 `ZoteroGraph.refreshSection(paneID)`；
+- 拿不到钩子时允许按 `item-pane-custom-section[data-pane="…-network"] [data-type="body"]` 直接重挂，但**只读不写**存储；
+- 内存落后磁盘时用 `Relations.reload()` 强制重读，不要用"重新联网抓一遍"来掩盖。
+
+排查步骤见 [`../troubleshooting.md#j`](../troubleshooting.md#j)。
+
 
 ## 6. 真机验证基线（Zotero 10.0.6）
 
@@ -80,3 +98,19 @@ Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-
 | 主题 | 偏好 2/1/0 切换，`bodyBg` `rgb(30,30,32)`↔`rgb(255,255,255)`，`bracketTags=0`，节点数不变 |
 
 截图：[`../assets/verification/pane-refs2-crop.png`](../assets/verification/pane-refs2-crop.png)、[`pane-net5-crop.png`](../assets/verification/pane-net5-crop.png)、[`final-verify-pane.png`](../assets/verification/final-verify-pane.png)。
+
+### 跨栏刷新真机验证（0.1.1，Zotero 10.0.8）
+
+场景：把 `zotero-graph-relations.json` 临时移走 → 重启（内存里没有记录）→ 两栏都是空态 → 在「引用与施引」点「获取引用数据」。
+
+| 检查项 | 结果 |
+|---|---|
+| 抓取前两栏 | 均为空态；图谱栏文案为新版"该条目还没有关系数据…"并带「重新读取本地数据」按钮 |
+| 空态点「重新读取本地数据」 | 出现"已重新读取本地文件，其中仍没有该条目的记录。"（`Relations.reload()` 生效，不联网） |
+| 抓取完成后（**未切换条目**） | 列表 `引用 26 条 · 施引 20 条`；**图谱栏同时画出**，图例 `左 26 / 右 20`，页脚 `更新于 22:23`（即本次抓取时间） |
+
+截图：[`../assets/verification/pane-net-after-fetch.png`](../assets/verification/pane-net-after-fetch.png)、[`pane-net-empty-reload.png`](../assets/verification/pane-net-empty-reload.png)。
+
+这条场景是关键回归：旧版本在抓取完成后图谱栏仍停在空态，必须切换条目才恢复。
+
+**未在真机确认**：折叠摘要（`setSectionSummary`）的实际显示——折叠态截取时坐标定位反复失败，机制由单测 `both panes show the same summary…` 覆盖，显示效果待下次折叠截图补。
