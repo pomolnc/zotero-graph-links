@@ -2,6 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.3.0] - 2026-12-12
+
+图谱窗口从"只有一种力导向"变成**三种布局**：力导向（默认，不变）、放射状（种子居中，按与种子的距离分环）、时间轴（按年份成列）。两种新布局是**确定性**的——同一份数据、同样的参数，两次排布逐点一致（容差 `1e-9`）。排法规则见 [`docs/specs/layout-modes.md`](docs/specs/layout-modes.md)，"为什么确定性布局不走力引擎"见 [ADR-0008](docs/adr/0008-deterministic-layout-modes.md)。
+
+### 新增
+
+- **`modules/layout-modes.js`（`ZoteroGraphLayoutModes`）**：放射状与时间轴的坐标计算，零 DOM 零 Zotero，闭式规则、无随机、无迭代。放射状用多源 BFS 跳数 + 关联度三档复合半径，沿阿基米德螺旋铺开（弧长间距恒 46px，换档抬圈 64px），孤立节点单独落在最外环带；时间轴按年份升序成列，**缺年份的节点统一进最左列，绝不丢弃**，列宽/行高按列数与最大列密度自适应（56–148 / 64–72），列头年份由 `layout.columns` 驱动。接口见 [`docs/api/layout-modes.md`](docs/api/layout-modes.md)。
+- 图谱窗口工具栏加「布局」下拉框（`force` / `radial` / `timeline`），默认仍是力导向——升级后打开窗口不会发现图变了个样。文案走插件自带 FTL，中英各 9 条，无硬编码。
+- 时间轴列头与列刻度；放射状孤立节点的虚线描边 + 按需出现的图例项。导出 SVG 同步补了 `.zg-node.isolated`、`.zg-column-label`、`.zg-column-tick` 三条样式，否则脱离 `style.css` 打开会丢。
+- `tests/layout-modes.test.mjs`（16 条）与 `tests/xhtml-wellformed.test.mjs`（6 条）。后者是因为本轮踩到"裸布尔属性让整窗白屏"（`<span hidden>` 必须写成 `hidden="hidden"`）——这类错误在 Zotero 里是白屏，不是小瑕疵。
+
+### 变更
+
+- **切布局不清状态**：选中节点、筛选条件、详情面板、主题、缩放全部保留；确定性布局不进 rAF（`render()` 只 `paintLayout(true)` + `fitView()`），切换耗时 300 节点 9.7ms / 7.2ms。
+- **切回力导向从当前坐标续算**：不重置成螺旋初值，形状连续演化过去；只有用户主动点「重新生成布局」才重排。
+- **力参数滑块在确定性模式下禁用并给理由**（"没有物理过程"）：不做"能拖却没反应"。切回力导向时滑块值原样恢复。
+- `setView` 缩放下限 0.25 → 0.05，`fitView` 对确定性布局用 `layout.contentBox`：宁可字小，也不能让用户切完布局自己去找图。
+- 布局模式只存在窗口状态里，**不写偏好**：这是"这次换个角度看看"的临时视图，不是设置。
+
+### 测试
+
+- 全量 **164/164** 全绿；`node --check` 覆盖 `modules/layout-modes.js`、`content/graph.js`、`bench/harness.js`、`bench/run-modes.mjs`、`bootstrap.js`、`modules/core-registry.js`。
+- 耗时（`bench/COMPARISON.md` 同一份报告）：300 节点 放射状 9.7ms / 时间轴 7.2ms，判据是 <200ms；500 节点 13.6 / 12.3ms，四档全部 `全图在视口内`。
+- 真机（Zotero 10.0.6 / Win11 / 本机库 108 节点 399 边）：三布局 × 浅深两套截图、七项交互逐项确认、六份导出件框内自检与浏览器打开核对，见 [`docs/assets/verification/`](docs/assets/verification/README.md) 与其中的 `layout-session.txt`。
+
 ## [0.2.0] - 2026-12-12
 
 图谱窗口撑到 300 节点：300 节点收敛 26.4s → 1.2s，布局仍在跑时拖节点 15.8 → 56.1fps。数字与口径见 `bench/COMPARISON.md`，方案与否决理由见 `docs/specs/graph-performance.md`。

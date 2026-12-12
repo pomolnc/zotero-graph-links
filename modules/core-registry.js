@@ -29,6 +29,8 @@ var ZoteroGraphCore = {
     layout: 'ZoteroGraphLayout',
     // 力导向布局（窗口画布用）；与条目面板的 layout 是两个东西，别混
     force: 'ZoteroGraphForce',
+    // 确定性布局（放射状 / 时间轴），与 force 同形输出，绘制层按 mode 分派
+    layoutModes: 'ZoteroGraphLayoutModes',
     itemPane: 'ZoteroGraphItemPane'
   },
 
@@ -36,7 +38,7 @@ var ZoteroGraphCore = {
   PANEL_REQUIRED: ['cache', 'identity', 'relations', 'openalex', 'layout', 'itemPane'],
   /** 图谱窗口真正依赖的模块（不含 panel 专属的 layout / item-pane）。 */
   WINDOW_REQUIRED: ['cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex',
-    'force'],
+    'force', 'layoutModes'],
 
   root() {
     return (typeof Zotero !== 'undefined' && Zotero) ? Zotero : null;

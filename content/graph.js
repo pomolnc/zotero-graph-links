@@ -17,9 +17,85 @@ var ZoteroGraphUI = {
     drag: null,
     // 力导向参数：滑块实时修改，tick() 每帧读取
     force: { repulsion: 2600, attraction: 0.025, linkDistance: 200 },
+    // 布局模式：force 是默认值，升级后打开窗口不能发现图变了个样
+    layoutMode: 'force',
+    // 切回 force 时要继承的坐标（确定性布局的当前落点）。null 表示重新生成
+    layoutResume: null,
+    // 时间轴列头的 text 元素，applyView 里统一反向缩放
+    columnLabels: null,
+    // FTL 消息束（取不到文案时保持 key，便于诊断，不写死中英文）
+    l10n: null,
     // 布局落位后是否还要自动适应视图（用户自己缩放/平移就作废）
     pendingFit: false,
     alpha: 1
+  },
+
+  /**
+   * 文案全部走插件自带 FTL（locale/{zh-CN,en-US}/zotero-graph.ftl）。
+   *
+   * 为什么不用 data-l10n-id + DOMLocalization：这个窗口是 XHTML chrome 文档，
+   * DOMLocalization 会把带属性式消息的元素 textContent 整体替换，控件里再嵌 span 就被抹掉；
+   * 而且在非 XUL 元素上的行为在 Zotero 各版本不一致。这里直接取消息再写 textContent，
+   * 行为可预期；取不到时保留 key 原文做诊断，绝不写死中英文当兜底。
+   */
+  createLocalization() {
+    const resources = ['zotero-graph.ftl'];
+    try {
+      if (typeof Localization !== 'undefined') return new Localization(resources, true);
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph Links UI: Localization 全局不可用: ' + e);
+    }
+    try {
+      const mod = ChromeUtils.importESModule('resource://gre/modules/Localization.sys.mjs');
+      if (mod && mod.Localization) return new mod.Localization(resources, true);
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph Links UI: 无法导入 Localization.sys.mjs: ' + e);
+    }
+    return null;
+  },
+
+  /** 取一条 FTL 消息的值；取不到返回空串，由调用方决定怎么显示 */
+  text(key) {
+    const bundle = this.state.l10n;
+    if (!bundle) return '';
+    try {
+      const messages = bundle.formatMessagesSync([{ id: key }]);
+      const value = messages && messages[0] && messages[0].value;
+      return value ? String(value) : '';
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph Links UI: 取文案失败 ' + key + ': ' + e);
+      return '';
+    }
+  },
+
+  /**
+   * 把窗口里所有 [data-l10n-id] 元素的文案填上。
+   * 填不到就留 key 本身：按钮上有字可点、也能一眼看出是哪个消息缺了，
+   * 比空白控件（点了没反应）和硬编码中文（英文界面露中文）都好排查。
+   */
+  applyLabels() {
+    this.state.l10n = this.createLocalization();
+    const nodes = document.querySelectorAll('[data-l10n-id]');
+    const missing = [];
+    for (const el of nodes) {
+      const key = el.getAttribute('data-l10n-id');
+      const value = this.text(key);
+      if (value) el.textContent = value;
+      else {
+        // 取不到就退到 key 的末段（zg-layout-radial → layout-radial）：
+        // 既不是硬编码中文也不是硬编码英文，控件上有字可点，还一眼看出缺哪条消息
+        el.textContent = key.replace(/^zg-/, '');
+        missing.push(key);
+      }
+    }
+    if (missing.length) {
+      Zotero.debug('Zotero Graph Links UI: 缺少文案 ' + missing.join(','));
+      this.setStatus('缺少界面文案：' + missing.join(',') + '（检查 locale 与 zotero-graph.ftl）');
+    }
+    return missing;
   },
 
   reportError(message) {
@@ -95,7 +171,8 @@ var ZoteroGraphUI = {
       'seedInput', 'status', 'graph', 'detail', 'zoomIn', 'zoomOut',
       'zoomReset', 'resetView', 'fitView', 'zoomValue',
       'repulsion', 'repulsionValue', 'attraction', 'attractionValue',
-      'linkDistance', 'linkDistanceValue', 'resetForces'];
+      'linkDistance', 'linkDistanceValue', 'resetForces',
+      'layoutMode', 'forcePanel', 'forceHint'];
     for (const id of required) {
       if (!document.getElementById(id)) { this.reportError('缺少 DOM 节点 #' + id); return; }
     }
@@ -118,7 +195,11 @@ var ZoteroGraphUI = {
       document.getElementById('resetView').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
       document.getElementById('fitView').addEventListener('click', () => { this.cancelAutoFit(); this.fitView(); });
       this.bindForceControls();
+      this.bindLayoutControls();
       this.readForces();
+      // 文案必须在绑定之后、首帧之前填：初始化失败时也能看到控件上的字
+      this.applyLabels();
+      this.applyLayoutModeUi();
 
       this.bindGraphEvents();
       this.drawPlaceholder();
@@ -688,6 +769,7 @@ var ZoteroGraphUI = {
     const layout = this.makeLayout(graph);
     this.state.graph = graph;
     this.state.layout = layout;
+    this.state.columnLabels = null;
     // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
     this.state.pendingFit = true;
 
@@ -752,6 +834,7 @@ var ZoteroGraphUI = {
       const level = node.local ? node.local.level : 'missing';
       const group = svgEl('g', {
         class: 'zg-node ' + level + (node.relation === 'seed' ? ' seed' : '')
+          + (node.isolated ? ' isolated' : '')
       });
       group.addEventListener('click', () => {
         if (this.state.suppressClick) { this.state.suppressClick = false; return; }
@@ -787,36 +870,51 @@ var ZoteroGraphUI = {
       return group;
     });
 
+    // 时间轴列头：位置全部来自 layout.columns，这里只负责画
+    this.paintColumnHeaders(layout);
+    this.applyLegend(layout);
+
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
     this.state.timer = null;
-    const startedAt = Date.now();
-    let frames = 0;
-    const tick = () => {
-      this.state.timer = null;
-      frames++;
-      // 拖节点时邻居要实时响应，力循环不能停
-      layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
-      const step = ZoteroGraphForce.tick(layout, this.iterationsPerFrame(layout));
-      // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
-      this.paintLayout(step.moved > 0 || layout.dragging);
-      if (!ZoteroGraphForce.shouldStop(layout) || layout.dragging) {
-        this.state.timer = requestAnimationFrame(tick);
-        return;
-      }
-      Zotero.debug('Zotero Graph Links UI: layout converged in ' + (Date.now() - startedAt)
-        + 'ms, frames=' + frames + ', iterations=' + layout.iterations
-        + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
-      // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
-      // 用户在布局过程中自己缩放过就不动它。
-      if (this.state.pendingFit) {
-        this.state.pendingFit = false;
-        this.fitView();
-      }
-    };
-    this.state.layoutTick = tick;
-    tick();
+    this.state.layoutTick = null;
 
-    this.resetView();
+    if (layout.deterministic) {
+      // 闭式解没有收敛过程：一次画完，直接铺满视图。
+      // 绝不能进 rAF 循环 —— 那就等于在确定性布局里偷偷继续跑力导向。
+      this.paintLayout(true);
+      this.state.pendingFit = false;
+      this.fitView();
+    }
+    else {
+      const startedAt = Date.now();
+      let frames = 0;
+      const tick = () => {
+        this.state.timer = null;
+        frames++;
+        // 拖节点时邻居要实时响应，力循环不能停
+        layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
+        const step = ZoteroGraphForce.tick(layout, this.iterationsPerFrame(layout));
+        // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
+        this.paintLayout(step.moved > 0 || layout.dragging);
+        if (!ZoteroGraphForce.shouldStop(layout) || layout.dragging) {
+          this.state.timer = requestAnimationFrame(tick);
+          return;
+        }
+        Zotero.debug('Zotero Graph Links UI: layout converged in ' + (Date.now() - startedAt)
+          + 'ms, frames=' + frames + ', iterations=' + layout.iterations
+          + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
+        // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
+        // 用户在布局过程中自己缩放过就不动它。
+        if (this.state.pendingFit) {
+          this.state.pendingFit = false;
+          this.fitView();
+        }
+      };
+      this.state.layoutTick = tick;
+      tick();
+
+      this.resetView();
+    }
     if (this.state.selectedId && graph.nodes.some(n => n.id === this.state.selectedId)) {
       this.selectNode(this.state.selectedId);
     }
@@ -826,18 +924,36 @@ var ZoteroGraphUI = {
   },
 
   makeLayout(graph) {
+    const mode = this.state.layoutMode;
+    if (mode === 'radial' || mode === 'timeline') {
+      if (typeof ZoteroGraphLayoutModes === 'undefined') {
+        throw new Error('布局模块未加载：modules/layout-modes.js');
+      }
+      return ZoteroGraphLayoutModes.create(mode, {
+        nodes: graph.nodes,
+        edges: graph.edges,
+        params: this.state.force
+      });
+    }
     if (typeof ZoteroGraphForce === 'undefined') {
       throw new Error('布局模块未加载：modules/force-layout.js');
     }
     // 模型空间与受力尺度都由布局模块按节点数标定：800×600 只是 60 节点档的参考尺寸，
     // 300 个节点挤在同一个框（同一段弦长）里必然糊成一片 —— 那是画面问题，不是算法问题。
     // 力参数按引用传入：滑块改 state.force 立即生效，不必重建布局。
-    return ZoteroGraphForce.create({
+    const spec = {
       nodes: graph.nodes,
       edges: graph.edges,
       params: this.state.force,
       algorithm: 'auto'
-    });
+    };
+    // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重新生成布局」也会被
+    // 这份旧坐标钉住，用户按 R 看不出任何变化。
+    if (this.state.layoutResume && this.state.layoutResume.length) {
+      spec.positions = this.state.layoutResume;
+      this.state.layoutResume = null;
+    }
+    return ZoteroGraphForce.create(spec);
   },
 
   /**
@@ -945,9 +1061,76 @@ var ZoteroGraphUI = {
   reheat(alpha) {
     const layout = this.state.layout;
     if (!layout || !this.state.layoutTick) return;
+    // 确定性布局没有物理过程：加热只会让 shouldStop 判定失效，
+    // 而 tick 又会把闭式解算出来的坐标改掉 —— 那就不再是「确定」的了
+    if (layout.deterministic) return;
     layout.alpha = Math.max(layout.alpha, alpha == null ? 0.85 : alpha);
     if (!this.state.timer) {
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
+    }
+  },
+
+  // ---- 布局模式（力导向 / 放射状 / 时间轴） ----
+
+  bindLayoutControls() {
+    const select = document.getElementById('layoutMode');
+    if (!select) return;
+    // 每次开窗都回到默认值：布局模式是本次看图的角度，不跨窗口记忆
+    select.value = this.state.layoutMode;
+    select.addEventListener('change', () => this.setLayoutMode(select.value));
+    this.applyLayoutModeUi();
+  },
+
+  /**
+   * 切布局。
+   *
+   * 关键一条：切回力导向要把「当前坐标」交给它当初始坐标。力导向的螺旋初值会得到一个
+   * 完全陌生的形状，用户刚在放射状里看到的分布就白看了；从当前坐标接着算，图形是连续
+   * 演化过去的。只有用户自己点「重新生成布局」才回到无初值重排。
+   */
+  setLayoutMode(mode) {
+    if (!ZoteroGraphLayoutModes || !ZoteroGraphLayoutModes.isKnownMode(mode)) return;
+    if (mode === this.state.layoutMode) return;
+    this.state.layoutResume = this.snapshotPositions();
+    this.state.layoutMode = mode;
+    this.applyLayoutModeUi();
+    // 用当前正在显示的图（可能是筛选后的）重排，不回头去读原始图，筛选条件才能保住
+    const graph = this.state.graph || this.state.rawGraph;
+    if (!graph) return;
+    this.render(graph);
+    const key = mode === 'force' ? 'zg-layout-status-force'
+      : (mode === 'radial' ? 'zg-layout-status-radial' : 'zg-layout-status-timeline');
+    const label = this.text(key) || mode;
+    this.setStatus(label + ' · ' + graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边');
+  },
+
+  /** 当前落点，用于切回力导向时续算。带 pinned 一起给，拖过的节点仍然钉着 */
+  snapshotPositions() {
+    const layout = this.state.layout;
+    if (!layout || !layout.nodes || !layout.nodes.length) return null;
+    return layout.nodes.map(n => ({ id: n.id, x: n.x, y: n.y, pinned: !!n.pinned }));
+  },
+
+  /**
+   * 确定性布局下力参数没有意义，禁用并说明原因。
+   * 不做「能拖但没反应」：那比禁用更像 bug。
+   */
+  applyLayoutModeUi() {
+    const deterministic = this.state.layoutMode !== 'force';
+    for (const id of ['repulsion', 'attraction', 'linkDistance', 'resetForces']) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = deterministic;
+    }
+    const panel = document.getElementById('forcePanel');
+    if (panel) panel.classList.toggle('zg-forces-disabled', deterministic);
+    for (const id of ['repulsionValue', 'attractionValue', 'linkDistanceValue']) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('zg-force-value-disabled', deterministic);
+    }
+    const hint = document.getElementById('forceHint');
+    if (hint) {
+      const key = deterministic ? 'zg-force-disabled-hint' : 'zg-force-hint';
+      hint.textContent = this.text(key) || key;
     }
   },
 
@@ -987,13 +1170,20 @@ var ZoteroGraphUI = {
         n.text.setAttribute('y', String((n.r || this.nodeRadius(n)) + fs + 3));
       }
     }
+    // 列头字号反向缩放但夹上限：不夹的话缩到 0.2 倍时字高 55px，会顶出画布
+    if (this.state.columnLabels) {
+      const fs = Math.max(11, Math.min(11 / v.k, 22)).toFixed(2);
+      for (const el of this.state.columnLabels) el.setAttribute('font-size', fs);
+    }
     this.refreshEdgeStyles();
   },
 
   setView(x, y, k) {
     this.state.view.x = x;
     this.state.view.y = y;
-    this.state.view.k = Math.max(0.25, Math.min(6, k));
+    // 下限 0.05 而不是 0.25：时间轴/放射状的大图适应视图时可能要缩到 0.3 以下，
+    // 夹在 0.25 会让「适应视图」失效、图露出视口外。手动缩放的下限仍在 zoomAt 里管。
+    this.state.view.k = Math.max(0.05, Math.min(6, k));
     this.applyView();
   },
 
@@ -1044,14 +1234,27 @@ var ZoteroGraphUI = {
     const layout = this.state.layout;
     if (!layout || !layout.nodes.length) return this.resetView();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const n of layout.nodes) {
-      const r = n.r || this.nodeRadius(n);
-      minX = Math.min(minX, n.x - r - 30);
-      maxX = Math.max(maxX, n.x + r + 30);
-      minY = Math.min(minY, n.y - r - 20);
-      maxY = Math.max(maxY, n.y + r + 30);
+    // 缩放下限：力导向沿用 0.25（节点还在动，再小就没意义）；
+    // 确定性布局自带完整内容范围（含时间轴列头的留白），必须整张装进视口，
+    // 所以下限放得很低 —— 宁可字小，也不能让用户切完布局自己去找图。
+    let floor = 0.25;
+    if (layout.contentBox) {
+      minX = layout.contentBox.minX;
+      minY = layout.contentBox.minY;
+      maxX = layout.contentBox.maxX;
+      maxY = layout.contentBox.maxY;
+      floor = 0.05;
     }
-    const k = Math.max(0.25, Math.min(3, Math.min(800 / Math.max(1, maxX - minX),
+    else {
+      for (const n of layout.nodes) {
+        const r = n.r || this.nodeRadius(n);
+        minX = Math.min(minX, n.x - r - 30);
+        maxX = Math.max(maxX, n.x + r + 30);
+        minY = Math.min(minY, n.y - r - 20);
+        maxY = Math.max(maxY, n.y + r + 30);
+      }
+    }
+    const k = Math.max(floor, Math.min(3, Math.min(800 / Math.max(1, maxX - minX),
       600 / Math.max(1, maxY - minY))));
     this.setView(-((minX + maxX) / 2) * k + 400, -((minY + maxY) / 2) * k + 300, k);
   },
@@ -1086,9 +1289,59 @@ var ZoteroGraphUI = {
     painter.layers.highlight.setAttribute('d', this.edgePath(painter.pathEdges));
   },
 
+  /**
+   * 时间轴列头。位置、列宽、列序全部来自 layout.columns —— 这里不做任何列计算，
+   * 绘制层只负责把布局已经算好的东西画出来。
+   *
+   * 只标首列、末列和 5 的倍数年份：29 列全标的话字会叠成一片，等于没标。
+   * 字号在 applyView 里按 1/k 反向缩放并夹到 22 上限：不夹的话缩到 0.2 倍时
+   * 列头会向上顶出画布。
+   */
+  paintColumnHeaders(layout) {
+    if (!layout || layout.mode !== 'timeline' || !layout.columns || !layout.columns.length) return;
+    const viewport = this.state.viewport;
+    if (!viewport) return;
+    const group = svgEl('g', { class: 'zg-columns' });
+    const labels = [];
+    const lastIndex = layout.columns.length - 1;
+    for (let i = 0; i <= lastIndex; i++) {
+      const column = layout.columns[i];
+      const isUnknown = !!column.unknown;
+      if (!isUnknown && i !== 0 && i !== lastIndex && column.year % 5 !== 0) continue;
+      const text = svgEl('text', {
+        x: String(column.x),
+        y: String(column.top - 14),
+        // 未知列往左写：右边紧邻第一列，往右会压到它的列头
+        'text-anchor': isUnknown ? 'end' : 'middle',
+        'font-size': '11',
+        class: 'zg-column-label' + (isUnknown ? ' unknown' : '')
+      });
+      const label = isUnknown ? this.text('zg-timeline-unknown') : String(column.year);
+      text.textContent = label || '?';
+      group.appendChild(text);
+      labels.push(text);
+      group.appendChild(svgEl('line', {
+        x1: String(column.x), y1: String(column.top - 9),
+        x2: String(column.x), y2: String(column.top - 3),
+        class: 'zg-column-tick' + (isUnknown ? ' unknown' : '')
+      }));
+    }
+    // 垫在最底层：列头在顶部留白里，压在线条之上会显得脏
+    viewport.insertBefore(group, viewport.firstChild);
+    this.state.columnLabels = labels;
+  },
+
+  /** 孤立点图例只在放射状且有孤立节点时出现 —— 时间轴下「孤立」不是观察维度 */
+  applyLegend(layout) {
+    const item = document.querySelector('.zg-legend-isolated');
+    if (!item) return;
+    const show = !!(layout && layout.mode === 'radial'
+      && layout.nodes && layout.nodes.some(n => n.isolated));
+    item.hidden = !show;
+  },
+
   /** 一批线段合成一条 path 的 d：两点坐标各保留 2 位小数（0.005px，肉眼不可见） */
-  edgePath(edges) {
-    if (!edges || !edges.length) return '';
+  edgePath(edges) {    if (!edges || !edges.length) return '';
     let d = '';
     for (const edge of edges) {
       d += 'M' + edge.a.x.toFixed(2) + ' ' + edge.a.y.toFixed(2)
@@ -1390,7 +1643,14 @@ var ZoteroGraphUI = {
       + '.zg-node text{fill:' + fg
       + ';font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}'
       + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4}'
-      + '.zg-node.selected text{font-weight:600}';
+      + '.zg-node.selected text{font-weight:600}'
+      // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
+      + '.zg-node.isolated circle{stroke-dasharray:2 4;stroke-width:2.5}'
+      // 时间轴列头：不在 .zg-node 下，颜色和字体要单独给，否则导出件上是黑字
+      + '.zg-column-label{fill:' + fg
+      + ';font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}'
+      + '.zg-column-label.unknown{font-weight:600}'
+      + '.zg-column-tick{stroke:' + fg + ';stroke-opacity:0.35;stroke-width:1}';
   },
 
   /** 导出用的 SVG 文本：克隆 DOM + 内联样式 + 补背景，与 exportSVG 同一条路径（bench 也调它） */

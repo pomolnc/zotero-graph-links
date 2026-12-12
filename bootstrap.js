@@ -71,6 +71,8 @@ function startup({ id, version, rootURI }, reason) {
     'modules/graph-layout.js',
     // force-layout 是图谱窗口画布的力导向布局（纯算术），必须在 content/graph.js 之前可用
     'modules/force-layout.js',
+    // 放射状 / 时间轴两种确定性布局，与 force-layout 同形输出
+    'modules/layout-modes.js',
     'modules/item-pane.js'
   ];
   for (const modulePath of modules) {
@@ -99,6 +101,7 @@ function startup({ id, version, rootURI }, reason) {
         openalex: typeof ZoteroGraphOpenAlex !== 'undefined' ? ZoteroGraphOpenAlex : null,
         layout: typeof ZoteroGraphLayout !== 'undefined' ? ZoteroGraphLayout : null,
         force: typeof ZoteroGraphForce !== 'undefined' ? ZoteroGraphForce : null,
+        layoutModes: typeof ZoteroGraphLayoutModes !== 'undefined' ? ZoteroGraphLayoutModes : null,
         itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null
       });
       log('core registry published, modules=' + Object.keys(slot.modules).length

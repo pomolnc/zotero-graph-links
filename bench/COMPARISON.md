@@ -44,12 +44,34 @@
 | 300 | 55.4 / 56.4fps | 56.2 / 56.2fps | 3.5 / 3.5MB | 2360 / 1204 | 1159 / 0 | 3 |
 | 500 | 53.3 / 56.6fps | 56.1 / 56.1fps | 4.6 / 18.1MB | 3936 / 2004 | 1935 / 0 | 3 |
 
+## 确定性布局切换耗时（0.3.0 新增：放射状 / 时间轴）
+
+- 运行：`node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes4 --no-shots` · 2026-12-12 · Edg/158.0.4370.61 · 空跑 rAF 35.5fps
+- 口径：一次「切布局」= `ZoteroGraphLayoutModes.create()` + 算坐标 + 写一遍 DOM + `fitView()`，`performance.now()` 前后包住，每档重复 3 次取中位。
+- 和上面的力导向表**不是一回事**：确定性布局不起 tick、不进 rAF（`layout.deterministic === true` 时 `render()` 只 `paintLayout()` 一次），所以耗时是纯计算加一次绘制，与收敛时间无关。
+
+| 节点 | 边 | 放射状 中位 | 时间轴 中位 | 世界尺寸（放射/时间轴） | 切换后缩放 | 全图在视口内 |
+|---:|---:|---:|---:|---|---|---|
+| 60 | 250 | 3.3ms | 2.6ms | 912×912 / 1520×480 | 66% / 53% | ✓ / ✓ |
+| 150 | 605 | 5.8ms | 4.7ms | 1168×1168 / 1744×680 | 51% / 46% | ✓ / ✓ |
+| 300 | 1159 | 9.7ms | 7.2ms | 1424×1424 / 1744×1336 | 42% / 45% | ✓ / ✓ |
+| 500 | 1935 | 13.6ms | 12.3ms | 1680×1680 / 1744×2040 | 36% / 29% | ✓ / ✓ |
+
+判据是 300 节点 <200ms：实测 9.7ms / 7.2ms，余量约 20 倍。同一份数据集早一次单独跑（`results/modes.json`）得 6.9ms，机器负载差异在这个量级，都远低于判据。
+
+三布局的截图与 SVG 在同一份报告里对齐（300 节点 / 1159 边）：
+
+- `bench/shots/modes-300-radial-light.png`、`modes-300-radial-dark.png`
+- `bench/shots/modes-300-timeline-light.png`、`modes-300-timeline-dark.png`
+- 导出件：`bench/results/modes-300-radial.svg`、`modes-300-timeline.svg`
+
 ## 结论
 
 - 300 节点：收敛 26.4s → 1.2s，布局中拖拽 15.8 → 56.6fps（元素 2360 → 1204），达标线是 <2s / ≥45fps。
 - 60 节点也快了（4.9s → 1.9s）：改造前是"277 帧被帧率绑架"，现在按每帧迭代数推进并提前认收敛，不是靠砍质量换的。
 - 500 节点：收敛 52.2s → 1.6s、热拖拽 5.6 → 50.1fps，不崩；峰值堆 4.6 → 18.1MB 是批量 path 的字符串垃圾（驻留堆同为 2.1MB），见"遗留风险"。
 - 无头浏览器 rAF 上限约 56fps，"56fps"就是天花板；真实余量看 500 节点那行（此时已用上四叉树近似）。
+- 确定性布局（0.3.0）不吃帧率：300 节点切换 9.7ms / 7.2ms，500 节点也只要 13.6ms / 12.3ms，四档都 `全图在视口内`。它快不是因为优化，而是因为压根没有迭代过程。
 
 ## 怎么复跑
 
@@ -57,6 +79,13 @@
 node bench/run-browser.mjs --label=before-long   # 需要旧代码：git checkout <改造前 commit> -- content modules
 node bench/run-browser.mjs --label=after
 node bench/report.mjs
+```
+
+确定性布局另有一套装置（同一个 `page.html` / `datasets.js` / `harness.js`，只多一个模式维度）：
+
+```sh
+node bench/run-modes.mjs --sizes=300 --label=modes   # 带截图，出 light/dark 两张 PNG + 一份 SVG
+node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes4 --no-shots   # 只量耗时
 ```
 
 改造前那一档要在旧代码上跑。用工作树最省事，别在主目录 `git checkout` 旧文件（容易忘记切回）：

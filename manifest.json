@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zotero Graph Links",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Generate a Connected Papers-style related-paper graph from a Zotero item.",
   "homepage_url": "https://example.com/zotero-graph",
   "applications": {

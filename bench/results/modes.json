@@ -1,0 +1,66 @@
+{
+  "label": "modes",
+  "engine": "Edg/158.0.4370.61",
+  "ranAt": "2026-12-12T11:50:02.304Z",
+  "ceilingFps": 41.63362410735893,
+  "shots": [
+    "bench\\shots\\modes-300-radial-light.png",
+    "bench\\results\\modes-300-radial.svg",
+    "bench\\shots\\modes-300-radial-dark.png",
+    "bench\\shots\\modes-300-timeline-light.png",
+    "bench\\results\\modes-300-timeline.svg",
+    "bench\\shots\\modes-300-timeline-dark.png"
+  ],
+  "modes": [
+    {
+      "mode": "radial",
+      "nodeCount": 300,
+      "edgeCount": 1159,
+      "medianMs": 6.900000035762787,
+      "runs": [
+        11.6,
+        5.7,
+        6.9
+      ],
+      "world": {
+        "width": 1424,
+        "height": 1424
+      },
+      "zoom": 0.42134831460674155,
+      "fitsViewport": true,
+      "elements": {
+        "total": 1204,
+        "lines": 0,
+        "paths": 3,
+        "groups": 301,
+        "circles": 300,
+        "texts": 300
+      }
+    },
+    {
+      "mode": "timeline",
+      "nodeCount": 300,
+      "edgeCount": 1159,
+      "medianMs": 10.800000011920929,
+      "runs": [
+        10.8,
+        8.7,
+        11.8
+      ],
+      "world": {
+        "width": 1744,
+        "height": 1336
+      },
+      "zoom": 0.4491017964071856,
+      "fitsViewport": true,
+      "elements": {
+        "total": 1221,
+        "lines": 8,
+        "paths": 3,
+        "groups": 302,
+        "circles": 300,
+        "texts": 308
+      }
+    }
+  ]
+}

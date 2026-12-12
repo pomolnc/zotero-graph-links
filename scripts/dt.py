@@ -9,6 +9,7 @@
   python dt.py shot <输出png> [x y w h]  整屏或指定区域截图
   python dt.py click <x> <y> [--double] 屏幕坐标（物理像素）单击/双击
   python dt.py wheel <x> <y> <n>         在 (x,y) 处滚轮，正数向上、负数向下
+  python dt.py drag <x1> <y1> <x2> <y2>  按下左键从起点拖到终点（拖拽平移/拖节点）
   python dt.py type "<文本>"             以 Unicode 键入（支持中文）
   python dt.py key <KEY> [<KEY> ...]     发送按键，如 CTRL+L / CTRL+V / ENTER / TAB
 """
@@ -125,6 +126,23 @@ def click(x, y, double=False, settle=0.18, right=False):
         user32.mouse_event(up, 0, 0, 0, 0)
         if double:
             time.sleep(0.06)
+    time.sleep(settle)
+
+
+def drag(x1, y1, x2, y2, steps=14, settle=0.3):
+    """按下左键从 (x1,y1) 拖到 (x2,y2) 再松开。用于验证"拖拽平移/拖拽节点"。"""
+    user32.SetCursorPos(int(x1), int(y1))
+    time.sleep(0.15)
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    time.sleep(0.1)
+    for i in range(1, steps + 1):
+        user32.SetCursorPos(
+            int(x1 + (x2 - x1) * i / steps),
+            int(y1 + (y2 - y1) * i / steps),
+        )
+        time.sleep(0.02)
+    time.sleep(0.12)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
     time.sleep(settle)
 
 
@@ -278,6 +296,9 @@ def main(argv):
     elif cmd == 'wheel':
         wheel(int(argv[2]), int(argv[3]), int(argv[4]))
         print('wheel', argv[2], argv[3], argv[4])
+    elif cmd == 'drag':
+        drag(int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5]))
+        print('dragged', argv[2], argv[3], '->', argv[4], argv[5])
     elif cmd == 'active':
         hwnd = user32.GetForegroundWindow()
         n = user32.GetWindowTextLengthW(hwnd)

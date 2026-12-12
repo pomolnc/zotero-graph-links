@@ -105,6 +105,7 @@ function allModules(relations, cache) {
     openalex: { kind: 'openalex' },
     layout: { kind: 'layout' },
     force: { kind: 'force-layout' },
+    layoutModes: { kind: 'layout-modes' },
     itemPane: { kind: 'item-pane' }
   };
 }

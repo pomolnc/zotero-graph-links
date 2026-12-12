@@ -20,5 +20,19 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `perf-real-export-status.png` | 0.2.0 导出落盘：状态栏回显 `已导出：D:\Zotero\export\zotero-graph.svg`（不再依赖系统对话框） |
 | `perf-real-svg-in-browser.png` | 0.2.0 导出件用浏览器单独打开：矢量、连线可见、深色底浅字、与屏幕一致 |
 | `perf-session.txt` | 0.2.0 真机会话摘录：抓取审计日志 `init/save ok items=4`、图谱统计、导出文件大小与 SVG 元素计数、环境限制说明 |
+| `layout-radial-light.png` | 0.3.0 放射状（浅色）：种子居中 58%，同心环完整在框内，力参数四控件灰掉并有提示，状态栏回显「放射状布局（种子居中，按跳数与关联度分环）」 |
+| `layout-radial-light-zoom-pan.png` | 0.3.0 放射状浅色下滚轮 58% → 81% + 空白处拖拽平移：环心随指针位移，标签不糊 |
+| `layout-timeline-light.png` | 0.3.0 时间轴（浅色）：49%，列头 1993/2005/2010/2015/2020/2025/2026，状态栏「时间轴布局（按年份成列，未知年份在最左）」 |
+| `layout-force-light.png` | 0.3.0 切回力导向（浅色）：滑块恢复可用、状态栏「力导向布局（从当前坐标续算）」，形状接在离开时的坐标上继续收敛 |
+| `layout-radial-dark.png` | 0.3.0 放射状（深色）：切换后选中态与详情面板不掉（面板仍是切之前那条文献） |
+| `layout-timeline-dark.png` | 0.3.0 时间轴（深色）：Tab 选节点后按 F 适应视图，整张图落在视口内 |
+| `layout-force-dark.png` | 0.3.0 力导向（深色）：三个布局来回切完再回来，滑块提示文案换回「拖动滑块即时重算并解除已固定节点」 |
+| `layout-radial-dark-zoom-pan.png` | 0.3.0 深色下缩放 + 平移：同心环偏心位移，证明平移不是重排 |
+| `layout-dblclick-opens-item.png` | 0.3.0 放射状下双击种子节点：Zotero 主窗前置并定位到该条目（双击打开在三布局下走同一条命中逻辑） |
+| `layout-export-light-radial-in-browser.png` | 0.3.0 浅色放射状导出件用浏览器单独打开：#ffffff 底、深字、同心环与屏幕一致、无裁切 |
+| `layout-export-dark-radial-in-browser.png` | 0.3.0 深色放射状导出件同上（深底浅字，`background` 由 `exportSvgString` 补的 `<rect>` 提供） |
+| `layout-export-dark-timeline-in-browser.png` | 0.3.0 深色时间轴导出件：列头年份在最外环外侧仍可读，`zg-column-label` 样式随导出件内联 |
+| `layout-export-light-status.png` / `layout-export-dark-status.png` | 0.3.0 导出落盘回显（`已导出：D:\Zotero\export\zotero-graph-N.svg`），浅深各一条 |
+| `layout-session.txt` | 0.3.0 真机会话摘录：外观浅/深切换与还原（`browser.theme.toolbar-theme`）、三布局状态栏回显逐条核对、七项交互逐项结果、六份导出件的框内自检（k 与节点包围盒）、浏览器打开核对、两条需要说明的口径 |
 
 采集脚本见 `scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。

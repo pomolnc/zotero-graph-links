@@ -6,8 +6,10 @@
 <!-- 与图谱窗口同一份样式：边宽/虚线/非缩放描边都靠它，去掉就不是同一个渲染 -->
 <link rel="stylesheet" href="../content/style.css"/>
 <style>
-  html, body { margin: 0; padding: 0; background: #fff; }
-  #stage { position: relative; width: 1240px; height: 800px; border: 1px solid #ddd; overflow: hidden; }
+  /* 背景跟随插件令牌：写死 #fff 时深色主题会把标签变成浅色、压在白底上看不见，
+     拍出来的「深色截图」其实是一张白底浅字图。light 档 --zg-bg 就是 #fff，不影响旧基线。 */
+  html, body { margin: 0; padding: 0; background: var(--zg-bg, #fff); color: var(--zg-fg, #1a1a1a); }
+  #stage { position: relative; width: 1240px; height: 800px; border: 1px solid var(--zg-border, #ddd); overflow: hidden; background: var(--zg-bg, #fff); }
   #detail { display: none; }
 </style>
 <script>
@@ -23,6 +25,7 @@
 </script>
 <script src="../modules/similarity.js"></script>
 <script src="../modules/force-layout.js"></script>
+<script src="../modules/layout-modes.js"></script>
 <script src="../content/graph.js"></script>
 <script src="datasets.js"></script>
 <script src="harness.js"></script>

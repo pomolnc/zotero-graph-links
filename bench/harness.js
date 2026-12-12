@@ -217,6 +217,84 @@ window.ZoteroGraphBenchHarness = {
     return hot;
   },
 
+  /**
+   * 量确定性布局的切换耗时。
+   *
+   * 口径：从 render() 调用到它返回的墙钟。确定性布局没有收敛过程，render 内部
+   * 同步完成「算坐标 → 写 DOM → 适应视图」，所以这个数字就是用户点下拉后等的那一下。
+   * 三次取中位，与收敛时间同一口径（都是中位数而不是最好成绩）。
+   */
+  prepareModes(graph, mode) {
+    const UI = window.ZoteroGraphUI;
+    UI.state.rawGraph = graph;
+    UI.state.drag = null;
+    UI.state.layoutMode = mode;
+    // bench 页没有 FTL：塞一个最小消息束，免得时间轴列头全变成「?」看不出是哪一列
+    UI.state.l10n = {
+      formatMessagesSync: items => items.map(it => ({
+        value: it.id === 'zg-timeline-unknown' ? 'year unknown' : it.id
+      }))
+    };
+    return UI;
+  },
+
+  async measureMode(graph, mode, runs) {
+    const UI = this.prepareModes(graph, mode);
+    const count = runs || 3;
+    const times = [];
+    for (let i = 0; i < count; i++) {
+      const t0 = performance.now();
+      UI.render(graph);
+      times.push(performance.now() - t0);
+    }
+    // 等待一帧，让截图/序列化拿到真正落盘后的画面
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const layout = UI.state.layout;
+    const box = layout.contentBox || {};
+    return {
+      mode,
+      nodeCount: graph.nodes.length,
+      edgeCount: graph.edges.length,
+      medianMs: this.median(times),
+      runs: times.map(t => Math.round(t * 10) / 10),
+      world: { width: layout.width, height: layout.height },
+      zoom: UI.state.view.k,
+      // 适应视图后整张图是否真的都在视口里：只要有一个角跑出去，截图就是骗人的
+      fitsViewport: (() => {
+        const k = UI.state.view.k;
+        const v = UI.state.view;
+        const left = box.minX * k + v.x;
+        const top = box.minY * k + v.y;
+        const right = box.maxX * k + v.x;
+        const bottom = box.maxY * k + v.y;
+        return left >= -1 && top >= -1 && right <= 801 && bottom <= 601;
+      })(),
+      elements: this.countElements()
+    };
+  },
+
+  /** 三模式各出一张图，附带把 SVG 文本取回来 */
+  async shootMode(graph, mode, theme) {
+    const UI = this.prepareModes(graph, mode);
+    await this.setTheme(theme);
+    UI.render(graph);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const layout = UI.state.layout;
+    return {
+      mode,
+      theme,
+      zoom: UI.state.view.k,
+      world: { width: layout.width, height: layout.height },
+      columns: layout.columns ? layout.columns.length : 0,
+      isolated: layout.nodes ? layout.nodes.filter(n => n.isolated).length : 0,
+      svg: this.serializeSvg(),
+      rect: (() => {
+        const r = document.getElementById('stage').getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      })()
+    };
+  },
+
   /** 强制 GC 后的驻留堆：排除新生代垃圾，用于"真占了多少" */
   steadyHeapMB() {
     if (typeof window.gc === 'function') window.gc();

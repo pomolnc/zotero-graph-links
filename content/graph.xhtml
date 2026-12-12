@@ -20,6 +20,14 @@
       <button id="resetBtn" type="button">重新生成布局</button>
       <button id="resetView" type="button">重置视图</button>
       <button id="fitView" type="button">适应视图</button>
+      <!-- 布局模式：文案全部由 graph.js 从 FTL 填入（data-l10n-id 指消息 id），
+           这里不写文字，避免中英各硬编码一份 -->
+      <label for="layoutMode" data-l10n-id="zg-layout-label"></label>
+      <select id="layoutMode">
+        <option value="force" data-l10n-id="zg-layout-force"></option>
+        <option value="radial" data-l10n-id="zg-layout-radial"></option>
+        <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
+      </select>
     </div>
 
     <div class="zg-filters">
@@ -41,7 +49,7 @@
       <button id="clearFilterBtn" type="button">清除</button>
     </div>
 
-    <div class="zg-forces">
+    <div class="zg-forces" id="forcePanel">
       <label for="repulsion">排斥力 <span id="repulsionValue">2600</span></label>
       <input id="repulsion" type="range" min="200" max="8000" step="100" value="2600"/>
       <label for="attraction">吸引力 <span id="attractionValue">0.025</span></label>
@@ -49,7 +57,8 @@
       <label for="linkDistance">连线目标长度 <span id="linkDistanceValue">200</span></label>
       <input id="linkDistance" type="range" min="60" max="360" step="10" value="200"/>
       <button id="resetForces" type="button">重置力参数</button>
-      <span class="zg-force-hint">拖动滑块即时重算并解除已固定节点；调整力参数后该节点重新参与布局</span>
+      <!-- 这行提示随布局模式切换（力导向 / 确定性布局两套说法），所以文字也走 FTL -->
+      <span class="zg-force-hint" id="forceHint" data-l10n-id="zg-force-hint"></span>
     </div>
 
     <div class="zg-main">
@@ -82,6 +91,9 @@
         <span><i class="zg-swatch ok"></i>库内</span>
         <span><i class="zg-swatch amb"></i>疑似</span>
         <span><i class="zg-swatch miss"></i>未收录</span>
+        <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
+             这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
+        <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
         <span>节点大小 ∝ 与种子关联度（越大越相关）</span>
       </div>
     </div>
