@@ -27,6 +27,8 @@
 | 离线 `demo.html` 有节点但一条连线都没有 | [§H](#h) |
 | 「引用与施引」有数据，「关系图谱」却说暂无关系数据 | [§J](#j) |
 | 抓到的引用/施引数据在重读或重启后全部丢失 | [§K](#k) |
+| 面板抓了 A，打开图谱窗口抓 B，关窗后 A 的数据不见了 | [§L](#l) |
+| 图谱窗口提示「插件核心未登记」/「模块缺失」 | [§L](#l) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -344,7 +346,7 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 
 `init items=N` 的 N 比你预期少 → 文件早就被覆盖了；完全看不到 `init` 行 → 插件没加载或版本不对。
 
-**根因**：`modules/relations.js` 被加载进**两个互不相干的全局**：
+**根因**：`modules/relations.js` 被加载进**两个互不相干的全局**（0.1.2 及更早）：
 
 - `bootstrap.js` → 插件作用域（条目面板用它）；
 - `content/graph.xhtml` 的 boot 脚本 → `Services.scriptloader.loadSubScript(root + file, window)`，**每个图谱弹窗一份**。
@@ -374,3 +376,33 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 **验证**：`tests/relations-persist.test.mjs` —— 用同一个假磁盘 + 两个独立 vm context 模拟插件作用域与弹窗，覆盖跨实例合并、删除传播、写失败标记、并发 init、坏文件保留内存数据。
 
 **已知边界**：合并写能处理同进程多副本；若同时开两个 Zotero 进程写同一 profile（极少见），原子写保证文件不损坏，但仍是后写者胜。`removed` 目前不自动清理，单条目一条记录，量级可忽略。
+
+**根因已在 0.1.3 消除**：共享模块只由 `bootstrap.js` 加载一次，引用登记在 `Zotero.__zoteroGraph`，图谱窗口绑定同一批引用（[ADR-0007](adr/0007-single-instance-module-registry.md)）。上面那张表里的护栏**保留**，但它们不再是主防线——现在进程里根本不存在第二份 `relations`。判断是否真的单例：启动日志里 `core registry published, modules=8`，且 `zotero-graph-relations.log` 整个会话只出现一次 `init items=`。如果反复出现 `init` 行，说明还有第二条加载路径，按 [§L](#l) 排查。
+
+<a id="l"></a>
+## L. 面板抓 A、图谱窗口抓 B，关窗后 A 的数据消失 / 窗口提示「插件核心未登记」
+
+**症状**：对条目 A 在面板里抓完引用数据，打开图谱窗口对条目 B 抓一次，关掉窗口回到面板，A 的列表和图谱空了（或重读后只剩 B）。0.1.2 报的就是这个。
+
+> 与 [§K](#k) 的区别：§K 是"写盘互相覆盖"，看磁盘能看出少了条目；这一条是**内存视图分叉**——磁盘可能完全正确，但面板手里那份 `relations` 对象里没有窗口写的条目，窗口那份也没有面板写的，界面上看着就像"丢了"。
+
+**根因（已修）**：插件作用域与每个图谱窗口的 `window` 是两个全局。旧代码在 `content/graph.xhtml` 的 boot 脚本里又把 `modules/*.js` `loadSubScript` 了一遍，同进程出现两份 `cache` / `relations`，各自的 `memory` / `data` / 写队列互不可见；写盘侧的合并只保证"文件里都有"，保证不了"面板立刻看得见"。
+
+**0.1.3 的做法**（见 [ADR-0007](adr/0007-single-instance-module-registry.md)）：
+
+| 环节 | 做法 |
+|---|---|
+| 加载 | `bootstrap.js` 加载 `modules/core-registry.js` + 全部共享模块，**只此一处** |
+| 登记 | `ZoteroGraphCore.publish(Zotero, {cache, relations, …})` → `Zotero.__zoteroGraph` |
+| 窗口 | `content/graph-boot.js`：`slot.core.bind(window, slot)` 挂上同一批引用，再只加载 `content/graph.js` |
+| 缺失 | 缺槽位/缺模块 → 窗口 `#bootStatus` 显示「插件核心未登记…」或「模块缺失：xxx」，**不回退到逐个加载** |
+| 清槽 | `shutdown` 先关窗再 `clear(Zotero.__zoteroGraph)`，禁用再启用拿到新对象 |
+
+**排查顺序**：
+
+1. 启动日志有没有 `core registry published, modules=8`？没有 → `modules/core-registry.js` 没加载或 `startup` 提前失败，看 `module load failed`。
+2. 有 `missing=` → 对应模块加载失败，按路径查 `module load failed`。
+3. 窗口横幅写「模块登记表版本不匹配」→ profile 里还是旧版 xpi 的 `graph-boot.js` 配新版 `bootstrap.js`（或反之），重装 xpi 并完全重启。
+4. 仍然丢数据 → 看 `<profile>/zotero-graph-relations.log` 是否出现多次 `init items=`；多次说明还有别处 `loadSubScript` 了 `modules/*.js`，`grep -rn "loadSubScript" --include=*.js --include=*.xhtml .` 应当只剩 `bootstrap.js` 与 `content/graph-boot.js`（后者只加载 `content/graph.js`）。
+
+**验证**：`tests/module-registry.test.mjs`（跨作用域同一引用、一侧写入另一侧零延迟可见、缺失报错、publish 覆盖、clear、NAMES 完整性）与 `tests/graph-boot.test.mjs`（只加载视图控制器、各失败分支文案）。

@@ -26,7 +26,9 @@
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**分层的理由**：条目面板在主窗口进程里同步渲染，图谱窗口是独立 chrome 文档，两者必须共用同一套服务层与持久层，否则"面板有数据、图谱说没有"这类不一致会反复出现（真实踩过，见 `troubleshooting.md#e`）。所以业务逻辑一律放 `modules/`，两个 UI 只负责渲染。
+**分层的理由**：条目面板在主窗口进程里同步渲染，图谱窗口是独立 chrome 文档，两者必须共用同一套服务层与持久层，否则"面板有数据、图谱说没有"这类不一致会反复出现（真实踩过，见 `troubleshooting.md#e`、`#k`）。所以业务逻辑一律放 `modules/`，两个 UI 只负责渲染。
+
+**"共用"不只是同一段代码，而是同一个对象**：`modules/` 下的共享模块只由 `bootstrap.js` 加载一次，引用登记在 `Zotero.__zoteroGraph`（见 [`modules/core-registry.js`](api/core-registry.md)）；图谱窗口绑定引用，不加载第二份。否则 `cache.memory` / `relations.data` 会各有两份，先抓的数据在别处操作后就会"消失"（[ADR-0007](adr/0007-single-instance-module-registry.md)）。
 
 ## 2. 两条数据流
 
@@ -35,7 +37,10 @@
 ```
 main.js#openGraphForSelection / openGraph
   → window.openDialog(chrome://zotero-graph/content/graph.xhtml, args{items, autoBuild, scriptRoot})
-  → graph.xhtml boot: 校验 Zotero/Services → loadSubScript(cache, identity, relations, openalex, similarity, graph.js)
+  → graph.xhtml: <script src="graph-boot.js">
+      → 取 Zotero.__zoteroGraph（bootstrap 登记的槽位）
+      → core.bind(window, slot)              // 挂上同一批模块引用，不加载模块文件
+      → loadSubScript(content/graph.js)      // 唯一按窗口加载的脚本
   → ZoteroGraphUI.init(args)
       → autoBuild ? build() : drawPlaceholder()
 
@@ -93,6 +98,8 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | `item-pane.js` | `cache`、`identity`、`openalex`、`relations` | `main.js`（栏目注册后的回调） |
 | `graph.js` (`ZoteroGraphUI`) | 除 `item-pane` 外全部服务层 | 图谱窗口 |
 | `main.js` (`ZoteroGraph`) | `item-pane`（栏目） | `bootstrap.js` |
+| `core-registry.js` (`ZoteroGraphCore`) | 无（只读写 `Zotero` 上的槽位） | `bootstrap.js`（publish）、`content/graph-boot.js`（bind） |
+| `content/graph-boot.js` | `ZoteroGraphCore`、`graph.js` | `content/graph.xhtml` |
 
 `similarity.js` 刻意保持零依赖：构图算法是唯一能用 `node --test` 真跑的部分，任何 Zotero API 触碰都会让它不可测。
 
@@ -105,7 +112,7 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | 引用/施引存储 | profile 下单个 JSON，按条目分桶 | [ADR-0003](adr/0003-relations-json-storage.md) |
 | 主题 | 图谱窗口自带 `--zg-*` 令牌，读外观偏好 | [ADR-0004](adr/0004-self-contained-theme-tokens.md) |
 | 相似度 | IDF 加权 Jaccard 近似共引/耦合 | [ADR-0005](adr/0005-idf-weighted-jaccard.md) |
-| 模块加载 | bootstrap 预加载 + 弹窗内二次加载 | [ADR-0006](adr/0006-module-loading-strategy.md) |
+| 模块加载 | bootstrap 加载一次 + 窗口绑定同一引用（不再二次加载） | [ADR-0007](adr/0007-single-instance-module-registry.md)（取代 [ADR-0006](adr/0006-module-loading-strategy.md)） |
 
 ## 5. 边界与不做的事
 

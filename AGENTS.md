@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 68/68） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 125/125） |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
 | 打包并部署到本机 profile | `sh scripts/deploy.sh` |
 | 单文件语法检查 | `node --check main.js`（`modules/*.js`、`content/graph.js` 同理） |
@@ -36,10 +36,11 @@
 | 路径 | 职责 | 不负责 |
 |---|---|---|
 | `manifest.json` | 插件元数据、版本上下限 | — |
-| `bootstrap.js` | install/startup/shutdown 生命周期、`registerChrome`、预加载 `modules/*`、注册/注销条目面板栏目、退出清理 | 业务逻辑 |
+| `bootstrap.js` | install/startup/shutdown 生命周期、`registerChrome`、**唯一**的 `modules/*` 加载点、`ZoteroGraphCore.publish`、注册/注销条目面板栏目、退出清理 | 业务逻辑 |
 | `main.js` | `ZoteroGraph`：视图菜单与条目右键菜单注入、显示/禁用规则、`ItemPaneManager` 注册、打开图谱窗口 | 网络与构图 |
 | `prefs.js` | `extensions.zotero-graph.*` 默认值 | 运行时读写 |
-| `content/graph.xhtml` | 独立图谱窗口 UI + 内联 boot 脚本（校验 Zotero/Services → `loadSubScript` 模块 → `ZoteroGraphUI.init`） | 业务计算 |
+| `content/graph.xhtml` | 独立图谱窗口 UI；只引 `graph-boot.js`，不再自己加载模块 | 业务计算 |
+| `content/graph-boot.js` | 窗口启动器：取 `Zotero.__zoteroGraph` → `bind(window)` → 加载 `content/graph.js` | 模块加载与绑定 |
 | `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放、导出、主题 | 数据抓取细节 |
 | `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
 | `content/preferences.xhtml\|.js` | 设置面板 | — |
@@ -50,6 +51,7 @@
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
 | `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染 | 抓取决策 |
+| `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
@@ -59,6 +61,7 @@
 ## 4. 编码约定
 
 - **无模块系统**：每个文件用 `var ZoteroGraphXxx = { ... }` 挂到插件作用域全局，跨文件靠全局名直接调用。不要引入 `import`/`export`/`require`。
+- **模块只加载一次**：`bootstrap.js` 加载 `modules/*.js` 并 `ZoteroGraphCore.publish` 到 `Zotero.__zoteroGraph`；图谱窗口只 `bind` 同一批引用。**不要在任何窗口/XHTML 里 `loadSubScript` 一个 `modules/*.js`**——那会造出第二份带状态的副本（见 ADR-0007）。
 - 缩进 2 空格、单引号、行尾分号；对象内方法用简写 `name(args) {}`。
 - 异步统一 `async/await`；对外 API 抛 `Error`，UI 层 `try/catch` 后把文案写到**可见横幅**（`#canvasBanner` / 栏目 `status`），不要只写 debug 日志。
 - 日志统一 `Zotero.debug('Zotero Graph Links: ' + msg)`，新日志沿用该前缀，便于 `grep` 定位阶段。
@@ -82,6 +85,8 @@
 9. **不要放宽版本上限**：`strict_min_version=10.0`、`strict_max_version=10.0.*`，发布版会拒绝 `99.*` 或缺失上限；`update.json` 必须与 `manifest.json` 一致。
 10. **不要在提交前留调试探针**：临时 `window.__dbg`、计数器、改过的 `browser.theme.*` 偏好都要清空/还原。
 11. **不要只改源码不部署**：本机验证必须 `sh scripts/deploy.sh` + 完全重启 Zotero，源码改了不等于运行时改了。
+12. **不要在窗口里加载 `modules/*.js`**：共享模块由 `bootstrap.js` 单点加载并登记，窗口只用 `ZoteroGraphCore.bind` 绑定引用。加载第二份会让 `cache`/`relations` 各有一份内存，数据看起来「凭空消失」。
+13. **不要把 `content/graph.js` 的 UI 状态挂到共享模块上**：它按窗口实例化，共享模块会被多个窗口共用，挂 DOM 引用会在关窗后残留。
 
 ## 6. 文档管理
 

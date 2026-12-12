@@ -1,7 +1,9 @@
 # ADR-0006：`bootstrap.js` 预加载模块 + 弹窗内二次 `loadSubScript`
 
-- 状态：已采纳（2026-12）
+- 状态：已被 [ADR-0007](0007-single-instance-module-registry.md) 取代（2026-12-12）
 - 相关：`bootstrap.js#startup`、`content/graph.xhtml` 的 boot 脚本
+
+> 保留本文是为了留下「为什么当初会重复加载」的来路。它描述的「两处都加载」正是双实例的源头，不要照此实现。
 
 ## 背景
 

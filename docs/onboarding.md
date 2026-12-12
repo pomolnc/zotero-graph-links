@@ -72,11 +72,23 @@ zotero -ZoteroDebugText -jsdebugger      # 若该构建含 devtools
 | `module load failed <path>` | 模块加载 |
 | `menu item added` | 菜单注入 |
 | `openGraph dialog=` | 打开图谱窗口 |
+| `core registry published, modules=N` | 模块登记完成（`missing=` 会在缺模块时出现） |
+| `dialog boot: modules bound:` | 窗口绑定了共享模块引用 |
 | `dialog boot: init ok` | 弹窗引导完成 |
+| `dialog boot: failed:` | 弹窗引导失败（原因同时写在窗口 `#bootStatus`） |
 | `build clicked` → `seed=` → `neighborhood candidates=` → `graph nodes=… edges=…` | 生成流程 |
 | `Zotero Graph Links UI error:` | 渲染异常 |
 
 各关键字的含义与处理见 [`troubleshooting.md`](troubleshooting.md#f)。
+
+### 5.1 图谱窗口不能单独打开调试
+
+自 2026-12 起，图谱窗口的脚本**不再自己加载 `modules/*.js`**：它从 `bootstrap.js` 登记的 `Zotero.__zoteroGraph` 槽位里取同一批模块引用。因此：
+
+- 不能用 `file://` 或直接 `zotero -chrome chrome://zotero-graph/content/graph.xhtml` 单独打开调 UI——槽位不存在，窗口只会显示「插件核心未登记…」。这是**有意的硬失败**，回退到逐个加载会把双实例问题重新引进来。
+- 调 UI 的正确姿势：`sh scripts/deploy.sh` → 完全重启 Zotero → 从视图菜单或条目右键打开窗口。
+- 只改 `content/graph.js` / `content/style.css` 时，仍可只重启 Zotero（不需要重新打包），但插件必须处于启用状态。
+- 只想验证纯计算（`similarity` / `graph-layout`）时不需要 Zotero：`npm test` 直接跑。
 
 ## 6. 真机视觉验证脚本
 

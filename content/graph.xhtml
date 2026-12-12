@@ -89,60 +89,12 @@
     <div id="status" class="zg-status">就绪</div>
   </div>
 
-  <script><![CDATA[
-  (function () {
-    function fail(message) {
-      const box = document.getElementById('bootStatus');
-      if (box) {
-        box.textContent = '图谱窗口初始化失败：' + message;
-        box.className = 'zg-boot zg-boot-error';
-      }
-      const status = document.getElementById('status');
-      if (status) status.textContent = '初始化失败：' + message;
-      try { Zotero.debug('Zotero Graph Links dialog boot failed: ' + message); } catch (e) {}
-    }
-
-    try {
-      if (typeof Zotero === 'undefined' || typeof Services === 'undefined') {
-        fail('Zotero/Services 未注入（include.js 未加载）');
-        return;
-      }
-      const args = (window.arguments && window.arguments[0]) || {};
-      const fallbackRoot = (typeof ZoteroGraph !== 'undefined' && ZoteroGraph.rootURI) || '';
-      // 脚本必须用文件/插件根路径加载；chrome 包只注册了 content provider。
-      const root = args.scriptRoot || args.rootURI || fallbackRoot;
-      if (!root) { fail('缺少插件根路径 scriptRoot/rootURI'); return; }
-      Zotero.debug('Zotero Graph Links dialog boot: root=' + root);
-
-      const files = [
-        'modules/cache.js',
-        'modules/identity.js',
-        'modules/relations.js',
-        'modules/similarity.js',
-        'modules/semantic-scholar.js',
-        'modules/openalex.js',
-        'content/graph.js'
-      ];
-      for (const file of files) {
-        try {
-          Services.scriptloader.loadSubScript(root + file, window);
-          Zotero.debug('Zotero Graph Links dialog boot: loaded ' + file);
-        }
-        catch (e) {
-          fail('加载 ' + file + ' 失败：' + e);
-          return;
-        }
-      }
-      if (typeof ZoteroGraphUI === 'undefined') { fail('graph.js 未定义 ZoteroGraphUI'); return; }
-      ZoteroGraphUI.init(args);
-      Zotero.debug('Zotero Graph Links dialog boot: init ok');
-      const box = document.getElementById('bootStatus');
-      if (box) box.remove();
-    }
-    catch (e) {
-      fail(String(e && e.message ? e.message : e));
-    }
-  })();
-  ]]></script>
+  <!--
+    启动逻辑在 graph-boot.js：它只把 bootstrap 登记好的模块引用挂到本窗口，
+    再加载 content/graph.js。**这里不能再 loadSubScript modules/*.js** ——
+    那样每个窗口都会造出第二份 cache/relations，两份内存表互不可见，
+    0.1.2 "先抓的数据在别处操作后就没了" 就是这么来的。
+  -->
+  <script src="graph-boot.js"></script>
 </body>
 </html>

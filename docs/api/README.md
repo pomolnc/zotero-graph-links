@@ -5,6 +5,7 @@
 | 全局对象 | 文件 | 层 |
 |---|---|---|
 | `ZoteroGraph` | `main.js` | 入口层（菜单/栏目/开窗） |
+| `ZoteroGraphCore` | `modules/core-registry.js` | 引导层（进程级模块登记表，无状态） |
 | `ZoteroGraphUI` | `content/graph.js` | 窗口层（图谱窗口控制器） |
 | `ZoteroGraphItemPane` | `modules/item-pane.js` | 面板层 |
 | `ZoteroGraphOpenAlex` | `modules/openalex.js` | 服务层（默认数据源） |
@@ -20,6 +21,8 @@
 ## 依赖关系
 
 ```
+bootstrap ──> core-registry.publish ──> Zotero.__zoteroGraph
+graph-boot ─> core-registry.bind   ──> 图谱窗口 window（同一批引用）
 main.js ──> item-pane ──> cache, identity, openalex, relations, graph-layout
 graph-ui ─> cache, identity, openalex, s2, similarity, relations
 openalex ─> cache
@@ -27,8 +30,14 @@ s2       ─> cache, identity
 similarity, relations ─> 无业务依赖
 ```
 
-无环。零 Zotero 依赖的模块（`similarity.js`、`identity.js`、`graph-layout.js`）能在 `node --test` 下裸跑；
+无环。零 Zotero 依赖的模块（`similarity.js`、`identity.js`、`graph-layout.js`、`core-registry.js`）能在 `node --test` 下裸跑；
 `item-pane.js` 依赖 DOM，用 `tests/helpers/pane-harness.mjs` 的桩 DOM 也能测，不需要开 Zotero。
+
+## 加载规则（2026-12 起）
+
+**共享模块只由 `bootstrap.js` 加载一次**，登记到 `Zotero.__zoteroGraph`；图谱窗口用 `modules/core-registry.js` 的 `bind()` 复用同一批引用，**不再 `loadSubScript` 任何 `modules/*.js`**。详见 [ADR-0007](../adr/0007-single-instance-module-registry.md)。
+
+唯一按窗口加载的是 `content/graph.js`：它裸用 `document`/`window`，是绑定到具体文档的视图控制器，不在插件作用域存在第二份。
 
 ## 两个数据源必须保持同形
 
@@ -44,7 +53,8 @@ similarity, relations ─> 无业务依赖
 ## 新增模块的三步
 
 1. 新建 `modules/<name>.js`，首行 `var ZoteroGraph<Name> = { ... };`，不用 `import/export`。
-2. 按用途登记加载入口：条目面板要用的加进 `bootstrap.js` 的 `modules` 数组，图谱窗口要用的加进 `content/graph.xhtml` 的 boot 列表；两边都用才两处都加。登记顺序即依赖顺序（被依赖的在前），例如 `graph-layout.js` 必须排在 `item-pane.js` 之前。
+2. 登记**一处**：`bootstrap.js` 的 `modules` 数组（顺序即依赖顺序，被依赖的在前，例如 `graph-layout.js` 必须排在 `item-pane.js` 之前），并在同文件的 `ZoteroGraphCore.publish` map 里加一项，同时把逻辑名加进 `modules/core-registry.js` 的 `NAMES`。
+   **不要**再往 `content/graph.xhtml` 加模块——窗口复用登记好的引用，多加载一次就会造出第二份副本。
 3. 若含纯函数，按模块建 `tests/<module>.test.mjs` 补用例（`tests/core.test.mjs` 只留跨模块的核心算法）。测试用**最小 vm 上下文**加载，不 mock 整个 Zotero：
 
 ```js
@@ -62,4 +72,4 @@ const { ZoteroGraphSimilarity } = loadModule('../modules/similarity.js');
 
 ## 各模块文档
 
-`bootstrap-main.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md`
+`bootstrap-main.md` · `core-registry.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md`

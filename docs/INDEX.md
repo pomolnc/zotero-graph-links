@@ -11,13 +11,14 @@
 | `../CONTRIBUTING.md` | 协作流程：分支、提交、自查、PR、发布 | 团队流程变化时 | 已填 · 2026-12-11 |
 | `../CHANGELOG.md` | 版本记录 | 每次发版 | 已填 · 0.1.0 |
 | `assets/verification/README.md` | 真机验证截图与对应验证点 | 新增截图时 | 已填 · 2026-12-11 |
-| `architecture.md` | 分层、两条数据流、模块依赖、已知限制 | 模块边界或数据流变化时 | 已填 · 2026-12-11 |
+| `architecture.md` | 分层、两条数据流、模块依赖、已知限制 | 模块边界或数据流变化时 | 已填 · 2026-12-12 |
 | `configuration.md` | 首选项、阈值语义、力参数与调参速查 | 新增 pref 或调参口径变化时 | 已填 · 2026-12-11 |
 | `compatibility.md` | Zotero 10 API 适配矩阵、权限、发布约束 | Zotero 升级或踩到 API 差异时 | 已填 · 2026-12-11 |
-| `onboarding.md` | 环境搭建、开发模式、调试、真机验证脚本 | 流程或依赖变化时 | 已填 · 2026-12-11 |
-| `troubleshooting.md` | 症状索引 + 分层排障 + 日志关键字总表 | 每遇到一个新坑 | 已填 · 2026-12-11 |
+| `onboarding.md` | 环境搭建、开发模式、调试、真机验证脚本 | 流程或依赖变化时 | 已填 · 2026-12-12 |
+| `troubleshooting.md` | 症状索引 + 分层排障 + 日志关键字总表 | 每遇到一个新坑 | 已填 · 2026-12-12 |
 | `competitive-analysis.md` | 与 Zotero-Citation-Graph / Zotero-reference-graph 的功能、算法、优劣与改进方向对比 | 参照项目有新版本、或本项目补齐 P0 项时 | 已填 · 2026-12-11 |
 | `api/README.md` | 模块接口总览、全局对象表、模块依赖 | 导出函数或模块增删时 | 已填 · 2026-12-11 |
+| `api/core-registry.md` | 进程级模块登记表（`Zotero.__zoteroGraph`）：publish/bind/clear 语义 | 模块加载方式、槽位结构变化时 | 已填 · 2026-12-12 |
 | `api/bootstrap-main.md` | 生命周期与入口层（`bootstrap.js` / `main.js`） | 菜单、栏目注册、窗口打开逻辑变化时 | 已填 · 2026-12-11 |
 | `api/openalex.md` | 默认数据源接口 | 端点、缓存 key、归一化字段变化时 | 已填 · 2026-12-11 |
 | `api/semantic-scholar.md` | 备用数据源接口 | 同上 | 已填 · 2026-12-11 |
@@ -28,11 +29,12 @@
 | `api/item-pane.md` | 条目窗口两栏目渲染 | 栏目 UI、徽标、SVG 布局变化时 | 已填 · 2026-12-11 |
 | `api/cache.md` | TTL 缓存 | key 规则或失效策略变化时 | 已填 · 2026-12-11 |
 | `api/graph-ui.md` | 图谱窗口控制器（`content/graph.js`） | 交互、导出、主题逻辑变化时 | 已填 · 2026-12-11 |
-| `adr/` | 架构决策记录（6 篇） | 做选型或推翻旧决策时新建 | 0001–0006 |
+| `adr/` | 架构决策记录（7 篇） | 做选型或推翻旧决策时新建 | 0001–0007 |
 | `specs/item-context-menu.md` | 条目右键菜单规格 | 菜单行为变化时 | 已填 · 2026-12-11 |
 | `specs/item-pane-sections.md` | 条目窗口两栏目规格 | 栏目内容变化时 | 已填 · 2026-12-11 |
 | `specs/graph-canvas.md` | 图谱画布交互、尺寸映射、力参数、线宽 | 交互或渲染规则变化时 | 已填 · 2026-12-11 |
 | `specs/acceptance-checklist.md` | 发布前验收清单 | 每次发版前勾选并补充 | 已填 · 2026-12-11 |
+| `specs/module-singleton.md` | P0-3 规格：模块双实例的根因、core 单例设计、验收判据 | 动模块加载方式时 | 已实现 · 2026-12-12 |
 
 ## ADR 列表
 
@@ -43,7 +45,8 @@
 | `adr/0003-relations-json-storage.md` | 引用/施引落盘为 profile 下单个 JSON，不写条目字段 |
 | `adr/0004-self-contained-theme-tokens.md` | 图谱窗口自带 `--zg-*` 令牌并读 Zotero 外观偏好 |
 | `adr/0005-idf-weighted-jaccard.md` | 用 IDF 加权 Jaccard 近似共引/耦合，不做全库共引 |
-| `adr/0006-module-loading-strategy.md` | `bootstrap.js` 预加载模块 + 弹窗内二次 `loadSubScript` |
+| `adr/0006-module-loading-strategy.md` | `bootstrap.js` 预加载模块 + 弹窗内二次 `loadSubScript`（已被 0007 取代） |
+| `adr/0007-single-instance-module-registry.md` | 模块只加载一次，窗口绑定 `Zotero.__zoteroGraph` 里的同一批引用 |
 
 ## 登记规则
 

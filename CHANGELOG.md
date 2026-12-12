@@ -2,6 +2,25 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.1.3] - 2026-12-12
+
+### 修复
+
+- **模块双实例（0.1.2 的根因，不是症状）**：图谱窗口的 boot 脚本曾把 `cache`/`identity`/`relations`/`similarity`/`openalex`/`semantic-scholar` 又 `loadSubScript` 一遍到自己的 `window`，同进程存在两份带状态的模块，界面表现是「面板抓了 A、窗口抓了 B、关窗后 A 的数据没了」。
+  现在共享模块只由 `bootstrap.js` 加载一次，引用登记在 `Zotero.__zoteroGraph`（新增 `modules/core-registry.js`）；窗口用 `content/graph-boot.js` 把同一批引用挂到 `window`，再只加载视图控制器 `content/graph.js`。**不再有任何窗口级模块加载路径**。
+- 窗口启动失败不再静默：缺核心、缺模块、旧版槽位、`graph.js` 加载失败，都会把具体原因写到 `#bootStatus`（例如「模块缺失：cache…」「插件核心未登记…请完全重启 Zotero」），且**不回退**到逐个加载——回退会把双实例重新引进来。
+- `semantic-scholar.js` 改由插件作用域预加载，窗口不再自备一份；`shutdown` 先关图谱窗口再清槽位，禁用再启用拿到新对象。
+- `cache.init()` 改为读盘一次 + 并发合流：单例后两个入口都会调它，重复读盘会用旧快照覆盖 `disk`，把另一侧刚写入、`save()` 还在飞的 key 抹掉。`tests/cache-init.test.mjs` 守住。
+
+### 保留
+
+- `relations.js` 的读盘合并、共享写队列、`Services.obs` 变更广播**保留**：不再是主防线，作为「将来有人又加载第二份时仍不丢数据」的护栏；`tests/relations-persist.test.mjs` 继续跑。
+
+### 测试
+
+- 新增 `tests/module-registry.test.mjs`、`tests/graph-boot.test.mjs`（20 条）：跨作用域同一引用、一侧写入另一侧零延迟可见、缺失可读报错、启动器只加载视图控制器。
+- 全量 125/125。
+
 ## [0.1.2] - 2026-12-11
 
 ### 修复

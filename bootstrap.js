@@ -54,12 +54,19 @@ function startup({ id, version, rootURI }, reason) {
 
   // 条目窗口栏目在主窗口进程里渲染，这些模块必须先加载到插件作用域，
   // 不能只依赖图谱弹窗里按需 loadSubScript。
+  //
+  // 这一份列表现在是**唯一**的模块加载点：图谱窗口不再加载 modules/*.js，
+  // 只把这里登记好的对象引用挂到自己的 window（见 modules/core-registry.js）。
   const modules = [
+    // 登记表本身必须最先加载：后面 publish 要用它
+    'modules/core-registry.js',
     'modules/cache.js',
     'modules/identity.js',
     'modules/relations.js',
     'modules/openalex.js',
     'modules/similarity.js',
+    // semantic-scholar 在主窗用不到，但窗口不再自己加载，必须由这里提供单例
+    'modules/semantic-scholar.js',
     // graph-layout 必须在 item-pane 之前：条目面板的几何与截断都从它取
     'modules/graph-layout.js',
     'modules/item-pane.js'
@@ -71,6 +78,32 @@ function startup({ id, version, rootURI }, reason) {
     catch (e) {
       log('module load failed ' + modulePath + ': ' + e);
     }
+  }
+
+  // 把模块对象登记到 Zotero 单例上，供图谱窗口绑定同一批引用。
+  // 用 typeof 守卫逐个取值：某个模块加载失败时不能在这里抛 ReferenceError，
+  // 否则整个 startup 中断，连"哪个模块缺了"都看不到。
+  try {
+    if (typeof ZoteroGraphCore === 'undefined') {
+      log('core registry missing; graph windows will refuse to open');
+    }
+    else {
+      const slot = ZoteroGraphCore.publish(Zotero, {
+        cache: typeof ZoteroGraphCache !== 'undefined' ? ZoteroGraphCache : null,
+        identity: typeof ZoteroGraphIdentity !== 'undefined' ? ZoteroGraphIdentity : null,
+        relations: typeof ZoteroGraphRelations !== 'undefined' ? ZoteroGraphRelations : null,
+        similarity: typeof ZoteroGraphSimilarity !== 'undefined' ? ZoteroGraphSimilarity : null,
+        semanticScholar: typeof ZoteroGraphS2 !== 'undefined' ? ZoteroGraphS2 : null,
+        openalex: typeof ZoteroGraphOpenAlex !== 'undefined' ? ZoteroGraphOpenAlex : null,
+        layout: typeof ZoteroGraphLayout !== 'undefined' ? ZoteroGraphLayout : null,
+        itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null
+      });
+      log('core registry published, modules=' + Object.keys(slot.modules).length
+        + (slot.missing.length ? ', missing=' + slot.missing.join(',') : ''));
+    }
+  }
+  catch (e) {
+    log('core registry publish failed: ' + e);
   }
 
   try {
@@ -136,6 +169,14 @@ function shutdown(data, reason) {
   }
   catch (e) {
     log('dialog cleanup failed: ' + e);
+  }
+  // 关窗之后才清槽位：窗口关闭流程里还有回调会取模块，先清会踩空。
+  // 清掉是必须的——插件禁用再启用时要拿到新对象，不能沿用旧槽。
+  try {
+    if (typeof ZoteroGraphCore !== 'undefined') ZoteroGraphCore.clear(Zotero);
+  }
+  catch (e) {
+    log('core registry clear failed: ' + e);
   }
   try {
     if (ZoteroGraphChromeHandle) {
