@@ -1,0 +1,57 @@
+[
+  {
+    "candidates": 60,
+    "medianMs": 127,
+    "runs": [
+      112,
+      127,
+      127
+    ],
+    "nodes": 61,
+    "edges": 291
+  },
+  {
+    "candidates": 150,
+    "medianMs": 790,
+    "runs": [
+      733,
+      790,
+      801
+    ],
+    "nodes": 151,
+    "edges": 761
+  },
+  {
+    "candidates": 300,
+    "medianMs": 3043,
+    "runs": [
+      2948,
+      3043,
+      3049
+    ],
+    "nodes": 300,
+    "edges": 1525
+  },
+  {
+    "candidates": 600,
+    "medianMs": 12451,
+    "runs": [
+      12388,
+      12451,
+      12552
+    ],
+    "nodes": 300,
+    "edges": 1513
+  },
+  {
+    "candidates": 900,
+    "medianMs": 28272,
+    "runs": [
+      28187,
+      28272,
+      28357
+    ],
+    "nodes": 300,
+    "edges": 1528
+  }
+]

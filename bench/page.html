@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Zotero Graph Links 性能基线</title>
+<!-- 与图谱窗口同一份样式：边宽/虚线/非缩放描边都靠它，去掉就不是同一个渲染 -->
+<link rel="stylesheet" href="../content/style.css"/>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; }
+  #stage { position: relative; width: 1240px; height: 800px; border: 1px solid #ddd; overflow: hidden; }
+  #detail { display: none; }
+</style>
+<script>
+  // 图谱窗口依赖的宿主能力，只补本测量路径真正会碰到的部分。
+  // 任何"偷偷依赖 Zotero 才能跑"的代码会在这里直接报错，而不是悄悄给出假数字。
+  window.Zotero = {
+    debug() {},
+    Prefs: { get() { return null; } },
+    launchURL() {},
+    getMainWindow() { return { ZoteroPane: { selectItem() {} }, focus() {} }; }
+  };
+  window.Services = { prefs: { addObserver() {}, removeObserver() {} } };
+</script>
+<script src="../modules/similarity.js"></script>
+<script src="../content/graph.js"></script>
+<script src="datasets.js"></script>
+<script src="harness.js"></script>
+</head>
+<body>
+<div id="stage">
+  <div id="canvasBanner" class="zg-canvas-banner" hidden></div>
+  <svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"
+       preserveAspectRatio="xMidYMid meet"></svg>
+</div>
+<div id="detail" class="zg-detail"></div>
+<span id="zoomValue"></span>
+</body>
+</html>

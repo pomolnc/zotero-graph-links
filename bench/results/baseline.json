@@ -1,0 +1,253 @@
+{
+  "label": "baseline",
+  "engine": "Edg/158.0.4370.61",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+  "ceilingFps": 56.49717517929372,
+  "ranAt": "2026-12-12T06:54:32.473Z",
+  "shots": [
+    "bench\\shots\\baseline-60-light.png",
+    "bench\\shots\\baseline-300-light.png",
+    "bench\\results\\baseline-300.svg",
+    "bench\\shots\\baseline-300-dark.png",
+    "bench\\shots\\baseline-500-light.png",
+    "bench\\results\\baseline-500.svg"
+  ],
+  "sizes": [
+    {
+      "size": 60,
+      "nodeCount": 60,
+      "edgeCount": 250,
+      "converge": {
+        "medianWallMs": 5034.199999988079,
+        "runs": [
+          5034,
+          4941,
+          5034
+        ],
+        "medianRenderMs": 5.0999999940395355,
+        "frames": 277,
+        "iterations": 277,
+        "elements": {
+          "total": 491,
+          "lines": 250,
+          "paths": 0,
+          "groups": 61,
+          "circles": 60,
+          "texts": 60
+        }
+      },
+      "pan": {
+        "fps": 56.2346700701279,
+        "frames": 282,
+        "wallMs": 5014.699999988079,
+        "p95Interval": 18.900000005960464,
+        "meanInterval": 17.79314079418079,
+        "memPeakMB": 1.8854093551635742
+      },
+      "nodeDrag": {
+        "fps": 56.05537712694566,
+        "frames": 281,
+        "wallMs": 5012.9000000059605,
+        "p95Interval": 18.69999998807907,
+        "meanInterval": 17.847101449210573,
+        "memPeakMB": 2.064004898071289
+      },
+      "hotDrag": {
+        "fps": 56.04755066226545,
+        "frames": 281,
+        "wallMs": 5013.5999999940395,
+        "p95Interval": 18.80000001192093,
+        "meanInterval": 17.719927536188692,
+        "memPeakMB": 2.3693418502807617,
+        "layoutStillRunning": false,
+        "alphaEnd": 0.0199
+      },
+      "memPeakMB": 2.3693418502807617,
+      "svgLength": 73108,
+      "svgCounts": {
+        "line": 250,
+        "path": 0,
+        "text": 60,
+        "circle": 60
+      },
+      "wallSeconds": 30.062
+    },
+    {
+      "size": 150,
+      "nodeCount": 150,
+      "edgeCount": 605,
+      "converge": {
+        "medianWallMs": 9435.09999999404,
+        "runs": [
+          9104,
+          9435,
+          9596
+        ],
+        "medianRenderMs": 10.200000017881393,
+        "frames": 277,
+        "iterations": 277,
+        "elements": {
+          "total": 1206,
+          "lines": 605,
+          "paths": 0,
+          "groups": 151,
+          "circles": 150,
+          "texts": 150
+        }
+      },
+      "pan": {
+        "fps": 56.176405909584936,
+        "frames": 281,
+        "wallMs": 5002.0999999940395,
+        "p95Interval": 18.700000017881393,
+        "meanInterval": 17.7713768116158,
+        "memPeakMB": 3.3029584884643555
+      },
+      "nodeDrag": {
+        "fps": 56.07663141089603,
+        "frames": 281,
+        "wallMs": 5011,
+        "p95Interval": 18.69999998807907,
+        "meanInterval": 17.833333333333332,
+        "memPeakMB": 3.4453306198120117
+      },
+      "hotDrag": {
+        "fps": 28.740220341655096,
+        "frames": 144,
+        "wallMs": 5010.4000000059605,
+        "p95Interval": 38.80000001192093,
+        "meanInterval": 34.45755395679165,
+        "memPeakMB": 2.7978830337524414,
+        "layoutStillRunning": true,
+        "alphaEnd": 0.1295
+      },
+      "memPeakMB": 3.4453306198120117,
+      "svgLength": 176578,
+      "svgCounts": {
+        "line": 605,
+        "path": 0,
+        "text": 150,
+        "circle": 150
+      },
+      "wallSeconds": 43.172
+    },
+    {
+      "size": 300,
+      "nodeCount": 300,
+      "edgeCount": 1159,
+      "converge": {
+        "medianWallMs": 25973.70000001788,
+        "runs": [
+          25974,
+          26467,
+          25826
+        ],
+        "medianRenderMs": 22.5,
+        "frames": 277,
+        "iterations": 277,
+        "elements": {
+          "total": 2360,
+          "lines": 1159,
+          "paths": 0,
+          "groups": 301,
+          "circles": 300,
+          "texts": 300
+        }
+      },
+      "pan": {
+        "fps": 55.30708409864834,
+        "frames": 277,
+        "wallMs": 5008.4000000059605,
+        "p95Interval": 18.700000017881393,
+        "meanInterval": 17.71838235296309,
+        "memPeakMB": 2.156095504760742
+      },
+      "nodeDrag": {
+        "fps": 56.15395375798539,
+        "frames": 281,
+        "wallMs": 5004.0999999940395,
+        "p95Interval": 18.600000023841858,
+        "meanInterval": 17.812318840644497,
+        "memPeakMB": 2.3805370330810547
+      },
+      "hotDrag": {
+        "fps": 8.20376591922199,
+        "frames": 42,
+        "wallMs": 5119.5999999940395,
+        "p95Interval": 138.7999999821186,
+        "meanInterval": 124.86486486486487,
+        "memPeakMB": 3.3412179946899414,
+        "layoutStillRunning": true,
+        "alphaEnd": 0.5454
+      },
+      "memPeakMB": 3.3412179946899414,
+      "svgLength": 340814,
+      "svgCounts": {
+        "line": 1159,
+        "path": 0,
+        "text": 300,
+        "circle": 300
+      },
+      "wallSeconds": 93.428
+    },
+    {
+      "size": 500,
+      "nodeCount": 500,
+      "edgeCount": 1935,
+      "converge": {
+        "medianWallMs": 51969.5,
+        "runs": [
+          51970,
+          52203,
+          51417
+        ],
+        "medianRenderMs": 36.80000001192093,
+        "frames": 277,
+        "iterations": 277,
+        "elements": {
+          "total": 3936,
+          "lines": 1935,
+          "paths": 0,
+          "groups": 501,
+          "circles": 500,
+          "texts": 500
+        }
+      },
+      "pan": {
+        "fps": 52.71881302774873,
+        "frames": 264,
+        "wallMs": 5007.700000017881,
+        "p95Interval": 18.69999998807907,
+        "meanInterval": 17.81930501925899,
+        "memPeakMB": 2.7966089248657227
+      },
+      "nodeDrag": {
+        "fps": 55.862578057844516,
+        "frames": 280,
+        "wallMs": 5012.300000011921,
+        "p95Interval": 18.799999982118607,
+        "meanInterval": 17.90145454547622,
+        "memPeakMB": 3.085198402404785
+      },
+      "hotDrag": {
+        "fps": 4.632846884431792,
+        "frames": 24,
+        "wallMs": 5180.399999976158,
+        "p95Interval": 240.90000000596046,
+        "meanInterval": 222.05789473809693,
+        "memPeakMB": 4.198378562927246,
+        "layoutStillRunning": true,
+        "alphaEnd": 0.7029
+      },
+      "memPeakMB": 4.198378562927246,
+      "svgLength": 567734,
+      "svgCounts": {
+        "line": 1935,
+        "path": 0,
+        "text": 500,
+        "circle": 500
+      },
+      "wallSeconds": 170.835
+    }
+  ]
+}
