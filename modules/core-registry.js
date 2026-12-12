@@ -27,13 +27,16 @@ var ZoteroGraphCore = {
     semanticScholar: 'ZoteroGraphS2',
     openalex: 'ZoteroGraphOpenAlex',
     layout: 'ZoteroGraphLayout',
+    // 力导向布局（窗口画布用）；与条目面板的 layout 是两个东西，别混
+    force: 'ZoteroGraphForce',
     itemPane: 'ZoteroGraphItemPane'
   },
 
   /** 面板（插件作用域）真正依赖的模块；缺了就不是"少个功能"，而是画不出来。 */
   PANEL_REQUIRED: ['cache', 'identity', 'relations', 'openalex', 'layout', 'itemPane'],
   /** 图谱窗口真正依赖的模块（不含 panel 专属的 layout / item-pane）。 */
-  WINDOW_REQUIRED: ['cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex'],
+  WINDOW_REQUIRED: ['cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex',
+    'force'],
 
   root() {
     return (typeof Zotero !== 'undefined' && Zotero) ? Zotero : null;

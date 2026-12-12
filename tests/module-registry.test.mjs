@@ -104,6 +104,7 @@ function allModules(relations, cache) {
     semanticScholar: { kind: 's2' },
     openalex: { kind: 'openalex' },
     layout: { kind: 'layout' },
+    force: { kind: 'force-layout' },
     itemPane: { kind: 'item-pane' }
   };
 }

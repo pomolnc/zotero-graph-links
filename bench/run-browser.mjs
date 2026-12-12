@@ -25,6 +25,13 @@ const opt = name => {
 const label = opt('label') || 'run';
 const sizes = (opt('sizes') || '60,150,300,500').split(',').map(Number);
 const withShots = !argv.includes('--no-shots');
+const shotsOnly = argv.includes('--shots-only');
+// 实验用：覆盖单个力参数，看同一批数据的画面差异（不写进结果 JSON 的对比表）
+const forceOverride = {
+  repulsion: opt('repulsion') ? Number(opt('repulsion')) : null,
+  attraction: opt('attraction') ? Number(opt('attraction')) : null,
+  linkDistance: opt('link') ? Number(opt('link')) : null
+};
 const outDir = path.join(here, 'results');
 const shotDir = path.join(here, 'shots');
 fs.mkdirSync(outDir, { recursive: true });
@@ -172,7 +179,8 @@ async function main() {
     }
 
     const results = [];
-    if (argv.includes('--diag')) {
+    if (shotsOnly) { /* 只出图，不跑测量 */ }
+    else if (argv.includes('--diag')) {
       // 拆账：一帧里多少时间在力循环（layout.tick），多少在 DOM 写入与绘制
       for (const size of sizes) {
         const r = await cdp.evaluate(`(async () => {
@@ -219,10 +227,9 @@ async function main() {
           + 'ms（' + r.simPerTick.toFixed(2) + 'ms/次）· 非力循环 ' + r.domPerFrame.toFixed(1)
           + 'ms/帧 · 帧间隔 p50 ' + r.gapP50.toFixed(1) + ' p95 ' + r.gapP95.toFixed(1));
       }
-      ok = true;
       return;
     }
-    for (const size of sizes) {
+    for (const size of shotsOnly ? [] : sizes) {
       const t0 = Date.now();
       const r = await cdp.evaluate(
         `window.ZoteroGraphBenchHarness.measureAll(${size})`);
@@ -235,19 +242,32 @@ async function main() {
     }
 
     const shots = [];
+    const forceJs = [
+      forceOverride.repulsion != null ? 'force.repulsion = ' + forceOverride.repulsion + ';' : '',
+      forceOverride.attraction != null ? 'force.attraction = ' + forceOverride.attraction + ';' : '',
+      forceOverride.linkDistance != null ? 'force.linkDistance = ' + forceOverride.linkDistance + ';' : ''
+    ].join(' ');
+
     if (withShots) {
       for (const spec of [{ size: 60, theme: 'light' }, { size: 300, theme: 'light' },
         { size: 300, theme: 'dark' }, { size: 500, theme: 'light' }]) {
         const rect = await cdp.evaluate(`(async () => {
           const H = window.ZoteroGraphBenchHarness;
           await H.setTheme('${spec.theme}');
+          const force = window.ZoteroGraphUI.state.force;
+          ${forceJs}
           const g = window.ZoteroGraphBenchData.makeGraph(${spec.size});
           window.ZoteroGraphUI.state.rawGraph = g;
           window.ZoteroGraphUI.render(g);
           await new Promise(done => {
+            const t0 = performance.now();
             const poll = () => {
-              const l = window.ZoteroGraphUI.state.layout;
-              if (l && l.alpha <= 0.02 && window.ZoteroGraphUI.state.timer == null) return done();
+              const UI = window.ZoteroGraphUI;
+              const l = UI.state.layout;
+              const stopped = UI.state.timer == null && (!l
+                || (window.ZoteroGraphForce && window.ZoteroGraphForce.shouldStop
+                  ? window.ZoteroGraphForce.shouldStop(l) : l.alpha <= 0.02));
+              if (stopped || performance.now() - t0 > 20000) return done();
               requestAnimationFrame(poll);
             };
             requestAnimationFrame(poll);
@@ -275,6 +295,7 @@ async function main() {
 
     const payload = {
       label,
+      forceOverride,
       engine: version['Browser'],
       userAgent: await cdp.evaluate('navigator.userAgent'),
       ceilingFps: gapMedian ? 1000 / gapMedian : null,
@@ -286,21 +307,16 @@ async function main() {
     fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
     console.log('\n写入 ' + path.relative(root, file));
     if (shots.length) console.log('留证 ' + shots.join(', '));
-    ok = true;
   }
   finally {
     try { if (cdp) await cdp.send('Browser.close'); } catch (e) { /* ignore */ }
     try { proc.kill(); } catch (e) { /* ignore */ }
     await sleep(400);
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
-    // 宿主关窗时 CDP 会先断，node 这边不必等事件循环自然收尾
-    process.exit(ok ? 0 : 1);
   }
 }
 
-let ok = false;
-
-main().catch(e => {
+main().then(() => process.exit(0)).catch(e => {
   console.error('失败：' + (e && e.message ? e.message : e));
-  process.exitCode = 1;
+  process.exit(1);
 });

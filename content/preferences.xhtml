@@ -21,14 +21,14 @@
       <html:option value="allLibraries" label="All libraries"/>
     </html:select>
 
-    <html:label for="zg-max-candidates">Candidate pool size (default 60)</html:label>
-    <html:input id="zg-max-candidates" type="number" min="20" max="150" preference="extensions.zotero-graph.maxCandidates"/>
+    <html:label for="zg-max-candidates">Candidate pool size (default 400; actual nodes are limited by how many references the paper has)</html:label>
+    <html:input id="zg-max-candidates" type="number" min="20" max="1000" preference="extensions.zotero-graph.maxCandidates"/>
 
     <html:label for="zg-max-citing">Citing papers sampled for co-citation (default 20)</html:label>
     <html:input id="zg-max-citing" type="number" min="0" max="60" preference="extensions.zotero-graph.maxCitingPapers"/>
 
-    <html:label for="zg-max-nodes">Maximum nodes in graph (default 60)</html:label>
-    <html:input id="zg-max-nodes" type="number" min="10" max="120" preference="extensions.zotero-graph.maxNodes"/>
+    <html:label for="zg-max-nodes">Maximum nodes in graph (default 300)</html:label>
+    <html:input id="zg-max-nodes" type="number" min="10" max="800" preference="extensions.zotero-graph.maxNodes"/>
 
     <html:label for="zg-min-shared">Minimum shared references/citations for an edge (default 2)</html:label>
     <html:input id="zg-min-shared" type="number" min="1" max="10" preference="extensions.zotero-graph.minShared"/>

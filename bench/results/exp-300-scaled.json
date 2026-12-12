@@ -1,0 +1,21 @@
+{
+  "label": "exp-300-scaled",
+  "forceOverride": {
+    "repulsion": 13000,
+    "attraction": null,
+    "linkDistance": 447
+  },
+  "engine": "Edg/158.0.4370.61",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+  "ceilingFps": 56.49717517929372,
+  "ranAt": "2026-12-12T07:31:07.357Z",
+  "shots": [
+    "bench\\shots\\exp-300-scaled-60-light.png",
+    "bench\\shots\\exp-300-scaled-300-light.png",
+    "bench\\results\\exp-300-scaled-300.svg",
+    "bench\\shots\\exp-300-scaled-300-dark.png",
+    "bench\\shots\\exp-300-scaled-500-light.png",
+    "bench\\results\\exp-300-scaled-500.svg"
+  ],
+  "sizes": []
+}

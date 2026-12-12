@@ -72,12 +72,20 @@ window.ZoteroGraphBenchHarness = {
     UI.render(graph);
     const started = performance.now();
     let frames = 0;
+    // 收敛判据以布局模块为准（alpha 到底 或 连续几轮几乎不动），改造前后都靠这一句
+    const stopped = layout => {
+      if (UI.state.timer != null) return false;
+      if (!layout) return true;
+      if (window.ZoteroGraphForce && window.ZoteroGraphForce.shouldStop) {
+        return window.ZoteroGraphForce.shouldStop(layout);
+      }
+      return layout.alpha <= 0.02;
+    };
     await new Promise(resolve => {
       const poll = () => {
         frames++;
         const layout = UI.state.layout;
-        if (!layout) return resolve();
-        if (layout.alpha <= 0.02 && UI.state.timer == null) return resolve();
+        if (stopped(layout)) return resolve();
         if (performance.now() - t0 > 120000) return resolve();
         requestAnimationFrame(poll);
       };
@@ -171,16 +179,43 @@ window.ZoteroGraphBenchHarness = {
   /**
    * 布局还在跑的时候拖节点 —— 这才是用户说的"发涩"。
    * 静止后再拖，帧间位移极小，瓦片能复用，量出来的帧率会骗人。
+   *
+   * 先让布局跑完（顺带完成"自动适应视图"），再把 alpha 重新加热到 1 并拖 5s：
+   * 这样视图是用户真正看到的取景（整张图可见），布局是热的 —— 两个条件都成立，
+   * 而且不会因为节点跑到屏幕外被浏览器省掉绘制而虚高。
    */
   async measureFpsHot(graph) {
     const UI = window.ZoteroGraphUI;
     UI.state.rawGraph = graph;
     UI.state.drag = null;
     UI.render(graph);
+    await new Promise(done => {
+      const poll = () => {
+        const layout = UI.state.layout;
+        const stopped = UI.state.timer == null && (!layout
+          || (window.ZoteroGraphForce && window.ZoteroGraphForce.shouldStop(layout)
+            ? window.ZoteroGraphForce.shouldStop(layout) : layout.alpha <= 0.02));
+        if (stopped) return done();
+        requestAnimationFrame(poll);
+      };
+      requestAnimationFrame(poll);
+    });
+    UI.state.layout.alpha = 1;
+    UI.state.layout.quiet = 0;
+    if (UI.state.layoutTick && UI.state.timer == null) {
+      UI.state.timer = requestAnimationFrame(UI.state.layoutTick);
+    }
     const hot = await this.measureFps('node', 5000);
     hot.layoutStillRunning = UI.state.layout.alpha > 0.02;
     hot.alphaEnd = Number(UI.state.layout.alpha.toFixed(4));
     return hot;
+  },
+
+  /** 强制 GC 后的驻留堆：排除新生代垃圾，用于"真占了多少" */
+  steadyHeapMB() {
+    if (typeof window.gc === 'function') window.gc();
+    if (!performance.memory) return null;
+    return performance.memory.usedJSHeapSize / (1024 * 1024);
   },
 
   async measureAll(size) {
@@ -189,6 +224,7 @@ window.ZoteroGraphBenchHarness = {
     for (let i = 0; i < 3; i++) runs.push(await this.measureConverge(graph));
     const converged = runs[runs.length - 1];
     const svgText = this.serializeSvg();
+    const steadyMB = this.steadyHeapMB();
     const pan = await this.measureFps('pan', 5000);
     const node = await this.measureFps('node', 5000);
     const hot = await this.measureFpsHot(graph);
@@ -208,6 +244,7 @@ window.ZoteroGraphBenchHarness = {
       nodeDrag: node,
       hotDrag: hot,
       memPeakMB: Math.max(pan.memPeakMB || 0, node.memPeakMB || 0, hot.memPeakMB || 0) || null,
+      memSteadyMB: steadyMB,
       svgLength: svgText.length,
       svgCounts: {
         line: (svgText.match(/<line /g) || []).length,

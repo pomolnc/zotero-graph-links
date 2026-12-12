@@ -21,7 +21,7 @@ var ZoteroGraphItemPane = {
   // 12 × 26px 行距 + 顶部种子区 ≈ 342px，加上图例和页脚仍落在面板可视高度内。
   GRAPH_LIMIT: 12,
   // 缩略图谱的节点预算。300px 宽的面板里超过十几个点就成毛球，
-  // 完整图谱交给独立窗口（那里 maxNodes 默认 60）。
+  // 完整图谱交给独立窗口（那里 maxNodes 默认 300）。
   MINI_NODES: 16,
   _tokenRefs: 0,
   _tokenNet: 0,
@@ -828,7 +828,7 @@ var ZoteroGraphItemPane = {
    *     → 缓存键 oa:raw:v2:<seedId>（两个入口共用，TTL 14 天）
    *     → ZoteroGraphSimilarity.buildGraph(raw, [seedId], {...})
    * 所以节点集合、关联边、库内匹配口径都是同一套；差别只有两点，而且都是显式参数：
-   *   maxNodes（这里 16 / 窗口 60）、布局（这里一次松弛 / 窗口力导向 + 动画）。
+   *   maxNodes（这里 16 / 窗口 300）、布局（这里一次松弛 / 窗口力导向 + 动画）。
    *
    * 以前面板画不出邻居之间的边，不是因为算法不在，而是因为面板读的是落盘记录，
    * 而 relations.toRecord 只留了标题/年份/库内状态，把 _refs（每个邻居的参考文献集合）

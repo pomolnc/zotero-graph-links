@@ -69,6 +69,8 @@ function startup({ id, version, rootURI }, reason) {
     'modules/semantic-scholar.js',
     // graph-layout 必须在 item-pane 之前：条目面板的几何与截断都从它取
     'modules/graph-layout.js',
+    // force-layout 是图谱窗口画布的力导向布局（纯算术），必须在 content/graph.js 之前可用
+    'modules/force-layout.js',
     'modules/item-pane.js'
   ];
   for (const modulePath of modules) {
@@ -96,6 +98,7 @@ function startup({ id, version, rootURI }, reason) {
         semanticScholar: typeof ZoteroGraphS2 !== 'undefined' ? ZoteroGraphS2 : null,
         openalex: typeof ZoteroGraphOpenAlex !== 'undefined' ? ZoteroGraphOpenAlex : null,
         layout: typeof ZoteroGraphLayout !== 'undefined' ? ZoteroGraphLayout : null,
+        force: typeof ZoteroGraphForce !== 'undefined' ? ZoteroGraphForce : null,
         itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null
       });
       log('core registry published, modules=' + Object.keys(slot.modules).length

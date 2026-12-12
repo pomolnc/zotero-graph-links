@@ -17,6 +17,8 @@ var ZoteroGraphUI = {
     drag: null,
     // 力导向参数：滑块实时修改，tick() 每帧读取
     force: { repulsion: 2600, attraction: 0.025, linkDistance: 200 },
+    // 布局落位后是否还要自动适应视图（用户自己缩放/平移就作废）
+    pendingFit: false,
     alpha: 1
   },
 
@@ -110,11 +112,11 @@ var ZoteroGraphUI = {
       document.getElementById('minSim').addEventListener('input', event => {
         document.getElementById('minSimValue').textContent = event.target.value + '%';
       });
-      document.getElementById('zoomIn').addEventListener('click', () => this.zoomCenter(1.2));
-      document.getElementById('zoomOut').addEventListener('click', () => this.zoomCenter(1 / 1.2));
-      document.getElementById('zoomReset').addEventListener('click', () => this.resetView());
-      document.getElementById('resetView').addEventListener('click', () => this.resetView());
-      document.getElementById('fitView').addEventListener('click', () => this.fitView());
+      document.getElementById('zoomIn').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1.2); });
+      document.getElementById('zoomOut').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); });
+      document.getElementById('zoomReset').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
+      document.getElementById('resetView').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
+      document.getElementById('fitView').addEventListener('click', () => { this.cancelAutoFit(); this.fitView(); });
       this.bindForceControls();
       this.readForces();
 
@@ -396,7 +398,7 @@ var ZoteroGraphUI = {
         ? '计算 ' + seeds.length + ' 篇种子的共引与文献耦合…'
         : '计算共引与文献耦合…');
       const graph = ZoteroGraphSimilarity.buildGraph(raw, seedIds, {
-        maxNodes: prefNum('extensions.zotero-graph.maxNodes', 60),
+        maxNodes: prefNum('extensions.zotero-graph.maxNodes', 300),
         minShared: prefNum('extensions.zotero-graph.minShared', 2),
         maxEdgesPerNode: prefNum('extensions.zotero-graph.maxEdgesPerNode', 6)
       });
@@ -686,6 +688,8 @@ var ZoteroGraphUI = {
     const layout = this.makeLayout(graph);
     this.state.graph = graph;
     this.state.layout = layout;
+    // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
+    this.state.pendingFit = true;
 
     // 半径按“与种子的关联度”映射，先建好 sim 查询表
     // 多种子时所有种子节点都参与，simToSeed 取「任一」种子边上的最大值
@@ -705,22 +709,44 @@ var ZoteroGraphUI = {
     this.state.seedID = seedID;
     this.state.seedIDSet = seedIDSet;
 
-    const edgeElements = layout.edges.map(edge => {
-      // 内联 stroke 作为保底：即使外部 CSS 未加载，连线也不会完全不可见
-      const line = svgEl('line', {
-        class: 'zg-edge' + (edge.kind === 'seed' ? ' seed' : ''),
-        stroke: edge.kind === 'seed'
-          ? this.themeVar('--zg-edge-seed', '#dfa63c')
-          : this.themeVar('--zg-edge', '#a3a3a3'),
-        'stroke-width': edge.kind === 'seed' ? '2' : '1.5',
-        'stroke-opacity': edge.kind === 'seed' ? '0.9' : '0.7'
-      });
-      viewport.appendChild(line);
-      edge.element = line;
-      // 同步挂到原始 graph.edges，selectNode() 才能切换 path 类
-      if (edge.original) edge.original.element = line;
-      return line;
-    });
+    // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
+    // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
+    // 每帧只有 2–3 次 d 写入，配色/虚线/非缩放描边仍由同一批 CSS 类决定。
+    const simEdges = layout.edges.filter(edge => edge.kind !== 'seed');
+    const seedEdges = layout.edges.filter(edge => edge.kind === 'seed');
+    const edgeLayers = {
+      sim: svgEl('path', {
+        class: 'zg-edge',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge', '#a3a3a3'),
+        'stroke-width': '1.5',
+        'stroke-opacity': '0.7'
+      }),
+      seed: svgEl('path', {
+        class: 'zg-edge seed',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge-seed', '#dfa63c'),
+        'stroke-width': '2',
+        'stroke-opacity': '0.9'
+      }),
+      // 选中路径的高亮单独一层：原来的做法是给每条边加 .path 类，批量绘制后
+      // 用覆盖层画同一批线段，视觉与"每边加类"完全等价
+      highlight: svgEl('path', {
+        class: 'zg-edge path',
+        fill: 'none',
+        'stroke-width': '3',
+        'stroke-opacity': '1'
+      })
+    };
+    viewport.appendChild(edgeLayers.sim);
+    viewport.appendChild(edgeLayers.seed);
+    viewport.appendChild(edgeLayers.highlight);
+    this.state.painter = {
+      layers: edgeLayers,
+      simEdges,
+      seedEdges,
+      pathEdges: []
+    };
 
     const nodeElements = layout.nodes.map(node => {
       const level = node.local ? node.local.level : 'missing';
@@ -763,20 +789,28 @@ var ZoteroGraphUI = {
 
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
     this.state.timer = null;
+    const startedAt = Date.now();
+    let frames = 0;
     const tick = () => {
       this.state.timer = null;
-      layout.tick();
-      for (const edge of layout.edges) {
-        edge.element.setAttribute('x1', String(edge.a.x));
-        edge.element.setAttribute('y1', String(edge.a.y));
-        edge.element.setAttribute('x2', String(edge.b.x));
-        edge.element.setAttribute('y2', String(edge.b.y));
-      }
-      for (const node of layout.nodes) {
-        node.element.setAttribute('transform', 'translate(' + node.x + ',' + node.y + ')');
-      }
-      if (layout.alpha > 0.02 || (this.state.drag && this.state.drag.type === 'node')) {
+      frames++;
+      // 拖节点时邻居要实时响应，力循环不能停
+      layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
+      const step = ZoteroGraphForce.tick(layout, this.iterationsPerFrame(layout));
+      // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
+      this.paintLayout(step.moved > 0 || layout.dragging);
+      if (!ZoteroGraphForce.shouldStop(layout) || layout.dragging) {
         this.state.timer = requestAnimationFrame(tick);
+        return;
+      }
+      Zotero.debug('Zotero Graph Links UI: layout converged in ' + (Date.now() - startedAt)
+        + 'ms, frames=' + frames + ', iterations=' + layout.iterations
+        + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
+      // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
+      // 用户在布局过程中自己缩放过就不动它。
+      if (this.state.pendingFit) {
+        this.state.pendingFit = false;
+        this.fitView();
       }
     };
     this.state.layoutTick = tick;
@@ -792,80 +826,33 @@ var ZoteroGraphUI = {
   },
 
   makeLayout(graph) {
-    const ui = this;
-    const width = 800;
-    const height = 600;
-    // 必须继承源节点属性（title/relation/local/...）：nodeLabel、nodeRadius、
-    // nodeStyle 都直接读布局节点的这些字段，丢掉就会全部显示 untitled/[未]。
-    const nodes = graph.nodes.map((node, index) => Object.assign({}, node, {
-      source: node,
-      id: node.id,
-      x: 400 + Math.cos(index * 2.399) * (120 + index * 4),
-      y: 300 + Math.sin(index * 2.399) * (90 + index * 3),
-      vx: 0,
-      vy: 0
-    }));
-    const byID = new Map(nodes.map(node => [node.id, node]));
-    const edges = graph.edges.map(edge => Object.assign({}, edge, {
-      original: edge,
-      a: byID.get(edge.source),
-      b: byID.get(edge.target)
-    })).filter(edge => edge.a && edge.b);
+    if (typeof ZoteroGraphForce === 'undefined') {
+      throw new Error('布局模块未加载：modules/force-layout.js');
+    }
+    // 模型空间与受力尺度都由布局模块按节点数标定：800×600 只是 60 节点档的参考尺寸，
+    // 300 个节点挤在同一个框（同一段弦长）里必然糊成一片 —— 那是画面问题，不是算法问题。
+    // 力参数按引用传入：滑块改 state.force 立即生效，不必重建布局。
+    return ZoteroGraphForce.create({
+      nodes: graph.nodes,
+      edges: graph.edges,
+      params: this.state.force,
+      algorithm: 'auto'
+    });
+  },
 
-    const state = { alpha: 1 };
-    state.tick = () => {
-      const alpha = state.alpha;
-      const forceParams = ui.state.force;
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          const a = nodes[i];
-          const b = nodes[j];
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          let dist2 = dx * dx + dy * dy;
-          if (dist2 < 1) { dist2 = 1; dx = 0.1; dy = 0.1; }
-          const force = (forceParams.repulsion * alpha) / dist2;
-          const dist = Math.sqrt(dist2);
-          const fx = (dx / dist) * force;
-          const fy = (dy / dist) * force;
-          a.vx += fx; a.vy += fy;
-          b.vx -= fx; b.vy -= fy;
-        }
-      }
-
-      for (const edge of edges) {
-        const a = edge.a;
-        const b = edge.b;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-        const target = forceParams.linkDistance * (1 - 0.6 * (edge.sim || 0));
-        const force = ((dist - target) / dist) * forceParams.attraction * alpha;
-        const fx = dx * force;
-        const fy = dy * force;
-        a.vx += fx; a.vy += fy;
-        b.vx -= fx; b.vy -= fy;
-      }
-
-      for (const node of nodes) {
-        if (node.pinned) {
-          node.x = node.fx;
-          node.y = node.fy;
-          node.vx = 0;
-          node.vy = 0;
-          continue;
-        }
-        node.vx += (width / 2 - node.x) * 0.0015 * alpha;
-        node.vy += (height / 2 - node.y) * 0.0015 * alpha;
-        node.vx *= 0.84;
-        node.vy *= 0.84;
-        node.x = Math.max(40, Math.min(width - 40, node.x + node.vx));
-        node.y = Math.max(30, Math.min(height - 30, node.y + node.vy));
-      }
-      state.alpha *= 0.986;
-      if (ui.state.drag && ui.state.drag.type === 'node') state.alpha = Math.max(state.alpha, 0.08);
-    };
-    return Object.assign(state, { nodes, edges, width, height });
+  /**
+   * 每帧跑几轮物理积分。
+   *
+   * alpha 每轮衰减 0.986，从 1 到 0.02 恒定 277 轮 —— 收敛慢的根因是"一轮一帧"，
+   * 不是算法慢（300 节点一轮只要 0.45ms）。一轮一帧时收敛时间被帧率绑架：帧越贵
+   * 收敛越久。按规模给 2–5 轮/帧，物理过程完全等价，墙钟时间直接按比例缩短。
+   */
+  iterationsPerFrame(layout) {
+    const count = layout && layout.nodes ? layout.nodes.length : 0;
+    if (count <= 90) return 2;
+    if (count <= 220) return 3;
+    if (count <= 380) return 4;
+    return 5;
   },
 
   // 关联度 → 半径：实测种子边 0.35–0.85，映射到 6–24，放大视觉差异
@@ -969,18 +956,18 @@ var ZoteroGraphUI = {
   // 放大视图时轻微加粗但设上限，防止遮住节点。保留 non-scaling-stroke，
   // 这里写入的 stroke-width 即屏幕像素值。
   refreshEdgeStyles() {
-    const layout = this.state.layout;
-    if (!layout) return;
+    const painter = this.state.painter;
+    if (!painter) return;
     const k = this.state.view.k;
     const wf = Math.max(0.45, Math.min(1.5, Math.pow(k, 0.45)));
     const of = Math.max(0.55, Math.min(1, 0.55 + 0.45 * k));
-    for (const edge of layout.edges) {
-      if (!edge.element) continue;
-      const base = edge.isPath ? 3.2 : edge.kind === 'seed' ? 2.2 : 1.6;
-      const baseOpacity = edge.isPath ? 1 : edge.kind === 'seed' ? 0.9 : 0.72;
-      edge.element.style.strokeWidth = (base * wf).toFixed(2);
-      edge.element.style.opacity = (baseOpacity * of).toFixed(2);
-    }
+    const apply = (el, base, baseOpacity) => {
+      el.style.strokeWidth = (base * wf).toFixed(2);
+      el.style.opacity = (baseOpacity * of).toFixed(2);
+    };
+    apply(painter.layers.sim, 1.6, 0.72);
+    apply(painter.layers.seed, 2.2, 0.9);
+    apply(painter.layers.highlight, 3.2, 1);
   },
 
   applyView() {
@@ -1032,8 +1019,21 @@ var ZoteroGraphUI = {
     this.zoomAt(factor, 400, 300);
   },
 
+  /**
+   * 重置视图 = 把整个模型空间放进画布。
+   * 60 节点档模型空间就是 800×600，所以这里仍然是 100%（改造前行为不变）；
+   * 大图模型空间更大，若照旧按 100% 显示就只能看到一角。
+   */
   resetView() {
-    this.setView(0, 0, 1);
+    const layout = this.state.layout;
+    if (!layout || !layout.width) return this.setView(0, 0, 1);
+    const k = Math.min(1, 800 / layout.width, 600 / layout.height);
+    this.setView(400 - (layout.width / 2) * k, 300 - (layout.height / 2) * k, k);
+  },
+
+  /** 用户自己动过视图，就别在布局结束时把视图抢回"适应视图" */
+  cancelAutoFit() {
+    this.state.pendingFit = false;
   },
 
   pan(dx, dy) {
@@ -1056,6 +1056,47 @@ var ZoteroGraphUI = {
     this.setView(-((minX + maxX) / 2) * k + 400, -((minY + maxY) / 2) * k + 300, k);
   },
 
+  /**
+   * 把布局坐标写进 DOM。原则：
+   * - 边按类别合并成 path，一批只写 2–3 个 `d`；
+   * - 节点只在位移 ≥0.05px 时写 transform，收敛尾声几乎零写入；
+   * - 这里不读任何 CSS/几何（读会强制同步布局，一帧就被拖垮）。
+   */
+  paintLayout(moved) {
+    const layout = this.state.layout;
+    if (!layout || !this.state.painter) return;
+    if (moved !== false) this.paintEdges();
+    for (const node of layout.nodes) {
+      const el = node.element;
+      if (!el) continue;
+      if (node.paintedX !== undefined
+        && Math.abs(node.paintedX - node.x) < 0.05
+        && Math.abs(node.paintedY - node.y) < 0.05) continue;
+      node.paintedX = node.x;
+      node.paintedY = node.y;
+      el.setAttribute('transform', 'translate(' + node.x.toFixed(2) + ',' + node.y.toFixed(2) + ')');
+    }
+  },
+
+  paintEdges() {
+    const painter = this.state.painter;
+    if (!painter) return;
+    painter.layers.sim.setAttribute('d', this.edgePath(painter.simEdges));
+    painter.layers.seed.setAttribute('d', this.edgePath(painter.seedEdges));
+    painter.layers.highlight.setAttribute('d', this.edgePath(painter.pathEdges));
+  },
+
+  /** 一批线段合成一条 path 的 d：两点坐标各保留 2 位小数（0.005px，肉眼不可见） */
+  edgePath(edges) {
+    if (!edges || !edges.length) return '';
+    let d = '';
+    for (const edge of edges) {
+      d += 'M' + edge.a.x.toFixed(2) + ' ' + edge.a.y.toFixed(2)
+        + 'L' + edge.b.x.toFixed(2) + ' ' + edge.b.y.toFixed(2);
+    }
+    return d;
+  },
+
   nodeAtSvgPoint(p) {
     if (!this.state.layout) return null;
     const v = this.state.view;
@@ -1072,22 +1113,23 @@ var ZoteroGraphUI = {
   },
 
   moveNode(node, modelX, modelY) {
-    node.x = Math.max(20, Math.min(780, modelX));
-    node.y = Math.max(20, Math.min(580, modelY));
+    // 模型空间随节点数放大，拖拽的墙也得跟着走，否则大图只能拖左上角一小块
+    const width = this.state.layout ? this.state.layout.width : 800;
+    const height = this.state.layout ? this.state.layout.height : 600;
+    node.x = Math.max(20, Math.min(width - 20, modelX));
+    node.y = Math.max(20, Math.min(height - 20, modelY));
     node.fx = node.x;
     node.fy = node.y;
     node.pinned = true;
     node.vx = 0;
     node.vy = 0;
-    node.element.setAttribute('transform', 'translate(' + node.x + ',' + node.y + ')');
-    if (!this.state.layout) return;
-    for (const edge of this.state.layout.edges) {
-      if (edge.a !== node && edge.b !== node) continue;
-      edge.element.setAttribute('x1', String(edge.a.x));
-      edge.element.setAttribute('y1', String(edge.a.y));
-      edge.element.setAttribute('x2', String(edge.b.x));
-      edge.element.setAttribute('y2', String(edge.b.y));
+    if (node.element) {
+      node.paintedX = node.x;
+      node.paintedY = node.y;
+      node.element.setAttribute('transform',
+        'translate(' + node.x.toFixed(2) + ',' + node.y.toFixed(2) + ')');
     }
+    this.paintEdges();
     // 拖拽节点时持续重算，其他节点按当前力参数响应
     this.reheat(0.7);
   },
@@ -1100,6 +1142,7 @@ var ZoteroGraphUI = {
     const UI = this;
     svg.addEventListener('mousedown', function (evt) {
       if (evt.button !== 0) return;
+      UI.cancelAutoFit();
       const p = UI.svgPoint(evt);
       const node = UI.nodeAtSvgPoint(p);
       UI.state.drag = node
@@ -1143,6 +1186,7 @@ var ZoteroGraphUI = {
 
     svg.addEventListener('wheel', function (evt) {
       evt.preventDefault();
+      UI.cancelAutoFit();
       const p = UI.svgPoint(evt);
       UI.zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
     }, { passive: false });
@@ -1151,10 +1195,10 @@ var ZoteroGraphUI = {
       const tag = (evt.target && evt.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
       const key = evt.key;
-      if (key === '+' || key === '=') { UI.zoomCenter(1.2); evt.preventDefault(); }
-      else if (key === '-' || key === '_') { UI.zoomCenter(1 / 1.2); evt.preventDefault(); }
-      else if (key === '0') { UI.resetView(); evt.preventDefault(); }
-      else if (key === 'f' || key === 'F') { UI.fitView(); evt.preventDefault(); }
+      if (key === '+' || key === '=') { UI.cancelAutoFit(); UI.zoomCenter(1.2); evt.preventDefault(); }
+      else if (key === '-' || key === '_') { UI.cancelAutoFit(); UI.zoomCenter(1 / 1.2); evt.preventDefault(); }
+      else if (key === '0') { UI.cancelAutoFit(); UI.resetView(); evt.preventDefault(); }
+      else if (key === 'f' || key === 'F') { UI.cancelAutoFit(); UI.fitView(); evt.preventDefault(); }
       else if (key === 'r' || key === 'R') { UI.render(UI.state.rawGraph); evt.preventDefault(); }
       else if (key === 'Tab') {
         const nodes = UI.state.layout ? UI.state.layout.nodes : [];
@@ -1201,22 +1245,24 @@ var ZoteroGraphUI = {
       for (const edge of graph.edges) {
         const key = edge.source + '>' + edge.target;
         edge.isPath = pathSet.has(key);
-        edge.element?.classList.toggle('path', edge.isPath);
       }
     }
     else {
-      for (const edge of graph.edges) {
-        edge.isPath = false;
-        edge.element?.classList.remove('path');
-      }
+      for (const edge of graph.edges) edge.isPath = false;
     }
-    // 布局边是 graph.edges 的副本，同步 isPath 并按当前缩放刷新线宽
+    // 高亮边的集合同步到布局边，再由覆盖层一条 path 画出来
     if (this.state.layout) {
+      const painter = this.state.painter;
+      const pathEdges = [];
       for (const edge of this.state.layout.edges) {
         edge.isPath = !!(edge.original && edge.original.isPath);
-        edge.element?.classList.toggle('path', edge.isPath);
+        if (edge.isPath) pathEdges.push(edge);
       }
-      this.refreshEdgeStyles();
+      if (painter) {
+        painter.pathEdges = pathEdges;
+        this.paintEdges();
+        this.refreshEdgeStyles();
+      }
     }
 
     for (const item of graph.nodes) {

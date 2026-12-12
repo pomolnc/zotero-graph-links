@@ -1,0 +1,21 @@
+{
+  "label": "exp-link450",
+  "forceOverride": {
+    "repulsion": null,
+    "attraction": null,
+    "linkDistance": 450
+  },
+  "engine": "Edg/158.0.4370.61",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+  "ceilingFps": 55.86592186211996,
+  "ranAt": "2026-12-12T07:30:13.494Z",
+  "shots": [
+    "bench\\shots\\exp-link450-60-light.png",
+    "bench\\shots\\exp-link450-300-light.png",
+    "bench\\results\\exp-link450-300.svg",
+    "bench\\shots\\exp-link450-300-dark.png",
+    "bench\\shots\\exp-link450-500-light.png",
+    "bench\\results\\exp-link450-500.svg"
+  ],
+  "sizes": []
+}
