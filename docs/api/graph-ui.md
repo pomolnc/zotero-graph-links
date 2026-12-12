@@ -25,12 +25,15 @@
 
 | 方法 | 说明 |
 |---|---|
-| `render(graph)` | 建 SVG 元素、图例、详情栏，触发布局 |
-| `makeLayout(graph)` | 力导向初始化（`state.force` 提供参数） |
-| `paintLayout()` / `reheat(alpha)` | 每帧统一更新所有节点 `transform` 与边端点 |
+| `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局 |
+| `makeLayout(graph)` | 薄包装：交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, algorithm: 'auto' })` |
+| `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
+| `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame())` → `paintLayout(moved>0 或拖拽中)` → `state.pendingFit` 触发一次 `fitView` |
+| `paintLayout(moved)` | 节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 合并写 3 条 path 的 `d` |
+| `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
 | `nodeRadius(node)` | 分段幂次映射：`6 + 18·t^0.75`，种子固定 25 |
 | `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
-| `refreshEdgeStyles()` | 按缩放系数重算线宽与透明度 |
+| `refreshEdgeStyles()` | 按缩放系数重算三层 path 的线宽与透明度（不再逐条边写属性） |
 
 ## 交互
 
@@ -41,7 +44,8 @@
 | `showDetail(node, graph)` / `similarityToSeed(node, graph)` | 详情栏 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
-| `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale` |
+| `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布 |
+| `cancelAutoFit()` | 用户接管视图时清 `state.pendingFit`；平移/缩放/`0`/`F` 入口统一先调 |
 
 ## 力参数
 
@@ -58,6 +62,10 @@
 | `filteredGraph()` / `applyFilters()` / `clearFilters()` | 关键字、库内状态、`minSim` 边权阈值（**只过滤边**） |
 | `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
 | `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |
+| `exportSvgString()` | 克隆 DOM + 内联 `exportStyleSheet()` + 补背景，返回完整 SVG 文本；bench 也走这条 |
+| `saveExport(name, text)` | 落盘到 `<Zotero 数据目录>/export/`，重名加 `-2/-3`，成功后状态栏回显完整路径 |
+
+导出**不弹保存对话框**：`<a download>` 在 Zotero 的 chrome 窗口里被吞（点击不报错也不产生文件），`nsIFilePicker` 在部分桌面会话里 `show()` 永远不 resolve（Zotero 自带的「导出文献库」同样弹不出）。直接写盘是唯一两条环境都成立的路。详见 [troubleshooting](../troubleshooting.md)。
 
 ## 主题
 

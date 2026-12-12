@@ -60,8 +60,10 @@ CSV 导出含 `radius` 列，详情面板显示"节点半径（关联度决定�
 | 连线目标长度 | 60–360 | 200 | `target = linkDistance × (1 - 0.6 × similarity)` |
 
 - 滑块 `input` 即时更新 `state.force` 并 `reheat(0.9)`，无需"应用"，不重建节点/边。
-- 每帧统一 `paintLayout()`：所有节点 `transform` 与边 `x1/y1/x2/y2` 同步，连线不滞后。
+- 每帧统一 `paintLayout()`：节点 `transform` 与边路径 `d` 同步，连线不滞后。
 - "重置力参数"恢复默认并重新加热。
+
+滑块值的含义按 60 节点标定；节点数上去后世界尺寸与受力按 `sqrt(N/60)` 放大，相对松紧不变（公式见 [`../configuration.md#31`](../configuration.md)）。
 
 ### 4.1 拖拽过的节点被"冻住"（已修）
 
@@ -98,7 +100,24 @@ opacity       = baseOpacity * opacityFactor     // path 边保持 opacity 1
 
 选中节点后 `isPath` 同步到布局边并按当前 `k` 立即重算，任意缩放下高亮都清晰。
 
-## 6. 验收步骤
+## 6. 大规模节点（300+）：批量绘制与视图
+
+节点与边都在一个 `viewport` 里，元素数上去后瓶颈是**属性写入次数**，不是力计算（[`graph-performance.md`](graph-performance.md) 实测一帧 93.8ms 中力循环 0.45ms）。
+
+| 做法 | 细节 |
+|---|---|
+| 边合并成 3 条 path | 普通边 / 种子边 / 路径高亮边各一个 `<path>`，`d` 由 `M x1 y1 L x2 y2 …` 串联；样式走 CSS 类，`refreshEdgeStyles()` 只写 3 个图层的 `stroke-width`/`stroke-opacity` |
+| 节点按需写 transform | 只在位移 ≥`0.05px` 时写，`toFixed(2)`；静止节点零写入 |
+| 收敛后自动适应 | `state.pendingFit` → 收敛那一帧调一次 `fitView()` |
+| 用户接管视图 | 拖拽平移 / 滚轮 / 方向键 / 缩放按钮 / `0` / `F` 一律先 `cancelAutoFit()`，之后不再自动改视图 |
+| 重置视图 | 把整个模型空间装进画布（`k = min(1, 800/width, 600/height)`），不再固定 `0,0,1` |
+| 迭代数随规模上调 | 每帧 2（≤90）/ 3（≤220）/ 4（≤380）/ 5 轮；277 帧的 alpha 衰减不变 |
+
+导出 SVG 仍为矢量：三层 `<path>` 原样序列化，浏览器可直接打开，视觉与屏幕一致；不生成位图，也不静默丢标签或边。导出件内联样式与背景（非缩放描边 / 标签颜色 / 选中环 / 底色），脱离 `style.css` 也成立。
+
+导出不弹对话框：直接写 `<Zotero 数据目录>/export/zotero-graph.{svg,csv}`，重名加 `-2`、`-3`，成功后状态栏回显完整路径。原因见 [`../troubleshooting.md` §M](../troubleshooting.md)：`<a download>` 会被 chrome 窗口吞掉，`nsIFilePicker` 在部分桌面会话里永远不 resolve。
+
+## 7. 验收步骤
 
 1. 打开 `offline/demo.html`：节点大小随关联度分层，图例显示"关联度：低→高"。
 2. 空白拖拽平移；滚轮缩放时指针位置基本不动，放大后标签仍可读、线宽不变粗。
@@ -107,3 +126,4 @@ opacity       = baseOpacity * opacityFactor     // path 边保持 opacity 1
 5. 缩到 25%：连线变细变淡但标签可读；放大到 200%+：线宽增加但封顶。
 6. 单击节点：高亮最短路径 + 详情更新；拖拽后不误选中；`Tab` 循环选中并居中。
 7. 筛选"仅未收录"后只剩未收录节点；CSV/SVG 导出可打开。
+8. 拉到 300 节点：出图后自动适应视图、拖拽跟手（≥45fps 口径见 `bench/`）、能看出分组与种子中心；导出 SVG 用浏览器打开与屏幕一致。

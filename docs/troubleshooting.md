@@ -29,6 +29,7 @@
 | 抓到的引用/施引数据在重读或重启后全部丢失 | [§K](#k) |
 | 面板抓了 A，打开图谱窗口抓 B，关窗后 A 的数据不见了 | [§L](#l) |
 | 图谱窗口提示「插件核心未登记」/「模块缺失」 | [§L](#l) |
+| 点「导出 CSV / 导出 SVG」没反应，或找不到导出文件 | [§M](#m) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -406,3 +407,23 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 4. 仍然丢数据 → 看 `<profile>/zotero-graph-relations.log` 是否出现多次 `init items=`；多次说明还有别处 `loadSubScript` 了 `modules/*.js`，`grep -rn "loadSubScript" --include=*.js --include=*.xhtml .` 应当只剩 `bootstrap.js` 与 `content/graph-boot.js`（后者只加载 `content/graph.js`）。
 
 **验证**：`tests/module-registry.test.mjs`（跨作用域同一引用、一侧写入另一侧零延迟可见、缺失报错、publish 覆盖、clear、NAMES 完整性）与 `tests/graph-boot.test.mjs`（只加载视图控制器、各失败分支文案）。
+
+<a id="m"></a>
+## M. 点「导出 CSV / 导出 SVG」没反应，或找不到文件
+
+0.2.0 起导出**不弹对话框**，直接写 `<Zotero 数据目录>/export/`，文件名 `zotero-graph.svg` / `zotero-graph.csv`，重名自动加 `-2`、`-3`；成功后状态栏显示完整路径（如 `已导出：D:\Zotero\export\zotero-graph.svg`）。Windows 上数据目录默认是 `%USERPROFILE%\Zotero`。
+
+**为什么不用系统对话框**（两条路都试过，都是真机实测）：
+
+| 做法 | 结果 |
+|---|---|
+| `<a download>` + Blob URL | Zotero 的 chrome 窗口会吞掉：点击不报错、也没有文件；同一段代码在 Chrome 里正常 |
+| `nsIFilePicker` + `Zotero.FilePicker`（`filePicker.mjs`） | 部分桌面会话里 `show()` 的 Promise 永远不 resolve，界面表现为「点了没反应」；**Zotero 自带的「文件 → 导出文献库」在这一样弹不出对话框**，所以不是插件用法问题 |
+
+**排查顺序**：
+
+1. 状态栏有没有 `导出失败：…`？有 → 按错误文本查（常见是目录不可写）。
+2. 状态栏没变化 → 点击没落到按钮上（先确认窗口在前台；图谱窗口是主窗口的 owned window，主窗口一激活就会盖上来）。
+3. 文件在但打不开 → 用浏览器直接拖入 SVG；导出件已内联样式与背景，不依赖 `style.css`。
+
+**验证**：真机 0.2.0（2026-12-12）导出 108 节点 SVG 49496 字节、`<path>` 3 / `<circle>` 108 / `<text>` 108 / `<image>` 0，浏览器打开与屏幕一致；证据见 `docs/assets/verification/perf-session.txt`。

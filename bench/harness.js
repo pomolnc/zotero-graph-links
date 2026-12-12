@@ -164,7 +164,13 @@ window.ZoteroGraphBenchHarness = {
   },
 
   /** 与生产代码同一条路径：克隆当前 DOM 再序列化 */
+  /** 与窗口「导出 SVG」同一条路径：走 UI.exportSvgString（旧代码没有它，退回裸克隆） */
   serializeSvg() {
+    const UI = window.ZoteroGraphUI;
+    if (UI && typeof UI.exportSvgString === 'function') {
+      const text = UI.exportSvgString();
+      if (text) return text;
+    }
     const svg = document.getElementById('graph');
     const clone = svg.cloneNode(true);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');

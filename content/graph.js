@@ -1372,16 +1372,85 @@ var ZoteroGraphUI = {
       ]);
     }
     const csv = rows.map(row => row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-    download('zotero-graph.csv', new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    this.saveExport('zotero-graph.csv', '\ufeff' + csv);
+  },
+
+  /**
+   * 导出件的样式。屏幕上这些规则来自 style.css；导出件是独立文件，不带 CSS 就会丢：
+   * 非缩放描边（线宽会跟着视图缩放变细）、标签颜色（深色主题下变黑）、选中环、背景色。
+   * 只补「页面 CSS 里生效、而行内属性没写」的那几条，写多了会和行内属性打架。
+   * 字号的 `font-size` 故意不写：标签已按 1/k 反向缩放过，再写死 11px 会让导出件字变小。
+   */
+  exportStyleSheet() {
+    const fg = this.themeVar('--zg-fg', '#1a1a1a');
+    const focus = this.themeVar('--zg-focus', '#3b82f6');
+    return '.zg-edge{vector-effect:non-scaling-stroke}'
+      + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
+      + '.zg-node.seed circle{stroke-width:4}'
+      + '.zg-node text{fill:' + fg
+      + ';font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}'
+      + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4}'
+      + '.zg-node.selected text{font-weight:600}';
+  },
+
+  /** 导出用的 SVG 文本：克隆 DOM + 内联样式 + 补背景，与 exportSVG 同一条路径（bench 也调它） */
+  exportSvgString() {
+    const svg = document.getElementById('graph');
+    if (!svg || !svg.childNodes.length) return null;
+    const ns = 'http://www.w3.org/2000/svg';
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', ns);
+    const style = document.createElementNS(ns, 'style');
+    style.textContent = this.exportStyleSheet();
+    clone.insertBefore(style, clone.firstChild);
+    // 屏幕上的底色挂在 <html> 上，导出件自己补一块，否则深色主题会变成白底浅字
+    const box = (svg.getAttribute('viewBox') || '0 0 800 600').split(/[\s,]+/).map(Number);
+    const bg = document.createElementNS(ns, 'rect');
+    bg.setAttribute('x', String(box[0]));
+    bg.setAttribute('y', String(box[1]));
+    bg.setAttribute('width', String(box[2]));
+    bg.setAttribute('height', String(box[3]));
+    bg.setAttribute('fill', this.themeVar('--zg-bg', '#ffffff'));
+    clone.insertBefore(bg, style.nextSibling);
+    return new XMLSerializer().serializeToString(clone);
   },
 
   exportSVG() {
-    const svg = document.getElementById('graph');
-    if (!svg || !svg.childNodes.length) return;
-    const clone = svg.cloneNode(true);
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    const text = new XMLSerializer().serializeToString(clone);
-    download('zotero-graph.svg', new Blob([text], { type: 'image/svg+xml;charset=utf-8' }));
+    const text = this.exportSvgString();
+    if (!text) return;
+    this.saveExport('zotero-graph.svg', text);
+  },
+
+  /**
+   * 落盘。两条“照理说能用”的路都不行，真机实测：
+   * 1) `<a download>` 在 Zotero 的 chrome 窗口里被吞——点击不报错、也不产生文件；
+   * 2) nsIFilePicker 在这个桌面会话里弹不出来（连 Zotero 自己的「导出文献库」也弹不出），
+   *    `show()` 的 Promise 永远不 resolve，界面就此卡在“点了没反应”。
+   * 所以这里直接写盘：落到 <Zotero 数据目录>/export/，重名自动加序号，路径回显到状态栏。
+   * bench（无 Zotero/PathUtils）仍走 anchor 下载。
+   */
+  saveExport(filename, text) {
+    const canWrite = typeof Zotero !== 'undefined' && Zotero.DataDirectory && Zotero.File
+      && Zotero.File.createDirectoryIfMissingAsync && Zotero.File.putContentsAsync;
+    if (!canWrite) {
+      download(filename, new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      return;
+    }
+    const sep = Zotero.isWin ? '\\' : '/';
+    const dir = Zotero.DataDirectory.dir + sep + 'export';
+    const stem = filename.replace(/\.[^.]+$/, '');
+    const suffix = filename.slice(stem.length);
+    let path = dir + sep + filename;
+    Zotero.File.createDirectoryIfMissingAsync(dir).then(() => {
+      for (let i = 2; Zotero.File.pathToFile(path).exists(); i++) {
+        path = dir + sep + stem + '-' + i + suffix;
+      }
+      return Zotero.File.putContentsAsync(path, text);
+    }).then(() => {
+      this.setStatus('已导出：' + path);
+    }).catch(e => {
+      this.setStatus('导出失败：' + (e && e.message ? e.message : e));
+    });
   }
 };
 
