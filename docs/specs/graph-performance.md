@@ -133,3 +133,18 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 5. `npm test` 全绿；`node --check` 通过所有改动文件。
 6. 真机：部署 + 完全重启，真实库 200+ 篇邻域跑抓取→布局→拖拽→缩放→导出，留截图与日志。
 7. 复跑命令与对比表见 `bench/README.md` 与 `bench/COMPARISON.md`。
+
+## 7. 真机验收记录（2026-12-12，Zotero 10.0.6 / Windows 11）
+
+| 判据 | 结果 | 证据 |
+|---|---|---|
+| 1 对比表 | 通过（见 `bench/COMPARISON.md`；改造前用 `git worktree` 检出 `6ed8794` 跑，同一套 harness） | `bench/results/{before-long,after}.json` |
+| 2 分组与种子可辨 + 浅/深色 | 通过（人工确认：种子居中带蓝环，主题簇成团） | `bench/shots/after-300-{light,dark}.png` |
+| 3 导出 SVG 矢量可开 | 通过（真机导出件浏览器打开与屏幕一致） | `docs/assets/verification/perf-real-svg-in-browser.png` |
+| 4 500 节点不崩 | 通过（收敛 1566ms、热拖拽 50.1fps、驻留堆 2.1MB） | `bench/COMPARISON.md` |
+| 5 单测 + 语法 | 通过（142/142；改动文件 `node --check` 全过） | `npm test` |
+| 6 真机全链路 | **部分通过**：抓取→布局→拖拽→缩放→导出全跑通，但本机库只有 4 篇文献，单种子邻域 108 节点（不是 200+ 篇库的 300 档）；多选 4 篇的多种子窗口能打开并显示「多种子模式（4 篇）」，但自动构建没跑起来（图谱窗口是主窗口的 owned window，激活时主窗口被一起带到前台，自动化点击打不中） | `docs/assets/verification/perf-{real-108-nodes,real-drag,real-zoom,real-export-status}.png`、`perf-session.txt` |
+| 7 复跑命令 | 通过 | `bench/README.md`、`bench/COMPARISON.md` |
+
+300/500 档的结论来自 `bench/` 的固定数据集（同一份 `content/graph.js` + `modules/force-layout.js`），真机未能在 300 节点规模上重复，原因是本机没有那个规模的库，不是代码路径差异。要补这一条：换一个 200+ 篇的库，或在测试 profile 里灌入 300 条条目后再跑一次抓取。
+
