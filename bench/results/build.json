@@ -1,55 +1,55 @@
 [
   {
     "candidates": 60,
-    "medianMs": 127,
+    "medianMs": 15,
     "runs": [
-      112,
-      127,
-      127
+      15,
+      15,
+      21
     ],
     "nodes": 61,
     "edges": 291
   },
   {
     "candidates": 150,
-    "medianMs": 790,
+    "medianMs": 72,
     "runs": [
-      733,
-      790,
-      801
+      70,
+      72,
+      80
     ],
     "nodes": 151,
     "edges": 761
   },
   {
     "candidates": 300,
-    "medianMs": 3043,
+    "medianMs": 265,
     "runs": [
-      2948,
-      3043,
-      3049
+      261,
+      265,
+      305
     ],
     "nodes": 300,
     "edges": 1525
   },
   {
     "candidates": 600,
-    "medianMs": 12451,
+    "medianMs": 1028,
     "runs": [
-      12388,
-      12451,
-      12552
+      1001,
+      1028,
+      1043
     ],
     "nodes": 300,
     "edges": 1513
   },
   {
     "candidates": 900,
-    "medianMs": 28272,
+    "medianMs": 2513,
     "runs": [
-      28187,
-      28272,
-      28357
+      2489,
+      2513,
+      2526
     ],
     "nodes": 300,
     "edges": 1528

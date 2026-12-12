@@ -22,7 +22,26 @@ var ZoteroGraphSimilarity = {
     return Math.log(1 + total / Math.max(1, n));
   },
 
-  weightedJaccard(a, b, df, total) {
+  /**
+   * 把 id → IDF 权重预先算好。构图时要对同一批 id 反复求权重
+   * （300 候选 × 每对 54 个 id 的求对数），提前算一次能省掉绝大部分 Math.log。
+   * 值与 idf() 完全一致，不改变任何边权。
+   */
+  idfMap(df, total) {
+    const weights = new Map();
+    for (const id of df.keys()) {
+      weights.set(id, Math.log(1 + total / Math.max(1, df.get(id) || 0)));
+    }
+    return weights;
+  },
+
+  /**
+   * @param {Map} [weights] 预先算好的 id→权重；不传就按 idf() 现算（保持旧签名可用）
+   *
+   * 累加顺序必须与「先 A 后 B 的并在集」一致：交集与并集都按 A 的顺序、再补 B 独有的 id。
+   * 顺序一变，浮点加法结果就会差最后几位，黄金样本的逐位比对立刻失效。
+   */
+  weightedJaccard(a, b, df, total, weights) {
     const setA = a instanceof Set ? a : new Set(a || []);
     const setB = b instanceof Set ? b : new Set(b || []);
     if (!setA.size || !setB.size) return { score: 0, shared: 0 };
@@ -30,23 +49,26 @@ var ZoteroGraphSimilarity = {
     let intersection = 0;
     let union = 0;
     let shared = 0;
-    const ids = new Set([...setA, ...setB]);
-    for (const id of ids) {
-      const weight = this.idf(df, total, id);
-      const inA = setA.has(id);
-      const inB = setB.has(id);
-      if (inA && inB) {
+    for (const id of setA) {
+      const weight = weights ? weights.get(id) : this.idf(df, total, id);
+      if (setB.has(id)) {
         intersection += weight;
         shared++;
       }
-      if (inA || inB) union += weight;
+      union += weight;
+    }
+    for (const id of setB) {
+      if (setA.has(id)) continue;
+      union += weights ? weights.get(id) : this.idf(df, total, id);
     }
     return { score: union ? intersection / union : 0, shared };
   },
 
-  pairSimilarity(a, b, stats) {
-    const ref = this.weightedJaccard(a._refs, b._refs, stats.dfRef, stats.totalRef);
-    const cite = this.weightedJaccard(a._citedBy, b._citedBy, stats.dfCite, stats.totalCite);
+  pairSimilarity(a, b, stats, weights) {
+    const ref = this.weightedJaccard(a._refs, b._refs, stats.dfRef, stats.totalRef,
+      weights && weights.ref);
+    const cite = this.weightedJaccard(a._citedBy, b._citedBy, stats.dfCite, stats.totalCite,
+      weights && weights.cite);
     return {
       ref: ref.score,
       cite: cite.score,
@@ -62,6 +84,54 @@ var ZoteroGraphSimilarity = {
     for (const id of refs) if (seed.has(id)) shared++;
     const base = paper.relation === 'reference' ? 0.45 : 0.35;
     return shared >= 2 ? Math.min(0.85, base + shared / 20) : base;
+  },
+
+  /**
+   * 找出「可能连边」的候选对：只比较至少共享 minShared 个参考文献或施引文献的配对。
+   *
+   * 旧实现是候选两两全比（300 候选 = 44850 对、600 候选 = 18 万对），而候选随后就被
+   * 截断到 maxNodes——大半计算白扔。这里按 id 建倒排链，共现次数就是 sharedRef/sharedCite，
+   * 达不到阈值的配对根本不进加权 Jaccard。
+   *
+   * 返回的 key 是 i * n + j（i<j）并升序排列：旧实现按 (i,j) 字典序 push 边，
+   * 顺序一致才能保证边数组逐位相同（导出 CSV/SVG 的图层顺序跟着它）。
+   */
+  sharedPairs(candidates, minShared) {
+    const n = candidates.length;
+    const limit = Math.max(1, minShared);
+
+    const count = (prop, hits) => {
+      const index = new Map();
+      for (let i = 0; i < n; i++) {
+        const value = candidates[i][prop];
+        // 同一个 id 只能算一次：数组里可能有重复，Set 天然去重
+        const ids = value instanceof Set ? value : new Set(value || []);
+        for (const id of ids) {
+          const posting = index.get(id);
+          if (!posting) { index.set(id, [i]); continue; }
+          for (let k = 0; k < posting.length; k++) {
+            const key = posting[k] * n + i;
+            hits.set(key, (hits.get(key) || 0) + 1);
+          }
+          posting.push(i);
+        }
+      }
+    };
+
+    const refHits = new Map();
+    const citeHits = new Map();
+    count('_refs', refHits);
+    count('_citedBy', citeHits);
+
+    const keys = [];
+    for (const [key, value] of refHits) {
+      if (value >= limit) keys.push(key);
+    }
+    for (const [key, value] of citeHits) {
+      if (value >= limit && !(refHits.get(key) >= limit)) keys.push(key);
+    }
+    keys.sort((a, b) => a - b);
+    return keys.map(key => [Math.floor(key / n), key % n]);
   },
 
   /**
@@ -87,27 +157,29 @@ var ZoteroGraphSimilarity = {
 
     const candidates = (raw.candidates || []).filter(p => p.paperId && !seedSet.has(p.paperId));
     const stats = this.buildDF(candidates);
+    const weights = {
+      ref: this.idfMap(stats.dfRef, stats.totalRef),
+      cite: this.idfMap(stats.dfCite, stats.totalCite)
+    };
     const edges = [];
 
-    for (let i = 0; i < candidates.length; i++) {
-      for (let j = i + 1; j < candidates.length; j++) {
-        const a = candidates[i];
-        const b = candidates[j];
-        const sim = this.pairSimilarity(a, b, stats);
-        if (sim.sharedRef < minShared && sim.sharedCite < minShared) continue;
-        const score = sim.sharedCite
-          ? 0.5 * sim.ref + 0.5 * sim.cite
-          : sim.ref;
-        if (score <= 0) continue;
-        edges.push({
-          source: a.paperId,
-          target: b.paperId,
-          sim: score,
-          sharedRef: sim.sharedRef,
-          sharedCite: sim.sharedCite,
-          kind: 'similarity'
-        });
-      }
+    for (const [i, j] of this.sharedPairs(candidates, minShared)) {
+      const a = candidates[i];
+      const b = candidates[j];
+      const sim = this.pairSimilarity(a, b, stats, weights);
+      if (sim.sharedRef < minShared && sim.sharedCite < minShared) continue;
+      const score = sim.sharedCite
+        ? 0.5 * sim.ref + 0.5 * sim.cite
+        : sim.ref;
+      if (score <= 0) continue;
+      edges.push({
+        source: a.paperId,
+        target: b.paperId,
+        sim: score,
+        sharedRef: sim.sharedRef,
+        sharedCite: sim.sharedCite,
+        kind: 'similarity'
+      });
     }
 
     // 种子边：多种子时，候选只连回「把它带进这张图」的那些种子
