@@ -9,9 +9,9 @@
 | `provider` | `openalex` | `openalex`（无需 key，默认）或 `semanticScholar`（需 `apiKey`，否则自动回落 OpenAlex） |
 | `apiKey` | 空 | Semantic Scholar API key；强烈建议填写以提高限流阈值 |
 | `scope` | `currentLibrary` | `currentLibrary` 或 `allLibraries`；决定"已收录"的判定范围 |
-| `maxCandidates` | 60 | 种子邻域候选池大小 |
+| `maxCandidates` | 400 | 种子邻域候选池大小 |
 | `maxCitingPapers` | 20 | 抽样多少篇施引文献用于近似共引 |
-| `maxNodes` | 60 | 图谱最大节点数 |
+| `maxNodes` | 300 | 图谱最大节点数 |
 | `minShared` | 2 | 建立相似度边所需的最少共享引用/施引数 |
 | `maxEdgesPerNode` | 6 | 每节点保留的最强边数 |
 | `cacheDays` | 14 | 邻域缓存有效期（天） |
@@ -41,6 +41,19 @@
 | 连线目标长度 | 60–360 | 200 | `target = linkDistance × (1 - 0.6 × similarity)` |
 
 滑块 `input` 事件即时更新 `state.force` 并 `reheat(0.9)`；每次力参数变化会调用 `unpinAll()` 解除拖拽留下的固定，正在拖拽的节点除外。详见 [`specs/graph-canvas.md`](specs/graph-canvas.md)。
+
+### 3.1 滑块值是"60 节点下的手感"，不随节点数变含义
+
+节点数上去后世界尺寸与受力按 `scale = sqrt(N / 60)` 标定（`force-layout.js#effectiveParams`）：
+
+```
+repulsion   × scale²       // 斥力 ∝ 1/d²，要撑开 1.7 倍的间距得按面积放大
+linkDistance × scale       // 连线目标长度按线性放大
+gravity      / scale       // 回中力减弱，否则大图被压成一团
+attraction   不变           // 弹簧系数是以 d 为线性系数的，放大后自然变强
+```
+
+所以用户把"连线目标长度"从 200 调到 450 时，60 节点图与 300 节点图的**相对松紧**是一致的；不需要按 `maxNodes` 分档记忆不同数值。世界尺寸 `800×600×scale` 也随之放大，`适应视图` 会将整个模型空间装进画布。
 
 ## 4. 调参速查
 

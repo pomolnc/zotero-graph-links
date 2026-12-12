@@ -30,6 +30,8 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
 
 ULONG_PTR = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
@@ -112,13 +114,15 @@ def send_keys(spec):
         _send(_ki(VK[m], 0, KEYEVENTF_KEYUP))
 
 
-def click(x, y, double=False, settle=0.18):
+def click(x, y, double=False, settle=0.18, right=False):
+    down = MOUSEEVENTF_RIGHTDOWN if right else MOUSEEVENTF_LEFTDOWN
+    up = MOUSEEVENTF_RIGHTUP if right else MOUSEEVENTF_LEFTUP
     user32.SetCursorPos(int(x), int(y))
     time.sleep(0.12)
     for i in range(2 if double else 1):
-        user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        user32.mouse_event(down, 0, 0, 0, 0)
         time.sleep(0.04)
-        user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        user32.mouse_event(up, 0, 0, 0, 0)
         if double:
             time.sleep(0.06)
     time.sleep(settle)
@@ -261,7 +265,7 @@ def main(argv):
         box = argv[3:7] if len(argv) >= 7 else None
         shot(argv[2], box)
     elif cmd == 'click':
-        click(int(argv[2]), int(argv[3]), double='--double' in argv)
+        click(int(argv[2]), int(argv[3]), double='--double' in argv, right='--right' in argv)
         print('clicked', argv[2], argv[3])
     elif cmd == 'type':
         type_text(argv[2])

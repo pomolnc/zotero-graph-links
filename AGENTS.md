@@ -19,7 +19,8 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 125/125） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 142/142） |
+| 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
 | 打包并部署到本机 profile | `sh scripts/deploy.sh` |
 | 单文件语法检查 | `node --check main.js`（`modules/*.js`、`content/graph.js` 同理） |
@@ -46,7 +47,8 @@
 | `content/preferences.xhtml\|.js` | 设置面板 | — |
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
 | `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
-| `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、构图、最短路径 | 网络 IO |
+| `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、倒排索引构图、最短路径 | 网络 IO |
+| `modules/force-layout.js` | `ZoteroGraphForce`：力导向坐标计算（exact + 四叉树近似、按规模标定），零 DOM | 绘制与交互 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引、DOI>标题匹配、导入条目 | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
@@ -54,6 +56,7 @@
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
+| `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
@@ -69,6 +72,7 @@
 - 样式分两套策略：图谱窗口用自带 `--zg-*` 令牌 + `<html data-theme>`；条目面板用 Zotero 真实令牌 + `fill: currentColor`。新增颜色一律走令牌，不写死 hex。
 - FTL 里栏目 header/sidenav **只写属性**（`.label` / `.tooltiptext`）。
 - 纯函数（`normalize`、`match`、`weightedJaccard`、`buildGraph`、`toRecord`）必须能脱离 Zotero 运行；单测用最小打桩（`Object.assign` 造 `Zotero`/`Services`）加载模块。
+- **算坐标与写 DOM 分开**：布局算法进 `modules/force-layout.js`（零 DOM），绘制留在 `content/graph.js`。改布局不许碰元素，改绘制不许重算物理——混在一起就量不出是哪一边慢（`bench/` 全靠这条线成立）。
 - 测试风格 `node:test` + `node:assert/strict`；**每个 bug 修复补一条回归用例**，用例名用英文完整句描述行为。
 - 注释写"为什么"（踩过的坑、Zotero 限制），不写"做了什么"。
 

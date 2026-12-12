@@ -20,6 +20,7 @@
 ├──────────────────────────────────────────────────────────────┤
 │ 服务层   openalex.js / semantic-scholar.js                    │
 │          similarity.js（构图纯函数）/ identity.js（本地匹配）   │
+│          force-layout.js（力导向纯函数，零 DOM 零 Zotero）        │
 ├──────────────────────────────────────────────────────────────┤
 │ 持久层   relations.js（<ProfD>/zotero-graph-relations.json）   │
 │          cache.js（<ProfD> 下 JSON，TTL 失效）                 │
@@ -53,7 +54,7 @@ ZoteroGraphUI.build()
   → Identity.buildIndex()                  // 本地库索引
   → Similarity.buildGraph(raw, seedIds)    // 节点 + 相似边 + 种子边
   → persistRelations(seeds, index)         // 写 relations.json
-  → render(graph) → makeLayout → paintLayout
+  → render(graph) → makeLayout（交给 force-layout）→ tick 逐帧 → paintLayout
 ```
 
 失败路径：主数据源抛错 → 自动切另一源；两源都拿不到邻域或候选为空 → `rawFromLocalRelations()` 用条目面板已存的记录构图，**不回写**本地存储。
@@ -91,7 +92,8 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 |---|---|---|
 | `openalex.js` | `cache` | `graph.js`、`item-pane.js` |
 | `semantic-scholar.js` | `cache`、`identity` | `graph.js` |
-| `similarity.js` | 无（纯函数） | `graph.js`、`tests/` |
+| `similarity.js` | 无（纯函数） | `graph.js`、`tests/`、`bench/` |
+| `force-layout.js` | 无（纯函数，零 DOM 零 Zotero） | `graph.js`、`bench/` |
 | `identity.js` | Zotero.Items API | `graph.js`、`item-pane.js`、`semantic-scholar.js` |
 | `relations.js` | `<ProfD>` 文件 IO | `graph.js`、`item-pane.js` |
 | `cache.js` | `<ProfD>` 文件 IO | `openalex`、`semantic-scholar`、`graph.js` |
@@ -103,6 +105,8 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 
 `similarity.js` 刻意保持零依赖：构图算法是唯一能用 `node --test` 真跑的部分，任何 Zotero API 触碰都会让它不可测。
 
+`force-layout.js` 同理，且额外要求零 DOM：布局（算出坐标）与绘制（把坐标画到屏幕）必须能分开测、分开换。前者是"排成什么样"，后者是"怎么画快"。二者混在一个 `tick()` 里的直接后果是——想换布局算法就得动绘制代码，想改绘制就得重算一遍布局，而**哪一边拖慢了帧率根本量不出来**（[`specs/graph-performance.md`](specs/graph-performance.md) 里 300 节点一帧 93.8ms 中力循环只占 0.45ms，绘制占 94.2ms）。分开之后：布局可脱离 DOM 跑黄金样本回归，绘制可只改"写多少次属性"。分层还带来一个复用口子——`create(spec)` 接受 `positions` 钉死初始坐标，未来做放射状/时间轴视图只要换 `positions`，绘制层一行不动。
+
 ## 4. 关键设计取舍
 
 | 取舍 | 结论 | 记录 |
@@ -112,6 +116,9 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | 引用/施引存储 | profile 下单个 JSON，按条目分桶 | [ADR-0003](adr/0003-relations-json-storage.md) |
 | 主题 | 图谱窗口自带 `--zg-*` 令牌，读外观偏好 | [ADR-0004](adr/0004-self-contained-theme-tokens.md) |
 | 相似度 | IDF 加权 Jaccard 近似共引/耦合 | [ADR-0005](adr/0005-idf-weighted-jaccard.md) |
+| 布局与绘制 | 拆成两层：坐标计算进 `force-layout.js`，属性写入留窗口 | [`specs/graph-performance.md`](specs/graph-performance.md) |
+| 边绘制 | 同类边合并成 3 条 `<path>` 批量写，不逐条建 `<line>` | 同上 |
+| 力参数 | 世界尺寸与受力按 `sqrt(N/60)` 标定，滑块值仍是"60 节点下的手感" | 同上 |
 | 模块加载 | bootstrap 加载一次 + 窗口绑定同一引用（不再二次加载） | [ADR-0007](adr/0007-single-instance-module-registry.md)（取代 [ADR-0006](adr/0006-module-loading-strategy.md)） |
 
 ## 5. 边界与不做的事

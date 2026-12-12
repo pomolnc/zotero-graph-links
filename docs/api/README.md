@@ -11,7 +11,8 @@
 | `ZoteroGraphOpenAlex` | `modules/openalex.js` | 服务层（默认数据源） |
 | `ZoteroGraphS2` | `modules/semantic-scholar.js` | 服务层（备用数据源） |
 | `ZoteroGraphSimilarity` | `modules/similarity.js` | 服务层（纯函数） |
-| `ZoteroGraphLayout` | `modules/graph-layout.js` | 视图层（纯函数：几何/截断/样式） |
+| `ZoteroGraphLayout` | `modules/graph-layout.js` | 视图层（纯函数：几何/截断/样式，条目面板用） |
+| `ZoteroGraphForce` | `modules/force-layout.js` | 视图层（纯函数：力导向布局坐标，图谱窗口用） |
 | `ZoteroGraphIdentity` | `modules/identity.js` | 服务层（本地库） |
 | `ZoteroGraphRelations` | `modules/relations.js` | 持久层 |
 | `ZoteroGraphCache` | `modules/cache.js` | 持久层 |
@@ -24,13 +25,15 @@
 bootstrap ──> core-registry.publish ──> Zotero.__zoteroGraph
 graph-boot ─> core-registry.bind   ──> 图谱窗口 window（同一批引用）
 main.js ──> item-pane ──> cache, identity, openalex, relations, graph-layout
-graph-ui ─> cache, identity, openalex, s2, similarity, relations
+graph-ui ─> cache, identity, openalex, s2, similarity, force-layout, relations
 openalex ─> cache
 s2       ─> cache, identity
-similarity, relations ─> 无业务依赖
+similarity, force-layout, relations ─> 无业务依赖
 ```
 
-无环。零 Zotero 依赖的模块（`similarity.js`、`identity.js`、`graph-layout.js`、`core-registry.js`）能在 `node --test` 下裸跑；
+`graph-layout.js` 与 `force-layout.js` 名字像但职责不相交：前者算**条目面板小图**的几何与截断（板块内 120 次 FR 松弛），后者算**图谱窗口**的力导向主循环（含四叉树近似与按规模标定）。放着不动是因为拆开的动机不同——一个是"中文截断要用断言保护"，另一个是"布局与绘制必须能分开量性能"。
+
+无环。零 Zotero 依赖的模块（`similarity.js`、`force-layout.js`、`identity.js`、`graph-layout.js`、`core-registry.js`）能在 `node --test` 下裸跑；
 `item-pane.js` 依赖 DOM，用 `tests/helpers/pane-harness.mjs` 的桩 DOM 也能测，不需要开 Zotero。
 
 ## 加载规则（2026-12 起）
@@ -72,4 +75,4 @@ const { ZoteroGraphSimilarity } = loadModule('../modules/similarity.js');
 
 ## 各模块文档
 
-`bootstrap-main.md` · `core-registry.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md`
+`bootstrap-main.md` · `core-registry.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md` · `graph-layout.md` · `force-layout.md`

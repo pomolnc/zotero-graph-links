@@ -1,0 +1,25 @@
+# 0.2.0 性能改造 · 真机验证会话摘录
+
+Zotero 10.0.6 / Windows 11 / 本机库 4 篇文献（虚拟夹具方向），插件 0.2.0 全新安装后完全重启。
+
+## 插件抓取审计日志（<profile>/zotero-graph-relations.log，本次会话新增行）
+2026-12-12T09:37:07.523Z save ok items=4
+2026-12-12T09:39:32.085Z init items=4
+2026-12-12T09:40:45.261Z save ok items=4
+2026-12-12T09:43:01.027Z init items=4
+2026-12-12T09:44:19.336Z save ok items=4
+2026-12-12T09:47:11.489Z init items=4
+
+## 图谱窗口统计
+完成：108 个节点，399 条边。  缩放 74%（自动适应后）
+
+## 导出（content/graph.js saveExport）
+已导出：D:\Zotero\export\zotero-graph.svg   49496 字节  2026-12-12 17:55
+已导出：D:\Zotero\export\zotero-graph.csv   17342 字节  2026-12-12 17:56
+
+导出 SVG 元素统计（矢量，无位图）：
+  <path> 3  <line> 0  <circle> 108  <text> 108  <image> 0
+
+## 已知环境限制（非插件问题）
+本桌面会话里 nsIFilePicker 弹不出来——Zotero 自带的「文件 → 导出文献库」点 OK 后同样没有对话框。
+因此 0.2.0 的导出改为直接写 <Zotero 数据目录>/export/，路径回显在状态栏。
