@@ -2,6 +2,39 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.3.1] - 2026-12-13
+
+点「全图」弹出的图谱窗口会在两秒后「未响应」并被关掉。这不是绘制慢——`init`/`buildIndex`/`buildGraph`/`render` 每段都是毫秒级，卡的是 `build/persistRelations`：**17.8 秒**一个阶段，而 Windows 判「未响应」的门槛是 5 秒无消息响应。
+
+### 修复
+
+- **`ZoteroGraphIdentity.match()` 不再全库线性扫描**。DOI / Semantic Scholar / OpenAlex / PMID / arXiv 全不命中时，旧实现退回"遍历库内每个条目、现取标题、现算 Dice"，一条种子一百来条引用 × 上千条目 = 十万级同步读库，全在主线程。现在：
+  - `buildIndex()` 里一次算好归一化标题、长度、年份、首作者，存 `index.titleEntries`，匹配阶段只做字符串比较；
+  - 两重**精确**剪枝（`dice ≤ 2·min(la,lb)/(la+lb)` 的长度比下限 44%、年份差 ≤1 或首作者相同），都是必要条件，不改变任何结果；
+  - `match()` 加 `matchCache`（同一条候选一次构图里会被问两遍：图节点定级 + 写引用/施引记录），省一半扫描。
+- `index.titleEntries` 缺失时退回逐条现取，单测手工构造的 index 行为不变。
+
+### 性能
+
+| 阶段 | 修复前 | 修复后 |
+|---|---:|---:|
+| `build/persistRelations` | **17824ms** | **63ms** |
+| 构建到首帧 | ≈18.0s | ≈0.4s |
+| `build/buildIndex` | 67ms | 115–126ms（预计算搬到这里，一次换几百次） |
+
+真实入口复测：条目面板「全图」246ms、右键「生成文献关联图谱…」252ms，`IsHungAppWindow` 40 次采样全程 `hung=no`，进程 CPU 增量 ≈1.5s。
+
+### 测试
+
+- 新增 `tests/identity-match.test.mjs`（4 条）：预计算索引与逐条现取给出**逐条相同**的 `level/reason/item/score`；2000 条目 × 200 候选时匹配阶段**零额外读字段**；同一候选问两遍只算一次；模糊命中没有被剪枝漏掉。全量 **170/170** 全绿。
+- 回归比对：修复前后同一入口导出的 114 行 CSV，`status` 分布（4 已收录 / 110 未收录）与 `localItemKey` 4 条**逐行零差异**。
+
+取证（修复前后分阶段耗时原始日志、两个入口的 `hung` 采样、CSV 比对输出）见 [`docs/assets/verification/perf-full-graph.txt`](docs/assets/verification/perf-full-graph.txt)；口径与判据补进 [`docs/specs/graph-performance.md`](docs/specs/graph-performance.md) §3.8 / §4.1 / §8。
+
+### 变更
+
+- 版本号 0.3.0 → 0.3.1（`manifest.json`、`package.json`、`update.json`）。
+
 ## [0.3.0] - 2026-12-12
 
 图谱窗口从"只有一种力导向"变成**三种布局**：力导向（默认，不变）、放射状（种子居中，按与种子的距离分环）、时间轴（按年份成列）。两种新布局是**确定性**的——同一份数据、同样的参数，两次排布逐点一致（容差 `1e-9`）。排法规则见 [`docs/specs/layout-modes.md`](docs/specs/layout-modes.md)，"为什么确定性布局不走力引擎"见 [ADR-0008](docs/adr/0008-deterministic-layout-modes.md)。

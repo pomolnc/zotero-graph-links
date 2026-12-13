@@ -84,6 +84,20 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 | 只放大弦长（450/700） | 稍微铺开，但斥力不够，节点仍堆成几团 |
 | 世界 + 受力一起标定 | 簇边界清晰、中心种子可辨（`bench/shots/exp-*` 与 `after-300-*.png` 对比） |
 
+### 3.8 本地匹配：预计算 + 两重剪枝（0.3.1）
+
+0.3.0 上点「全图」会整窗卡死：`persistRelations` 单阶段实测 **17.8s**，而 Windows 判「未响应」只要 5s 无消息响应。
+
+病根不在绘制，在 `ZoteroGraphIdentity.match()`：DOI / Semantic Scholar / OpenAlex / PMID / arXiv 全不命中时，它退化成**全库线性扫描**——对每个库内条目现调 `item.getField('title')`，再进 `dice()`（内部两次 `normalizeTitle` + 两次 bigram 构建）。一条种子有一百来条引用/施引，本机库上千条目，就是十万级同步读库，全在主线程上，`render` 之前一帧都画不出来。
+
+三处改动，共同点是**把不变量前移、把判定条件收紧到数学等价**：
+
+1. `buildIndex()` 里一次算好每个条目的归一化标题、标题长度、年份、首作者，存进 `index.titleEntries`。之后匹配只做字符串比较，不再回库。
+2. 两重**精确**剪枝：`dice ≤ 2·min(la,lb)/(la+lb)`，长度比不足 44% 的候选不可能到 0.88，直接跳过；年份差 ≤1 或首作者相同是后面两条判据的必要条件，都不沾的候选算完也必被扔掉。两条都是必要条件，不改变任何匹配结果。
+3. `match()` 加 `matchCache`：同一条候选在一次构图里会被问两遍（先给图节点定级，再写引用/施引记录），结果只取决于 `paper + index`，缓存住省一半扫描。
+
+兼容退路：`index.titleEntries` 不存在时（单测手工构造的 index）退回逐条现取，行为与旧实现逐条一致——`tests/identity-match.test.mjs` 就是钉这一条。
+
 ## 4. 实测结果（改造后）
 
 同一数据集、同一台机器、同一套 harness，3 次取中位。机器可读版本在 `bench/results/*.json`，完整表在 `bench/COMPARISON.md`。
@@ -102,7 +116,21 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 - 无头浏览器 rAF 上限约 56fps，所以"56fps"就是天花板；真实余量看 500 节点那行的 50.7（此时已用上四叉树近似）。
 - 500 节点峰值堆上涨是批量 `d` 字符串的垃圾（驻留堆前后同为 2.6MB，不是泄漏），列入遗留风险。
 
-### 4.1 已知不足：300 节点标签会互相压
+### 4.1 匹配阶段实测（0.3.1，本机库真机）
+
+同一份种子、同一份引用/施引清单（114 节点 / 482 边），改前改后只差 `modules/identity.js`：
+
+| 阶段 | 修复前 | 修复后 |
+|---|---:|---:|
+| `build/buildIndex` | 67ms | 115–126ms |
+| `build/persistRelations` | **17824ms** | **63ms** |
+| 构建总时长（到首帧） | ≈18.0s | ≈0.4s |
+
+`buildIndex` 略微变慢是预期的：预计算被搬到了索引阶段，一次换几百次。真实入口复测：条目面板「全图」`persistRelations` 246ms（108 节点 / 399 边），右键「生成文献关联图谱…」252ms；`IsHungAppWindow` 全程 `hung=no`，CPU 增量 ≈1.5s。
+
+分类结果零差异：114 行 CSV 的 `status` 分布（4 已收录 / 110 未收录）与 `localItemKey` 4 条逐行一致。取证见 `docs/assets/verification/perf-full-graph.txt`。
+
+### 4.2 已知不足：300 节点标签会互相压
 
 300 节点是全标签常显，中心区域（单种子吸成的 hub）标签会叠成一片，读起来费劲。这是**拓扑 + 全标签常显**的结果，不是本次改造引入的：改造前同样全显，只是节点挤在更小的框里，更糟。
 
@@ -133,6 +161,7 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 5. `npm test` 全绿；`node --check` 通过所有改动文件。
 6. 真机：部署 + 完全重启，真实库 200+ 篇邻域跑抓取→布局→拖拽→缩放→导出，留截图与日志。
 7. 复跑命令与对比表见 `bench/README.md` 与 `bench/COMPARISON.md`。
+8. 两个真实入口（条目面板「全图」、条目右键「生成文献关联图谱…」）构建到首帧 <1s，`IsHungAppWindow` 全程 `hung=no`；匹配结果与修复前逐行一致。
 
 ## 7. 真机验收记录（2026-12-12，Zotero 10.0.6 / Windows 11）
 
@@ -147,4 +176,16 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 | 7 复跑命令 | 通过 | `bench/README.md`、`bench/COMPARISON.md` |
 
 300/500 档的结论来自 `bench/` 的固定数据集（同一份 `content/graph.js` + `modules/force-layout.js`），真机未能在 300 节点规模上重复，原因是本机没有那个规模的库，不是代码路径差异。要补这一条：换一个 200+ 篇的库，或在测试 profile 里灌入 300 条条目后再跑一次抓取。
+
+## 8. 真机验收记录：全图卡死修复（2026-12-13，Zotero 10.0.6 / Windows 11）
+
+| 判据 | 结果 | 证据 |
+|---|---|---|
+| 8 两个入口不「未响应」 | 通过：「全图」与右键菜单各跑一次，`IsHungAppWindow` 每 0.4–0.5s 采样全部 `hung=no`，进程 CPU 增量 ≈1.5s | `docs/assets/verification/perf-full-graph.txt`、`perf-full-graph-real.png` |
+| 匹配阶段耗时 | 通过：`persistRelations` 17824ms → 63ms（同种子同清单），真实入口 246ms / 252ms | 同上（改动前后的分阶段耗时对照） |
+| 分类结果不变 | 通过：114 行 CSV，`status` 4 已收录 / 110 未收录，`localItemKey` 4 条，逐行零差异 | 同上（比对脚本输出） |
+| 修复前的失败现场 | 已定位：`build/persistRelations +17824ms`，`init`/`buildIndex`/`render` 其余阶段都是毫秒级 | `docs/assets/verification/perf-full-graph.txt`（修复前段） |
+| 单测 + 语法 | 通过：170/170；新增 `tests/identity-match.test.mjs` 4 条（等价性、读字段次数不随规模增长、缓存、模糊命中不漏） | `npm test` |
+
+取证方法留档：临时给 `init`/`build`/`render` 各阶段打 `Date.now()` 差分，经 `ZoteroGraphRelations._audit` 落到 `ProfD/zotero-graph-relations.log`（`Zotero.debug` 在真机拿不到，输出窗口要人肉复制）。打点在 0.3.1 提交前已全部撤除，仓库里不留 `mark()`/`dumpPerf()`/`perfSmoke`。
 

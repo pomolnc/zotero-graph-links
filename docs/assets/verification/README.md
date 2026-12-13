@@ -36,6 +36,9 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `layout-edge-timeline-unknown-years.png` | 0.3.0 缺年份边界（合成数据 33 节点，`bench/edge-cases.html`，与窗口同一份 `paintLayout`/`style.css`）：抹掉 6 个节点的年份后，列序为 `["未知",1998,…,2023]` 共 16 列，33 个节点一个不少，最左列头 `year unknown` |
 | `layout-edge-radial-isolated.png` | 0.3.0 孤立点边界（同上合成数据）：追加 3 个零边节点，结果为 `孤立 3`，三者落在最外环带（明显在正常环之外）且虚线描边，图例出现「孤立（与图中其他文献无连线）」，没有一个被丢或叠在原点 |
 | `bench/shots/modes-300-radial-{light,dark}.png`、`modes-300-timeline-{light,dark}.png` | 0.3.0 判据 ③ 里「至少一张 200 节点以上」的那份证据：300 节点合成数据，两种新布局 × 浅深各一张，走 `bench/run-modes.mjs` 与窗口同一个 `paintLayout` 渲染。**本机真实库只有 108 节点，凑不出 300**，所以这四张是 bench 产物，不是真机窗口 |
+| `perf-full-graph.txt` | 0.3.1「全图」卡死修复取证：修复前分阶段耗时（`persistRelations +17824ms`，其余毫秒级）、修复后同种子同清单 `+63ms`、两个真实入口 246/252ms 且 `IsHungAppWindow` 40 次采样全 `hung=no`、114 行 CSV 分类结果零差异的比对输出、打点清理说明 |
+| `perf-full-graph-real.png` | 0.3.1 清理打点后重新部署的真机复跑：右键「生成文献关联图谱…」出图 108 节点 / 399 边，状态栏「完成：108 个节点，399 条边」，窗口可交互（悬停出 tooltip），无「未响应」 |
+| `perf-full-graph-raw.log` | 0.3.1 原始审计日志（`ProfD/zotero-graph-relations.log`）：修复前后两段 `[perf]` 逐行原始记录，不加工 |
 | `layout-session.txt` | 0.3.0 真机会话摘录：外观浅/深切换与还原（`browser.theme.toolbar-theme`）、三布局状态栏回显逐条核对、七项交互逐项结果、六份导出件的框内自检（k 与节点包围盒）、浏览器打开核对、两条需要说明的口径 |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。

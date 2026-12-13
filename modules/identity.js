@@ -120,7 +120,9 @@ var ZoteroGraphIdentity = {
       byOpenAlex: new Map(),
       byPMID: new Map(),
       byArxiv: new Map(),
-      items: []
+      items: [],
+      titleEntries: [],
+      matchCache: new Map()
     };
 
     // Zotero 10 的 Zotero.Items.getAll(libraryID, onlyTopLevel, includeDeleted)
@@ -182,13 +184,41 @@ var ZoteroGraphIdentity = {
       for (const id of extra.arxiv) index.byArxiv.set(id.toLowerCase(), item);
 
       index.items.push(item);
+
+      // 模糊匹配用的预计算。放在这里的原因：以前 match() 每个候选都要现取
+      // item.getField('title')/getField('date')/getCreators()，几百条记录 × 几千条目
+      // 就是上百万次同步读库，实测把主线程堵了 17.8 秒（见 CHANGELOG 0.3.1）。
+      // 归一化后的标题、长度、年份、首作者在这里各算一次，之后只做字符串比较。
+      const titleNorm = this.normalizeTitle(item.getField('title'));
+      if (titleNorm) {
+        index.titleEntries.push({
+          item,
+          norm: titleNorm,
+          len: titleNorm.length,
+          year: this.itemYear(item),
+          author: this.itemFirstAuthor(item)
+        });
+      }
     }
     return index;
   },
 
   match(paper, index) {
     if (!paper || !index) return { level: 'missing' };
+    // 同一次构图里同一条候选会被问两遍：先给图节点定级，再写引用/施引记录。
+    // 结果只取决于 paper + index，缓存住即可，省掉一半扫描。
+    const key = (paper.paperId || '') + '\u0000' + (paper.title || '')
+      + '\u0000' + (paper.year || '');
+    if (index.matchCache) {
+      const hit = index.matchCache.get(key);
+      if (hit) return hit;
+    }
+    const result = this._matchUncached(paper, index);
+    if (index.matchCache) index.matchCache.set(key, result);
+    return result;
+  },
 
+  _matchUncached(paper, index) {
     const doi = this.normalizeDOI(paper.externalIds && paper.externalIds.DOI);
     if (doi && index.byDOI.has(doi)) {
       return { level: 'matched', item: index.byDOI.get(doi), reason: 'DOI', score: 1 };
@@ -210,22 +240,38 @@ var ZoteroGraphIdentity = {
     }
 
     const pTitle = this.normalizeTitle(paper.title);
+    if (!pTitle) return { level: 'missing' };
     const pAuthor = this.paperFirstAuthor(paper);
     const pYear = Number(paper.year) || 0;
-    if (!pTitle) return { level: 'missing' };
+    const pLen = pTitle.length;
+
+    // 没有预计算表时（手工构造的 index、单测）退回逐条现取，行为与旧实现一致
+    const entries = index.titleEntries || (index.items || []).map(item => {
+      const norm = this.normalizeTitle(item.getField('title'));
+      return {
+        item,
+        norm,
+        len: norm.length,
+        year: this.itemYear(item),
+        author: this.itemFirstAuthor(item)
+      };
+    });
 
     let best = null;
-    for (const item of index.items) {
-      const sim = this.dice(pTitle, item.getField('title'));
-      if (sim < 0.88) continue;
-      const sameYear = pYear > 0 && Math.abs(this.itemYear(item) - pYear) <= 1;
-      const sameAuthor = !!pAuthor && pAuthor === this.itemFirstAuthor(item);
+    for (const entry of entries) {
+      // 精确剪枝一：dice ≤ 2·min(la,lb)/(la+lb)，长度差太大不可能到 0.88
+      if ((Math.min(pLen, entry.len) * 100) / (pLen + entry.len) < 44) continue;
+      // 精确剪枝二：年份与首作者都不沾的候选，dice 再高也会被下面两条判掉
+      const sameYear = pYear > 0 && Math.abs(entry.year - pYear) <= 1;
+      const sameAuthor = !!pAuthor && pAuthor === entry.author;
       if (!sameYear && !sameAuthor) continue;
 
+      const sim = this.dice(pTitle, entry.norm);
+      if (sim < 0.88) continue;
       if (sim >= 0.97) {
-        return { level: 'matched', item, reason: 'title+author/year', score: sim };
+        return { level: 'matched', item: entry.item, reason: 'title+author/year', score: sim };
       }
-      if (!best || sim > best.score) best = { item, score: sim };
+      if (!best || sim > best.score) best = { item: entry.item, score: sim };
     }
 
     if (best) {
