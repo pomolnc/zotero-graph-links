@@ -14,7 +14,18 @@
 
   <div class="zg-app">
     <div class="zg-toolbar">
-      <label for="seedInput">种子文献（DOI 或标题）</label>
+      <!-- 总览栏：只在全库/全分类总览下出现。放在工具栏内部而不是新增一行，
+           是因为 .zg-app 是固定行数的网格，多一个直接子元素会把主画布的 1fr 行挤歪 -->
+      <div class="zg-overview" id="overviewBar" hidden="hidden">
+        <label for="overviewScope" data-l10n-id="zg-overview-scope-label"></label>
+        <select id="overviewScope">
+          <option value="library" data-l10n-id="zg-overview-scope-library"></option>
+          <option value="collection" data-l10n-id="zg-overview-scope-collection"></option>
+        </select>
+        <button id="overviewReload" type="button" data-l10n-id="zg-overview-reload"></button>
+        <span class="zg-overview-coverage" id="overviewCoverage"></span>
+      </div>
+      <label for="seedInput" id="seedLabel">种子文献（DOI 或标题）</label>
       <input id="seedInput" type="text" placeholder="10.1016/j.xxx 或论文标题"/>
       <button id="buildBtn" type="button">生成图谱</button>
       <button id="resetBtn" type="button">重新生成布局</button>
@@ -28,15 +39,25 @@
         <option value="radial" data-l10n-id="zg-layout-radial"></option>
         <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
       </select>
+      <!-- 覆盖率明细：纳入/抓取/截断/证据构成。放在工具栏下沿，永远和画布同屏 -->
+      <div class="zg-overview-lines" id="overviewLines" hidden="hidden"></div>
     </div>
 
     <div class="zg-filters">
-      <label for="statusFilter">收录状态</label>
+      <label for="statusFilter" id="statusFilterLabel">收录状态</label>
       <select id="statusFilter">
         <option value="all">全部</option>
         <option value="matched">库内</option>
         <option value="ambiguous">疑似</option>
         <option value="missing">未收录</option>
+      </select>
+      <!-- 总览里「收录状态」恒为库内，有意义的维度是抓没抓过 / 是不是孤岛 -->
+      <label for="coverageFilter" id="coverageFilterLabel" data-l10n-id="zg-overview-filter-label" hidden="hidden"></label>
+      <select id="coverageFilter" hidden="hidden">
+        <option value="all" data-l10n-id="zg-overview-filter-all"></option>
+        <option value="fetched" data-l10n-id="zg-overview-filter-fetched"></option>
+        <option value="unfetched" data-l10n-id="zg-overview-filter-unfetched"></option>
+        <option value="isolated" data-l10n-id="zg-overview-filter-isolated"></option>
       </select>
       <label for="searchInput">标题</label>
       <input id="searchInput" type="text" placeholder="过滤标题"/>
@@ -94,7 +115,13 @@
         <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
              这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
         <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
-        <span>节点大小 ∝ 与种子关联度（越大越相关）</span>
+        <!-- 总览专有图例：三类边 + 从未抓取。种子视图下整组隐藏，观感与之前一致 -->
+        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cite"></i><span data-l10n-id="zg-legend-cite"></span></span>
+        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line coupling"></i><span data-l10n-id="zg-legend-coupling"></span></span>
+        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>
+        <span class="zg-legend-overview" hidden="hidden"><i class="zg-swatch unfetched"></i><span data-l10n-id="zg-legend-unfetched"></span></span>
+        <span class="zg-legend-overview" hidden="hidden"><span data-l10n-id="zg-legend-size-degree"></span></span>
+        <span class="zg-legend-seed">节点大小 ∝ 与种子关联度（越大越相关）</span>
       </div>
     </div>
 

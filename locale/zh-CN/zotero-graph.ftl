@@ -34,3 +34,52 @@ zg-legend-isolated = 孤立（与图中其他文献无连线）
 zg-layout-status-force = 力导向布局（从当前坐标续算）
 zg-layout-status-radial = 放射状布局（种子居中，按跳数与关联度分环）
 zg-layout-status-timeline = 时间轴布局（按年份成列，未知年份在最左）
+
+# ---- 全库 / 全分类总览 ----
+# 这一组是「值」形式，由 content/graph.js 用 Localization API 取出来写进 DOM。
+zg-overview-title = 全库总览
+zg-overview-scope-label = 范围
+zg-overview-scope-library = 整个库
+zg-overview-scope-collection = 当前分类
+zg-overview-reload = 重新统计
+zg-overview-coverage = 纳入 { $kept } / { $total } 篇 · 已抓取 { $fetched } · 无记录 { $unfetched } · 孤立 { $isolated }
+zg-overview-edges = 边的证据：库内引用 { $cite }（双向互引 { $mutual } · 单向 { $oneSided }）· 文献耦合 { $coupling } · 共被引 { $cocitation }
+zg-overview-truncated = 已截断：共 { $dropped } 篇未显示（其中有记录 { $droppedFetched }、无记录 { $droppedUnfetched }）。保留 { $kept } 篇，按连线数从多到少取，孤立条目另有配额
+zg-overview-records = 记录侧：指向库外 { $outside } 条 · 只匹配到疑似 { $ambiguous } 条 · 快照指向已删条目 { $broken } 条 · 未能识别 { $unresolved } 条
+zg-overview-revalidated = 身份重算：本次认出 { $recovered } 条当年未收录的记录、{ $revalidated } 条重新确认，{ $snapshot } 条沿用快照（条目仍在库）
+zg-overview-readonly = 总览不联网：只画已保存的引用记录，无线条不等于没有关系
+zg-overview-force-budget = 力导向跑了 { $ms }ms（{ $iterations } 轮）还没收敛，画面停在这里；放射状和时间轴是毫秒级，力导向可以再选一次接着算
+zg-overview-no-center = 图里没有任何连线，以下中心只是排版用的基准点，不代表骨架
+zg-overview-status = 总览：{ $kept } / { $total } 篇 · 已抓取 { $fetched } · 孤立 { $isolated } · { $ms }ms
+zg-overview-loading = 读取本地已保存的引用记录…
+zg-overview-indexing = 建立本地库索引…
+zg-overview-no-items = 当前范围里没有可用的文献条目
+zg-overview-empty-collection = 分类「{ $name }」里没有文献条目，已回退到整库
+zg-overview-no-collection = 打开窗口时没有选中任何分类
+zg-overview-filter-label = 覆盖状态
+zg-overview-filter-all = 全部
+zg-overview-filter-fetched = 有记录
+zg-overview-filter-unfetched = 无记录
+zg-overview-filter-isolated = 孤立
+
+zg-legend-cite = 库内引用（有方向）
+zg-legend-coupling = 文献耦合（共享参考文献）
+zg-legend-cocitation = 共被引（共享施引文献）
+zg-legend-unfetched = 从未抓取
+zg-legend-size-degree = 节点大小 ∝ 连线数（越大越靠中心）
+
+zg-detail-radius-degree = 连线数决定
+zg-detail-degree = 连线数
+zg-detail-degree-value = { $total }（被引 { $inCount } · 引用 { $outCount }）
+zg-detail-fetched = 抓取状态
+zg-detail-never-fetched = 从未抓取（没有保存过它的引用记录）
+zg-detail-records = 已有记录：本文引用 { $references } 条 · 引用本文 { $citations } 条
+zg-detail-island = 孤立原因
+zg-detail-island-why = 与图中其他条目没有任何已保存的引用关系，也没有与它们共享参考文献
+zg-detail-observed = 记录保存于
+zg-detail-scope = 口径
+zg-detail-scope-note = 总览只读已保存的记录，不联网补抓
+
+zotero-graph-overview-menu =
+    .label = 全库总览图谱…
+    .accesskey = O

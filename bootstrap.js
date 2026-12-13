@@ -73,6 +73,9 @@ function startup({ id, version, rootURI }, reason) {
     'modules/force-layout.js',
     // 放射状 / 时间轴两种确定性布局，与 force-layout 同形输出
     'modules/layout-modes.js',
+    // 全库/全分类总览构图：只读已保存的引用记录 + 活索引，不联网。
+    // 依赖 similarity 的倒排/IDF，必须排在其后
+    'modules/overview.js',
     'modules/item-pane.js'
   ];
   for (const modulePath of modules) {
@@ -102,6 +105,7 @@ function startup({ id, version, rootURI }, reason) {
         layout: typeof ZoteroGraphLayout !== 'undefined' ? ZoteroGraphLayout : null,
         force: typeof ZoteroGraphForce !== 'undefined' ? ZoteroGraphForce : null,
         layoutModes: typeof ZoteroGraphLayoutModes !== 'undefined' ? ZoteroGraphLayoutModes : null,
+        overview: typeof ZoteroGraphOverview !== 'undefined' ? ZoteroGraphOverview : null,
         itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null
       });
       log('core registry published, modules=' + Object.keys(slot.modules).length

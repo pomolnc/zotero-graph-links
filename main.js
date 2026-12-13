@@ -90,6 +90,21 @@ var ZoteroGraph = {
       parent.appendChild(menuitem);
       this.addedElementIDs.push('zotero-graph-menuitem');
       this.log('menu item added');
+
+      // 全库总览：不要求先选条目，所以放在「查看」菜单里而不是条目右键菜单
+      const overviewItem = doc.createXULElement
+        ? doc.createXULElement('menuitem')
+        : doc.createElement('menuitem');
+      overviewItem.id = 'zotero-graph-overview-menuitem';
+      overviewItem.setAttribute('label', '全库总览图谱…');
+      overviewItem.setAttribute('accesskey', 'O');
+      if (doc.createXULElement) {
+        overviewItem.setAttribute('data-l10n-id', 'zotero-graph-overview-menu');
+      }
+      overviewItem.addEventListener('command', () => this.openOverview(window));
+      parent.appendChild(overviewItem);
+      this.addedElementIDs.push('zotero-graph-overview-menuitem');
+      this.log('overview menu item added');
     }
     catch (e) {
       this.log('addToWindow failed: ' + e);
@@ -178,6 +193,39 @@ var ZoteroGraph = {
       return;
     }
     this.openGraph(window, { items, autoBuild: true });
+  },
+
+  /* ---------------- 全库 / 全分类总览 ---------------- */
+
+  /**
+   * 取开窗那一刻选中的分类。
+   *
+   * `getSelectedCollection()` 在多选库/分类时会抛错（AGENTS 禁忌 5 说的是「别让它把流程
+   * 带崩」），这里 try/catch 兜住并退化为"整库"——总览的两个口径都能用，退化只是少一个
+   * 选项，不该因为读不到分类就不开窗。
+   */
+  resolveCollection(window) {
+    try {
+      const pane = window && window.ZoteroPane;
+      if (!pane || typeof pane.getSelectedCollection !== 'function') return null;
+      const collection = pane.getSelectedCollection();
+      if (!collection || !Number.isInteger(collection.id)) return null;
+      return {
+        id: collection.id,
+        name: String(collection.name || ''),
+        libraryID: collection.libraryID
+      };
+    }
+    catch (e) {
+      this.log('resolveCollection skipped: ' + e);
+      return null;
+    }
+  },
+
+  openOverview(window) {
+    const collection = this.resolveCollection(window);
+    this.log('openOverview collection=' + (collection ? collection.id + ':' + collection.name : 'none'));
+    this.openGraph(window, { scope: 'overview', autoBuild: true, collection });
   },
 
   /* ---------------- 条目窗口栏目 ---------------- */
@@ -411,6 +459,9 @@ var ZoteroGraph = {
       // 右键菜单入口直接开跑；「查看」菜单入口只预填，由用户点「生成图谱」
       autoBuild: !!opts.autoBuild,
       provider: effectiveProvider,
+      // 视图口径：'overview' 走全库/全分类总览（不联网），其余都是种子邻域视图
+      scope: opts.scope === 'overview' ? 'overview' : 'seed',
+      collection: opts.collection || null,
       // 模块必须用插件文件根路径加载：chrome:// 包只注册了 content provider，
       // modules/*.js 不在 chrome URL 下，传 chrome 根会导致 loadSubScript 失败。
       rootURI: this.rootURI,

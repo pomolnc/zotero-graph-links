@@ -77,11 +77,21 @@ var ZoteroGraphLayoutModes = {
     for (let i = 0; i < count; i++) {
       if (srcNodes[i].relation === 'seed') seeds.push(i);
     }
-    // 图谱一定带种子（构图保证），但筛选或外来数据可能没有。退化成「度数最大的节点」
-    // 当中心，并按输入索引取最小的那个，保证兜底路径也是确定的。
+    // 全库总览没有种子，中心由调用方按规则算好后用 spec.center 传进来（度数最大，
+    // 并列取 localKey 字典序，规则在 modules/overview.js#pickCenter 里且有单测）。
+    // 这里刻意不接受「不传就取第一个」——那会让图中心随条目顺序漂移。
+    let centerRule = null;
     let seedFallback = false;
-    if (!seeds.length && count) {
+    if (!seeds.length && spec.center != null && indexOf.has(spec.center)) {
       seedFallback = true;
+      centerRule = 'explicit';
+      seeds.push(indexOf.get(spec.center));
+    }
+    // 没有显式中心（外来数据、筛选后的残图）才退化成「度数最大的节点」，
+    // 并按输入索引取最小的那个，保证兜底路径也是确定的。
+    else if (!seeds.length && count) {
+      seedFallback = true;
+      centerRule = 'degree';
       const degree = new Array(count).fill(0);
       for (const edge of srcEdges) {
         const a = indexOf.get(edge.source);
@@ -118,7 +128,7 @@ var ZoteroGraphLayoutModes = {
       adjacency[b].push(a);
     }
 
-    return { srcNodes, srcEdges, count, indexOf, seeds, seedSet, simOf, adjacency, seedFallback };
+    return { srcNodes, srcEdges, count, indexOf, seeds, seedSet, simOf, adjacency, seedFallback, centerRule };
   },
 
   /** 关联度分档：0 强 / 1 中 / 2 弱。种子恒为 0 */
@@ -176,7 +186,8 @@ var ZoteroGraphLayoutModes = {
       dragging: false,
       lastMoved: 0,
       deterministic: true,
-      warnings: prep.seedFallback ? ['未找到种子节点，已改用度数最大的节点作为中心'] : []
+      warnings: prep.seedFallback ? ['未找到种子节点，已按度数最大规则选中心'] : [],
+      centerRule: prep.centerRule
     }, extra, { algorithm: extra.mode });
   },
 
@@ -191,7 +202,11 @@ var ZoteroGraphLayoutModes = {
    */
   radial(spec) {
     const prep = this.prepare(spec);
-    const cfg = this.CONST;
+    // 弧长间距允许按口径放宽（总览的节点更大，46 会压住 50px 的圆）。不传就是原值，
+    // 种子视图一个像素都不会变。
+    const cfg = Number.isFinite(spec.minArc)
+      ? Object.assign({}, this.CONST, { minArc: spec.minArc })
+      : this.CONST;
     const { srcNodes, count, seeds, simOf } = prep;
     const { hop } = this.hops(prep);
 
@@ -240,7 +255,23 @@ var ZoteroGraphLayoutModes = {
     let ring = 1;
     const identity = -Math.PI / 2 + 2 * Math.PI;
     const placed = [];
-    for (const item of sorted) {
+
+    // 总览的小图（分类里三五篇）按螺旋铺会全挤在一条弧上：3 个点占 1 弧度，
+    // 旁边一大片空白，看上去像没排开。节点数少到整圈放得下时改成整圈均分——
+    // 排序口径不变，只把角度按个数等分。放不下就退回螺旋，绝不压缩弧长间距。
+    const plain = sorted.filter(item => !item.isolated && hop[item.i] !== 0);
+    const evenCapacity = Math.floor((2 * Math.PI * radius) / cfg.minArc);
+    const evenSpread = spec.spread === 'even' && plain.length > 1 && plain.length <= evenCapacity;
+    if (evenSpread) {
+      const step = (2 * Math.PI) / plain.length;
+      plain.forEach((item, k) => {
+        radiusOf[item.i] = radius;
+        angleOf[item.i] = -Math.PI / 2 + step * k;
+        ringOf[item.i] = 1;
+      });
+    }
+
+    for (const item of evenSpread ? [] : sorted) {
       if (item.isolated) continue;
       if (hop[item.i] === 0) continue;
       // 跳数或关联度档一变就抬一层新圈：这样「跳数小、关联强」的节点一定落在内圈，
@@ -270,6 +301,8 @@ var ZoteroGraphLayoutModes = {
       // 直接拿它会把孤立环推得过远
       let normalMax = 0;
       for (const item of placed) normalMax = Math.max(normalMax, radiusOf[item.i]);
+      // 整圈均分时 placed 是空的，最外半径就是那一圈；不补这一句孤立环会落在正常节点里面
+      if (evenSpread) normalMax = radius;
       let islandRadius = normalMax + cfg.ringStep * 2;
       let islandAngle = -Math.PI / 2;
       let islandRing = ring + 1;

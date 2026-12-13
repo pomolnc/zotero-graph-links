@@ -106,6 +106,7 @@ function allModules(relations, cache) {
     layout: { kind: 'layout' },
     force: { kind: 'force-layout' },
     layoutModes: { kind: 'layout-modes' },
+    overview: { kind: 'overview' },
     itemPane: { kind: 'item-pane' }
   };
 }
@@ -241,6 +242,20 @@ test('publish 记录缺失项，供启动日志与 bind 一并使用', () => {
   delete partial.layout;
   const slot = plugin.ZoteroGraphCore.publish(proc.Zotero, partial);
   assert.deepEqual([...slot.missing].sort(), ['layout', 'semanticScholar']);
+});
+
+test('overview 缺失不算窗口必需项：种子视图不能因为总览模块没加载就打不开', () => {
+  const proc = makeProcess();
+  const plugin = loadPluginScope(proc);
+  const partial = allModules(plugin.ZoteroGraphRelations, plugin.ZoteroGraphCache);
+  delete partial.overview;
+  plugin.ZoteroGraphCore.publish(proc.Zotero, partial);
+  const win = loadWindowScope(proc);
+  win.ZoteroGraphCore = proc.Zotero.__zoteroGraph.core;
+  // 不抛：bind 只对 WINDOW_REQUIRED 里的键做硬性检查
+  const bound = win.ZoteroGraphCore.bind(win, proc.Zotero.__zoteroGraph);
+  assert.equal(win.ZoteroGraphOverview, undefined);
+  assert.ok(bound.bound.indexOf('overview') < 0, '没加载的模块不该出现在 bound 里');
 });
 
 test('clear 之后槽位消失，绑定不再可能', () => {

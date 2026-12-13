@@ -31,6 +31,9 @@ var ZoteroGraphCore = {
     force: 'ZoteroGraphForce',
     // 确定性布局（放射状 / 时间轴），与 force 同形输出，绘制层按 mode 分派
     layoutModes: 'ZoteroGraphLayoutModes',
+    // 全库/全分类总览构图（只读记录 + 活索引）。**不进 WINDOW_REQUIRED**：
+    // 它只服务总览口径，缺了不该把整窗打不开（种子视图一行代码都不该被牵连）
+    overview: 'ZoteroGraphOverview',
     itemPane: 'ZoteroGraphItemPane'
   },
 

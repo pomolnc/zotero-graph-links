@@ -1,0 +1,321 @@
+/**
+ * 全库总览图：身份、证据、覆盖率、截断、孤立与中心规则。
+ *
+ * 这批用例守的都是「图看起来完整」的反面：
+ *   - 同一篇文献不能出两个点；
+ *   - 旧快照说未收录、后来库里有条目，必须能认出来；
+ *   - 没抓过的条目不能消失，也不能因为截断被悄悄裁掉；
+ *   - 孤立条目要单独归置且可点选；
+ *   - 放射状中心不能取「数组第一个」。
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+
+/** 用最小沙箱加载模块：这些文件是普通脚本（var 挂全局），不是 ESM */
+function loadModule(rel) {
+  const code = fs.readFileSync(path.join(root, rel), 'utf8');
+  const sandbox = {
+    console,
+    Math,
+    Date,
+    Map,
+    Set,
+    Number,
+    String,
+    Object,
+    Array,
+    JSON,
+    Infinity,
+    NaN,
+    Zotero: { debug() {} }
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox, { filename: rel });
+  return sandbox;
+}
+
+const box = loadModule('modules/overview.js');
+const simBox = loadModule('modules/similarity.js');
+const Overview = box.ZoteroGraphOverview;
+const Similarity = simBox.ZoteroGraphSimilarity;
+
+/** 假条目：只实现构图会碰的三个方法 */
+function makeItem({ id, key, title, year = 2020, doi = '', libraryID = 1, authors = ['Smith'] }) {
+  return {
+    id,
+    key,
+    libraryID,
+    isRegularItem: () => true,
+    getField(name) {
+      if (name === 'title') return title;
+      if (name === 'DOI') return doi;
+      if (name === 'date') return year ? String(year) : '';
+      if (name === 'publicationTitle') return 'Journal of Tests';
+      return '';
+    },
+    getCreators() {
+      return authors.map(name => ({ lastName: name, firstName: '' }));
+    }
+  };
+}
+
+/** 记录工厂：默认模拟「已经匹配到库内条目」的快照 */
+function record(overrides) {
+  return Object.assign({
+    type: 'reference',
+    relation: 'cites',
+    direction: 'out',
+    paperId: 'P1',
+    title: 'Some reference',
+    year: 2019,
+    authors: ['Doe'],
+    venue: 'Venue',
+    doi: '',
+    citationCount: 10,
+    url: '',
+    localLevel: 'missing',
+    localItemID: null,
+    localReason: ''
+  }, overrides || {});
+}
+
+/** 用「标题/DOI 精确匹配」当 match 桩，口径与 identity.match 的一致即可 */
+function matchFactory(items) {
+  const byDOI = new Map();
+  const byTitle = new Map();
+  for (const item of items) {
+    const doi = String(item.getField('DOI') || '').toLowerCase();
+    if (doi) byDOI.set(doi, item);
+    const title = String(item.getField('title') || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (title) byTitle.set(title, item);
+  }
+  return paper => {
+    const doi = String((paper.externalIds && paper.externalIds.DOI) || '').toLowerCase();
+    if (doi && byDOI.has(doi)) return { level: 'matched', item: byDOI.get(doi), reason: 'DOI', score: 1 };
+    const title = String(paper.title || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (title && byTitle.has(title)) {
+      return { level: 'matched', item: byTitle.get(title), reason: 'title', score: 1 };
+    }
+    return { level: 'missing' };
+  };
+}
+
+function build(items, store, options) {
+  const itemByID = new Map();
+  for (const item of items) itemByID.set(item.id, item);
+  return Overview.build({
+    items,
+    relations: { items: store },
+    itemByID,
+    match: matchFactory(items),
+    similarity: Similarity,
+    options: Object.assign({ minShared: 2, maxEdgesPerNode: 8 }, options || {})
+  });
+}
+
+test('同一篇文献既有 DOI 又只有标题，图上只有一个点', () => {
+  const a = makeItem({ id: 1, key: 'AAAA1111', title: 'Anchor Paper', doi: '10.1/aaa' });
+  const b = makeItem({ id: 2, key: 'BBBB2222', title: 'Target Paper' });
+  // 同一个目标条目被两条记录指认：一条带 DOI，一条只有标题（且当时没匹配上）
+  const store = {
+    '1-AAAA1111': {
+      updatedAt: 1,
+      records: [
+        record({ paperId: 'P-doi', title: 'Target Paper', doi: '10.2/bbb' }),
+        record({ paperId: 'P-title', title: 'Target Paper', year: 2020 })
+      ]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.nodes.length, 2, '两个本地条目就是两个节点');
+  // 模块在 vm 沙箱里跑，返回值里的数组属于另一个 realm，比较前先搬回本 realm
+  const ids = Array.from(result.nodes, n => n.id).sort();
+  assert.deepEqual(ids, ['1-AAAA1111', '1-BBBB2222'], '节点身份取本地条目 key');
+  const cites = result.edges.filter(e => e.kind === 'cite');
+  assert.equal(cites.length, 1, '两条记录指向同一条目，只应产生一条边');
+  assert.equal(cites[0].source, '1-AAAA1111');
+  assert.equal(cites[0].target, '1-BBBB2222');
+  assert.equal(result.coverage.recovered, 2, '两条都靠重算才认出来，要计入 recovered');
+});
+
+test('库里后来才出现的条目，总览能把它认出来（快照说未收录也不影响）', () => {
+  const a = makeItem({ id: 11, key: 'SRC00001', title: 'Source' });
+  const b = makeItem({ id: 12, key: 'NEW00001', title: 'Later Added' });
+  const store = {
+    '1-SRC00001': {
+      updatedAt: 1,
+      records: [record({ paperId: 'X', title: 'Later Added', localLevel: 'missing', localItemID: null })]
+    }
+  };
+  const result = build([a, b], store);
+  const cites = result.edges.filter(e => e.kind === 'cite');
+  assert.equal(cites.length, 1);
+  assert.equal(cites[0].recovered, true, '这条边的身份是重算出来的，要能单独标出');
+  assert.equal(result.coverage.recovered, 1);
+  assert.equal(result.coverage.revalidated, 0);
+});
+
+test('快照指向已删除条目时不画边，且计入 broken', () => {
+  const a = makeItem({ id: 21, key: 'GONE0001', title: 'Source' });
+  const store = {
+    '1-GONE0001': {
+      updatedAt: 1,
+      records: [record({ paperId: 'Y', title: 'Deleted', localLevel: 'matched', localItemID: 999 })]
+    }
+  };
+  const result = build([a], store);
+  assert.equal(result.edges.length, 0);
+  assert.equal(result.coverage.broken, 1);
+});
+
+test('没抓过的条目照样在图上，只是标记为未抓取且不出边', () => {
+  const a = makeItem({ id: 31, key: 'FET00001', title: 'Fetched' });
+  const b = makeItem({ id: 32, key: 'UNF00001', title: 'Never Fetched' });
+  const store = {
+    '1-FET00001': { updatedAt: 1, records: [record({ paperId: 'Z', title: 'Unrelated', localLevel: 'missing' })] }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.nodes.length, 2, '未抓取的条目绝不能被丢弃');
+  const unfetched = result.nodes.find(n => n.id === '1-UNF00001');
+  assert.equal(unfetched.fetched, false);
+  assert.equal(result.coverage.fetched, 1);
+  assert.equal(result.coverage.unfetched, 1);
+  assert.equal(unfetched.isolated, true, '没边又没记录，就是孤岛');
+});
+
+test('记录指向本次口径外的条目（另一个分类）时不画边，但计入 outside', () => {
+  const a = makeItem({ id: 41, key: 'IN000001', title: 'In Cohort' });
+  const outside = makeItem({ id: 42, key: 'OUT00001', title: 'Other Collection' });
+  const store = {
+    '1-IN000001': { updatedAt: 1, records: [record({ paperId: 'Q', title: 'Other Collection' })] }
+  };
+  const result = Overview.build({
+    items: [a],
+    relations: { items: store },
+    itemByID: new Map([[41, a], [42, outside]]),
+    match: matchFactory([a, outside]),
+    similarity: Similarity
+  });
+  assert.equal(result.nodes.length, 1);
+  assert.equal(result.edges.length, 0);
+  assert.equal(result.coverage.recordsOutside, 1);
+});
+
+test('自引不算边', () => {
+  const a = makeItem({ id: 51, key: 'SELF0001', title: 'Self' });
+  const store = { '1-SELF0001': { updatedAt: 1, records: [record({ title: 'Self' })] } };
+  const result = build([a], store);
+  assert.equal(result.edges.length, 0);
+  assert.equal(result.coverage.recordsResolved, 0);
+});
+
+test('截断只发生一次且报数，孤立条目有独立配额', () => {
+  const items = [];
+  const store = {};
+  // 30 篇有边：0 引 1、1 引 2 …… 最后 60 篇完全孤立
+  for (let i = 0; i < 30; i++) {
+    items.push(makeItem({ id: 1000 + i, key: 'C' + String(i).padStart(7, '0'), title: 'Chain ' + i }));
+  }
+  for (let i = 0; i < 60; i++) {
+    items.push(makeItem({ id: 2000 + i, key: 'I' + String(i).padStart(7, '0'), title: 'Island ' + i }));
+  }
+  for (let i = 0; i < 29; i++) {
+    store['1-C' + String(i).padStart(7, '0')] = {
+      updatedAt: 1,
+      records: [record({ paperId: 'p' + (i + 1), title: 'Chain ' + (i + 1) })]
+    };
+  }
+  const result = build(items, store, { maxNodes: 40 });
+  assert.equal(result.nodes.length, 40, 'maxNodes 是硬上限');
+  assert.equal(result.coverage.truncated.total, 90);
+  assert.equal(result.coverage.truncated.dropped, 50);
+  assert.equal(result.coverage.truncated.dropped + result.nodes.length,
+    result.coverage.truncated.total, '保留数 + 丢弃数 = 总数，不许有中间消失的');
+  const islands = result.nodes.filter(n => n.isolated);
+  assert.ok(islands.length >= 20, '孤立配额至少 20 条，孤岛不能被截断全吃掉');
+  assert.ok(result.nodes.filter(n => !n.isolated).length <= 30);
+});
+
+test('保留节点的度数按裁剪后的图重算，不给假度数', () => {
+  const items = [];
+  const store = {};
+  for (let i = 0; i < 6; i++) {
+    items.push(makeItem({ id: 300 + i, key: 'K' + String(i).padStart(7, '0'), title: 'Node ' + i }));
+  }
+  // 0 连 1..5；截到 3 个节点后，0 的度数不可能还是 5
+  store['1-K0000000'] = {
+    updatedAt: 1,
+    records: [1, 2, 3, 4, 5].map(i => record({ paperId: 'q' + i, title: 'Node ' + i }))
+  };
+  const result = build(items, store, { maxNodes: 3 });
+  const hub = result.nodes.find(n => n.id === '1-K0000000');
+  assert.ok(hub, '度数最大的节点必须被保留');
+  assert.equal(hub.degree, 2, '只留下两个邻居，度数就得是 2');
+});
+
+test('孤立节点在力导向下被钉到外圈，且同输入同输出', () => {
+  const items = [];
+  for (let i = 0; i < 15; i++) {
+    items.push(makeItem({ id: 500 + i, key: 'R' + String(i).padStart(7, '0'), title: 'Ring ' + i }));
+  }
+  const result = build(items, {});
+  const ring = Overview.isolatedRing(result.nodes);
+  assert.equal(ring.length, 15);
+  const again = Overview.isolatedRing(result.nodes);
+  assert.deepEqual(ring, again, '同一份数据两次落位必须一致');
+  for (const spot of ring) {
+    assert.equal(spot.pinned, true, '必须钉住，否则力导向会把它们吸到中心');
+    const dist = Math.hypot(spot.x - 240, spot.y - 240);
+    assert.ok(dist > 200, '落位要在中心之外');
+  }
+});
+
+test('放射状中心取度数最大的节点，并列时按 localKey 字典序，不取数组第一个', () => {
+  const nodes = [
+    { id: '1-ZZZZZZZZ' }, { id: '1-AAAAAAAA' }, { id: '1-MMMMMMM' }
+  ];
+  const edges = [
+    { source: '1-AAAAAAAA', target: '1-ZZZZZZZZ' },
+    { source: '1-AAAAAAAA', target: '1-MMMMMMM' },
+    { source: '1-ZZZZZZZZ', target: '1-MMMMMMM' }
+  ];
+  assert.equal(Overview.pickCenter(nodes, edges), '1-AAAAAAAA');
+
+  const tie = [{ id: '1-BBBBBBBB' }, { id: '1-AAAAAAAA' }];
+  assert.equal(Overview.pickCenter(tie, [{ source: '1-BBBBBBBB', target: '1-AAAAAAAA' }]),
+    '1-AAAAAAAA', '度数并列时取字典序最小，保证确定性');
+
+  const allIsolated = build(
+    [makeItem({ id: 601, key: 'ISO00001', title: 'A' }), makeItem({ id: 602, key: 'ISO00002', title: 'B' })],
+    {}
+  );
+  assert.equal(allIsolated.centerId, '1-ISO00001');
+  assert.equal(Overview.centerIsFallback(allIsolated), true, '全孤立要能说清「没有骨架」');
+});
+
+test('耦合边只在双方都抓过时成立，且计入 coverage', () => {
+  const shared = ['R1', 'R2', 'R3'];
+  const a = makeItem({ id: 701, key: 'COU0000A', title: 'A' });
+  const b = makeItem({ id: 702, key: 'COU0000B', title: 'B' });
+  const c = makeItem({ id: 703, key: 'COU0000C', title: 'C' }); // 没抓过
+  const store = {
+    '1-COU0000A': { updatedAt: 1, records: shared.map(id => record({ paperId: id, title: 'Ref ' + id })) },
+    '1-COU0000B': { updatedAt: 1, records: shared.map(id => record({ paperId: id, title: 'Ref ' + id })) }
+  };
+  const result = build([a, b, c], store);
+  const coupling = result.edges.filter(e => e.kind === 'coupling');
+  assert.equal(coupling.length, 1, '共享三篇参考文献就是一条耦合边');
+  assert.equal(coupling[0].weight, 3);
+  assert.equal(result.coverage.edges.coupling, 1);
+  const cov = result.edges.filter(e => e.kind === 'cocitation');
+  assert.equal(cov.length, 0);
+  assert.equal(result.coverage.unfetched, 1);
+});

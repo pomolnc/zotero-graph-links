@@ -1,6 +1,6 @@
 {
   "name": "zotero-graph-links",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "Zotero 10 plugin for Connected Papers-style related-paper graphs with local library status overlay.",
   "scripts": {

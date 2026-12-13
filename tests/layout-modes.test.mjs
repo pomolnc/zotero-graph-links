@@ -310,3 +310,75 @@ test('多种子：种子不重叠且都在最内圈，第一跳仍在它们之�
   const child = layout.nodes.find(n => n.id === 'A');
   assert.ok(child.ringRadius > seeds[0].ringRadius);
 });
+
+/* ---------------- 总览口径的两个可选参数（spread / minArc） ---------------- */
+
+/** 总览图：一个中心（度数最大）+ n 个其余节点，全部与中心相连 */
+function star(n) {
+  const nodes = [{ id: 'C', title: 'center', year: 2010, relation: 'matched' }];
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    const id = 'N' + String(i).padStart(2, '0');
+    nodes.push({ id, title: 'node ' + i, year: 2011, relation: 'matched' });
+    edges.push({ source: 'C', target: id, sim: 0.1, kind: 'cite' });
+  }
+  return { nodes, edges };
+}
+
+test('总览小图：整圈均分，不再挤在一条弧上', () => {
+  const { Modes } = cached;
+  const graph = star(3); // 1 个中心 + 3 个
+  const layout = Modes.radial({ nodes: graph.nodes, edges: graph.edges, center: 'C', spread: 'even' });
+  const center = layout.nodes.find(n => n.id === 'C');
+  assert.equal(center.ringRadius, 0, '显式中心必须在原点');
+  const ring = layout.nodes.filter(n => n.id !== 'C');
+  assert.equal(ring.length, 3);
+  for (const node of ring) {
+    assert.ok(Math.abs(node.ringRadius - ring[0].ringRadius) < TOLERANCE, '整圈均分必须同半径');
+  }
+  // 角间隔均等：两两圆心距相等，且等于 2R·sin(π/3)
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const r = ring[0].ringRadius;
+  const expected = 2 * r * Math.sin(Math.PI / 3);
+  for (let i = 0; i < ring.length; i++) {
+    for (let j = i + 1; j < ring.length; j++) {
+      assert.ok(Math.abs(dist(ring[i], ring[j]) - expected) < 1e-6,
+        '角度没有均分：' + ring[i].id + ' 与 ' + ring[j].id + ' 间距 ' + dist(ring[i], ring[j])
+        + '，应为 ' + expected);
+    }
+  }
+});
+
+test('总览小图：均分后相邻节点不互相压（圆心距 ≥ minArc）', () => {
+  const { Modes } = cached;
+  const graph = star(13); // 13 ≤ 整圈容量，仍然均分
+  const layout = Modes.radial({
+    nodes: graph.nodes, edges: graph.edges, center: 'C', spread: 'even', minArc: 62
+  });
+  const ring = layout.nodes.filter(n => n.id !== 'C');
+  assert.equal(ring.length, 13);
+  const r = ring[0].ringRadius;
+  const arc = 2 * Math.PI * r / ring.length;
+  assert.ok(arc >= 62 - 1e-6, '每段弧长 ' + arc + ' 小于 minArc 62');
+});
+
+test('总览大图：整圈放不下就退回螺旋（环数 > 1），不压缩间距', () => {
+  const { Modes } = cached;
+  const graph = star(40);
+  const layout = Modes.radial({
+    nodes: graph.nodes, edges: graph.edges, center: 'C', spread: 'even', minArc: 62
+  });
+  const rings = new Set(layout.nodes.filter(n => n.id !== 'C').map(n => n.ring));
+  assert.ok(rings.size > 1, '40 个节点超出整圈容量，必须分成多圈，实际环数 ' + rings.size);
+});
+
+test('不传 spread 时放射状结果与不传之前逐点一致（种子视图零改动）', () => {
+  const { Modes } = cached;
+  const graph = star(3);
+  const withDefault = Modes.radial({ nodes: graph.nodes, edges: graph.edges, center: 'C' });
+  // 同一份输入再跑一遍，仍逐点相同；且与 spread:'even' 的结果不同（说明确实是可选行为）
+  const again = Modes.radial({ nodes: graph.nodes, edges: graph.edges, center: 'C' });
+  assert.equal(firstDrift(withDefault, again), null);
+  const evenly = Modes.radial({ nodes: graph.nodes, edges: graph.edges, center: 'C', spread: 'even' });
+  assert.ok(firstDrift(withDefault, evenly), 'spread 必须是可选参数，不能悄悄改变默认排法');
+});

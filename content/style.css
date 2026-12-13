@@ -29,6 +29,10 @@
   --zg-error: #c0392b;
   --zg-error-bg: #fff2f2;
   --zg-shadow: rgba(0, 0, 0, 0.18);
+  /* 总览的边：引用（有方向，暖色）与共被引（冷紫虚）。耦合沿用 --zg-edge */
+  --zg-edge-cite: #c2703c;
+  --zg-edge-co: #7a52b3;
+  --zg-warn-bg: #fff6e0;
 }
 
 :root[data-theme="dark"] {
@@ -52,6 +56,9 @@
   --zg-error: #ff6b6b;
   --zg-error-bg: #3a2020;
   --zg-shadow: rgba(0, 0, 0, 0.55);
+  --zg-edge-cite: #e0965c;
+  --zg-edge-co: #a88ad8;
+  --zg-warn-bg: #3a2f18;
 }
 
 /* 首帧兜底：applyTheme() 跑起来之前，先跟系统深色偏好走，避免白屏闪烁 */
@@ -77,6 +84,9 @@
     --zg-error: #ff6b6b;
     --zg-error-bg: #3a2020;
     --zg-shadow: rgba(0, 0, 0, 0.55);
+    --zg-edge-cite: #e0965c;
+    --zg-edge-co: #a88ad8;
+    --zg-warn-bg: #3a2f18;
   }
 }
 
@@ -306,3 +316,57 @@ input:focus, select:focus, button:focus-visible {
 .zg-swatch.amb { background: var(--zg-node-amb); border-color: var(--zg-node-amb-stroke); }
 .zg-swatch.miss { background: var(--zg-node-miss); border-color: var(--zg-node-miss-stroke); }
 .zg-swatch.iso { background: transparent; border: 2px dashed var(--zg-node-miss-stroke); border-radius: 50%; }
+
+/* ---------- 全库 / 全分类总览 ---------- */
+
+.zg-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--zg-border);
+  border-radius: 8px;
+  background: var(--zg-surface);
+}
+/* display:flex 会盖掉 UA 的 [hidden]{display:none}，显式补一条 */
+.zg-overview[hidden] { display: none; }
+.zg-overview label { color: var(--zg-fg-muted); font-size: 11px; white-space: nowrap; }
+.zg-overview-coverage { font-weight: 600; }
+
+/* 覆盖率明细：一行一条，截断与「没有骨架」用警示底色，不靠颜色单独表意 */
+.zg-overview-lines {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* 与上面的按钮行拉开一点：贴太近会被读成按钮的说明文字 */
+  margin-top: 2px;
+  padding: 0 8px 2px;
+  font-size: 11px;
+  color: var(--zg-fg-muted);
+}
+.zg-overview-lines[hidden] { display: none; }
+.zg-overview-line { line-height: 1.5; }
+.zg-overview-line.zg-overview-warn {
+  color: var(--zg-fg);
+  background: var(--zg-warn-bg);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* 总览的边层：引用暖色实线（有方向），共被引冷紫虚线，耦合沿用中性灰 */
+.zg-edge.cite { stroke: var(--zg-edge-cite); stroke-width: 2; opacity: 0.85; }
+.zg-edge.cocitation { stroke: var(--zg-edge-co); stroke-width: 1.3; opacity: 0.55; stroke-dasharray: 5 4; }
+/* 「从未抓取」：空心环，表示节点在库里、但没有任何抓取记录 */
+.zg-node.unfetched circle { fill: none; stroke-dasharray: 1 3; stroke-width: 2; }
+.zg-node.unfetched text { font-style: italic; }
+.zg-arrow { pointer-events: none; }
+
+/* 图例里的线段样本（边）与空心环（未抓取） */
+.zg-line { width: 16px; height: 0; display: inline-block; border-top: 2px solid var(--zg-edge); }
+.zg-line.cite { border-top-color: var(--zg-edge-cite); }
+.zg-line.coupling { border-top-color: var(--zg-edge); }
+.zg-line.cocitation { border-top-color: var(--zg-edge-co); border-top-style: dashed; }
+.zg-swatch.unfetched { background: transparent; border: 2px dotted var(--zg-node-miss-stroke); }

@@ -2,6 +2,54 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.4.0] - 2026-12-14
+
+新增**全库 / 全分类总览图谱**：不指定起点，直接对「当前选中的分类」或「整个库」出图，
+用来一眼看出骨架、孤岛和空的年份段。入口在 Zotero「查看」菜单 →「全库总览图谱…」。
+
+总览**不联网、不写盘**，只读已落盘的引用记录 + 本地活索引。代价是这张图只反映抓过的部分，
+所以覆盖率、截断与「哪些边有证据」全部写在窗口里（见 [`docs/specs/library-overview.md`](docs/specs/library-overview.md)）。
+
+### 新增
+
+- `modules/overview.js`（`ZoteroGraphOverview`）：零 DOM、零网络的总览构图。节点身份 = `libraryID-itemKey`；
+  三类边各有证据口径（库内引用 / 文献耦合 / 共被引）；覆盖率、截断、孤立配额、中心规则、孤立环带都在这里。
+- `content/graph.js` 增加 `scope='overview'` 分支：`buildOverview / updateCoverage / applyScopeUi /
+  collectOverviewItems / appendOverviewLine / paintArrows`，边层拆成 `cite / coupling / cocitation` 三层，
+  「从未抓取」节点画空心虚线圆，详情面板换成连线数/抓取状态/孤立原因/记录保存时间。
+  **单种子路径、条目面板、右键菜单、筛选、导出、主题一个行为都没改。**
+- `main.js`：菜单项「全库总览图谱…」+ `resolveCollection()`（多选时 try/catch 兜住）+ `openOverview()`，
+  打开窗口时把 `scope` 与捕获到的分类上下文交进去。
+- 两份 FTL 各新增 31 条消息（中英齐备），含覆盖面板、四种筛选、五个总览图例、详情面板六行。
+- `content/style.css`：两个主题各加 `--zg-edge-cite` / `--zg-edge-co` / `--zg-warn-bg`，总览专用样式块。
+- `prefs.js`：`overviewMaxNodes`（默认 600，与单种子的 300 分开）、`overviewForceBudgetMs`（默认 3000）。
+- `modules/layout-modes.js`：`radial` 接受两个**可选**参数 `minArc`、`spread:'even'`（只在总览传），
+  节点少到整圈放得下时整圈均分；不传时逐点结果与 0.3.1 完全一致（有单测守着）。
+- `tests/overview.test.mjs`（11 条）+ `tests/layout-modes.test.mjs` 追加 4 条；`tests/module-registry.test.mjs`
+  补一条「overview 缺失不算窗口必需项」。全量 **186/186**。
+- `bench/run-overview.mjs`：总览构图 + 三种布局的耗时装置，结果落 `bench/results/overview.json`。
+- `scripts/move.py`（按标题摆窗口，截图用）、`scripts/drive_overview.py`（用「执行 JavaScript」驱动真机验证）。
+
+### 性能
+
+口径：「出图」= 构图 + 默认布局（放射状，闭式解），不含 DOM 绘制。
+
+| 规模 | 构图（中位/最大） | **出图（中位/最大）** | 力导向收敛 | 力导向 3s 预算内 |
+|---:|---:|---:|---:|---:|
+| 300 篇 | 143.4 / 148.2ms | **148.6 / 154.1ms** | 2701.7ms（280 轮，收敛） | 2726.8ms（收敛） |
+| 500 篇 | 225.3 / 254.4ms | **231.1 / 260.5ms** | 11774.7ms（280 轮） | 3052.6ms（80 轮，**截停**） |
+
+真机：4 篇的分类 503ms；4184 条目的整库（纳入 136、已抓取 5、孤立 120）742ms。
+
+500 篇的降级点写在窗口里：总览默认走放射状（6ms），力导向变成可选并按墙钟预算截停，
+截停时面板明写「跑了 X ms 还没收敛，画面停在这里」。
+
+### 变更
+
+- 版本号 0.3.1 → 0.4.0（`manifest.json`、`package.json`、`update.json`）。
+- `modules/core-registry.js` 与 `bootstrap.js` 登记 `overview`，但**不放进 `WINDOW_REQUIRED`**：
+  它只服务总览口径，缺了不该让整窗打不开。
+
 ## [0.3.1] - 2026-12-13
 
 点「全图」弹出的图谱窗口会在两秒后「未响应」并被关掉。这不是绘制慢——`init`/`buildIndex`/`buildGraph`/`render` 每段都是毫秒级，卡的是 `build/persistRelations`：**17.8 秒**一个阶段，而 Windows 判「未响应」的门槛是 5 秒无消息响应。
