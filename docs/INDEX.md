@@ -27,16 +27,18 @@
 | `api/force-layout.md` | 力导向布局纯函数（坐标计算、四叉树、按规模标定） | 力常数、算法选择、世界尺寸口径变化时 | 已填 · 2026-12-12 |
 | `api/layout-modes.md` | 确定性布局纯函数（放射状/时间轴：闭式坐标、布局对象契约、常数表） | 布局常数、返回字段、新增确定性模式时 | 已填 · 2026-12-12 |
 | `api/identity.md` | 本地库索引与匹配 | 匹配优先级或导入行为变化时 | 已填 · 2026-12-11 |
+| `api/overview.md` | 全库/全分类总览构图模块（身份归并、边证据、覆盖率、截断） | 导出函数、覆盖字段或截断规则变化时 | 已填 · 2026-12-14 |
 | `api/relations.md` | 引用/施引落盘格式 | JSON 结构或字段变化时 | 已填 · 2026-12-11 |
 | `api/item-pane.md` | 条目窗口两栏目渲染 | 栏目 UI、徽标、SVG 布局变化时 | 已填 · 2026-12-11 |
 | `api/cache.md` | TTL 缓存 | key 规则或失效策略变化时 | 已填 · 2026-12-11 |
 | `api/graph-ui.md` | 图谱窗口控制器（`content/graph.js`） | 交互、导出、主题逻辑变化时 | 已填 · 2026-12-11 |
-| `adr/` | 架构决策记录（8 篇） | 做选型或推翻旧决策时新建 | 0001–0008 |
+| `adr/` | 架构决策记录（9 篇） | 做选型或推翻旧决策时新建 | 0001–0009 |
 | `specs/item-context-menu.md` | 条目右键菜单规格 | 菜单行为变化时 | 已填 · 2026-12-11 |
 | `specs/item-pane-sections.md` | 条目窗口两栏目规格 | 栏目内容变化时 | 已填 · 2026-12-11 |
 | `specs/graph-canvas.md` | 图谱画布交互、尺寸映射、力参数、线宽、大规模批量绘制 | 交互或渲染规则变化时 | 已填 · 2026-12-12 |
 | `specs/layout-modes.md` | 布局模式规格：三种模式、放射状环序与螺旋、时间轴列序与缺年份、确定性定义、切换语义 | 排法规则或布局常数变化时 | 已实现 · 2026-12-12 |
 | `specs/graph-performance.md` | 性能规格：基线数字、拆账、方案、否决项、验收判据 | 性能口径或上限变化时 | 已填 · 2026-12-12 |
+| `specs/library-overview.md` | 总览规格：三类边有没有证据、覆盖率怎么算、上限与截断、身份与陈旧匹配 | 边的定义或覆盖口径变化时 | 已实现 · 2026-12-14 |
 | `specs/acceptance-checklist.md` | 发布前验收清单 | 每次发版前勾选并补充 | 已填 · 2026-12-11 |
 | `specs/module-singleton.md` | P0-3 规格：模块双实例的根因、core 单例设计、验收判据 | 动模块加载方式时 | 已实现 · 2026-12-12 |
 
@@ -52,6 +54,7 @@
 | `adr/0006-module-loading-strategy.md` | `bootstrap.js` 预加载模块 + 弹窗内二次 `loadSubScript`（已被 0007 取代） |
 | `adr/0007-single-instance-module-registry.md` | 模块只加载一次，窗口绑定 `Zotero.__zoteroGraph` 里的同一批引用 |
 | `adr/0008-deterministic-layout-modes.md` | 确定性布局（放射状/时间轴）不走力引擎，单开零 DOM 的 `layout-modes` |
+| `adr/0009-overview-identity-and-staleness.md` | 总览节点身份 = `libraryID-itemKey`；陈旧快照每次重算、只读不回写 |
 
 ## 登记规则
 

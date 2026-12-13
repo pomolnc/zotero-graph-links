@@ -41,6 +41,16 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `perf-full-graph-raw.log` | 0.3.1 原始审计日志（`ProfD/zotero-graph-relations.log`）：修复前后两段 `[perf]` 逐行原始记录，不加工 |
 | `layout-session.txt` | 0.3.0 真机会话摘录：外观浅/深切换与还原（`browser.theme.toolbar-theme`）、三布局状态栏回显逐条核对、七项交互逐项结果、六份导出件的框内自检（k 与节点包围盒）、浏览器打开核对、两条需要说明的口径 |
 
+| `overview-collection-radial-dark.png` | 0.4.0 总览·当前分类（4 篇）放射状：`纳入 4 / 4 · 已抓取 4 · 无记录 0 · 孤立 0`，`边的证据：库内引用 5（双向互引 2 · 单向 3）· 文献耦合 5 · 共被引 0`；三个外层节点 120° 均分，不再挤在一条弧上 |
+| `overview-collection-timeline-dark.png` | 0.4.0 同上切时间轴：列头 2005 / 2025（每 5 年标一次，2007 列按规则不标），状态栏「时间轴布局（按年份成列，未知年份在最左）· 4 个节点, 10 条边」 |
+| `overview-collection-force-dark.png` | 0.4.0 同上切力导向（重排后）：4 篇 268ms 收敛，选中节点的引用边带箭头（方向只在选中时画） |
+| `overview-collection-radial-light.png` / `-timeline-light.png` / `-force-light.png` | 0.4.0 三种布局的浅色主题：主窗切浅色后总览窗口立即跟随（同一 `browser.theme.toolbar-theme` 观察者），配色与种子视图一致 |
+| `overview-library-radial-dark.png` | 0.4.0 总览·整个库（4184 条目）：`纳入 136 / 4184 篇 · 已抓取 5 · 无记录 4179 · 孤立 120`，橙色行 `已截断：共 4048 篇未显示（其中有记录 0 · 无记录 4048）· 保留 136 篇，按连线数从多到少取，孤立条目另有配额`，`记录侧：… 未能识别 327 条` |
+| `overview-isolated-detail-dark.png` | 0.4.0 判据「孤立点单独归置 + 可点选」：点零边节点后详情面板为 `连线数 0`、`抓取状态：从未抓取（没有保存过它的引用记录）`、`孤立原因：与图中其他条目没有任何已保存的引用关系…`；节点落在最外环带 |
+| `overview-filter-isolated-dark.png` | 0.4.0 覆盖状态筛选：选「孤立」后状态栏 `筛选后：120 个节点, 0 条边` |
+| `overview-library-timeline-dark.png` | 0.4.0 已知限制取证：4184 条目绝大多数无可解析年份，时间轴全部压进最左「未知」列，适应视图后 8%，退化成一根竖列（规格 §6 已写明，不作缺陷） |
+| `overview-session.txt` | 0.4.0 真机会话摘录：覆盖面板逐字数字、三种布局与筛选/缩放（68→81→58→68%）/导出（CSV 12 列 120 行、SVG 43.9KB）/打开条目的逐项结果，以及「taskkill 后首次启动静默退出」的坑 |
+
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
-采集脚本见 `scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。
+采集脚本见 `scripts/move.py`（按标题摆窗口，把窗口收进屏幕可见区）、`scripts/drive_overview.py`（用「工具 → 开发者 → 执行 JavaScript」驱动总览窗口切布局/范围/筛选/导出，再截图）、`scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。

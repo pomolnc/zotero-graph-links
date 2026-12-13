@@ -1,0 +1,77 @@
+# 模块接口：`modules/overview.js`
+
+零 DOM、零 `Zotero.*`、零网络。只吃「条目数组 + 记录表 + 匹配函数 + 相似度模块」，
+吐一张 `{ nodes, edges, coverage, centerId }`。单测在 `tests/overview.test.mjs`（`vm` 沙箱裸加载）。
+
+依赖：`modules/similarity.js`（`buildDF / idfMap / sharedPairs / pairSimilarity`），
+必须排在它之后加载（见 `bootstrap.js` 的模块清单）。
+
+## 常量
+
+| 键 | 值 | 说明 |
+|---|---|---|
+| `VERSION` | `1` | 返回值形态的版本，字段不兼容时递增 |
+| `DEFAULTS.maxNodes` | `600` | 与单种子视图的 300 分开（pref `overviewMaxNodes`） |
+| `DEFAULTS.maxEdgesPerNode` | `8` | 耦合/共被引每节点保留数 |
+| `DEFAULTS.minShared` | `2` | 成边的共享参考文献/施引数下限 |
+| `ISOLATED_QUOTA_MIN` / `ISOLATED_QUOTA_RATIO` | `20` / `0.2` | 孤立名额 = `max(20, 20% × maxNodes)` |
+
+## `build(input)`
+
+```js
+ZoteroGraphOverview.build({
+  items,        // 口径内条目（isRegularItem 已过滤）
+  relations,    // { items: { '<lib>-<key>': { records: [...] } } } 或 relations.data
+  itemByID,     // Map<itemID, item>，用来把快照 localItemID 翻成条目
+  match,        // (paper) => { level, item, reason, score }，一般为 identity.match
+  similarity,   // ZoteroGraphSimilarity
+  options: { maxNodes, maxEdgesPerNode, minShared }
+})
+```
+
+返回：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `nodes` | Array | 见下「节点字段」 |
+| `edges` | Array | `{ source, target, kind: 'cite'|'coupling'|'cocitation', relation, direction, weight/sim, mutual? }` |
+| `coverage` | Object | 见 [`specs/library-overview.md`](../specs/library-overview.md) §3 |
+| `centerId` | string\|null | `pickCenter` 的结果，作为显式中心传给布局模块 |
+| `scope` | `'overview'` | 绘制层据此切换边层与图例 |
+
+节点字段：
+
+```
+id, localKey, item, local{level,item,reason}, title, year, authors, venue,
+externalIds{DOI,...}, fetched, observedAt,
+records{references, citations}, degree, inDegree, outDegree, isolated,
+_refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
+```
+
+`fetched === false` 表示「库里有点、但一条引用记录都没有」——绘制层画成空心虚线圆。
+
+## `resolveRecord(record, ctx)`
+
+单条记录 → `{ item, evidence }`，`evidence ∈ snapshot | revalidated | recovered | broken | ambiguous | missing`。
+纯函数（只读 `ctx.itemByID` 与 `ctx.match`），是「陈旧快照怎么算」的唯一实现点（ADR-0009）。
+
+## `pickCenter(nodes, edges)`
+
+度数最大者；并列取 `localKey` 字典序最小。全图零边时仍返回字典序最小的节点，由
+`centerIsFallback()` 让 UI 说明「这只是排版基准」。
+
+## `centerIsFallback(result)`
+
+```js
+ZoteroGraphOverview.centerIsFallback(result) // 中心节点的 degree === 0 时为 true
+```
+
+## `isolatedRing(nodes, options)`
+
+孤立节点在力导向里会被吸到中心堆成一团。这里给一圈独立环带并 `pinned: true`：
+半径 `max(240, n × minArc / 2π) + gap`，角度均分。同输入同输出（有单测），不依赖随机。
+
+## 不做什么
+
+- 不读 `Zotero.Items`、不查 `relations.json`、不写盘 —— 这些都在 `content/graph.js`。
+- 不决定坐标、不碰 SVG —— 布局交给 `layout-modes.js` / `force-layout.js`，绘制留在窗口层。
