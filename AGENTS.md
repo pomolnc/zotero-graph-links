@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 164/164） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 166/166） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
 | 打包并部署到本机 profile | `sh scripts/deploy.sh` |

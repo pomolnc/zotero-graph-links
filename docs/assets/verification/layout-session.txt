@@ -7,8 +7,9 @@ virtual fixtures in robot-assisted surgery, 2025）。
 ## 主题怎么切、怎么还原
 
 Zotero「编辑 → 设置 → 常规 → 配色方案」：原值是**自动**（本机系统为深色，所以窗口一直是深色）。
-验证浅色时手动点「浅色」，图谱窗口跟随（`browser.theme.toolbar-theme` 偏好被插件监听，无需重启）；
-验完点回「自动」，设置窗与图谱窗同时回到深色。截图 `build/m12.png` 留了还原后的单选状态。
+验证浅色时手动点「浅色」，图谱窗口跟随（`content/graph.js#applyTheme` 监听
+`browser.theme.toolbar-theme` 偏好，无需重启）；验完点回「自动」，设置窗与图谱窗同时回到深色。
+还原后的单选状态见 `layout-theme-auto-restored.png`（自动被选中，窗口已回深色）。
 浅色下画布区域平均亮度 255，深色下 30 —— 不是同一张图贴标签。
 
 ## 三布局 × 主题：状态栏回显（逐次核对）

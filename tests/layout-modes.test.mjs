@@ -17,6 +17,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const modesFile = fileURLToPath(new URL('../modules/layout-modes.js', import.meta.url));
+const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
 const dataFile = fileURLToPath(new URL('../bench/datasets.js', import.meta.url));
 
 const TOLERANCE = 1e-9;
@@ -25,8 +26,13 @@ function load() {
   const context = { console };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(dataFile, 'utf8'), context, { filename: dataFile });
+  vm.runInContext(fs.readFileSync(forceFile, 'utf8'), context, { filename: forceFile });
   vm.runInContext(fs.readFileSync(modesFile, 'utf8'), context, { filename: modesFile });
-  return { Modes: context.ZoteroGraphLayoutModes, Bench: context.ZoteroGraphBenchData };
+  return {
+    Modes: context.ZoteroGraphLayoutModes,
+    Force: context.ZoteroGraphForce,
+    Bench: context.ZoteroGraphBenchData
+  };
 }
 
 const cached = load();
@@ -86,6 +92,33 @@ test('放射状：同一输入两次排布坐标逐点一致', () => {
   assert.equal(a.width, b.width);
   assert.equal(a.height, b.height);
   assert.equal(JSON.stringify(a.rings), JSON.stringify(b.rings));
+});
+
+test('力导向：固定迭代次数时同一输入两次结果逐点一致', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(150);
+  const build = () => {
+    const sim = Force.create({ nodes: graph.nodes, edges: graph.edges });
+    // 迭代次数写死。create() 的初始坐标由节点索引算出，step() 里没有 Math.random、
+    // 也不读时钟，所以固定轮数下整条路径就是纯算术。
+    Force.tick(sim, 300);
+    return { nodes: sim.nodes.map(n => ({ id: n.id, x: n.x, y: n.y })) };
+  };
+  assert.equal(firstDrift(build(), build()), null);
+});
+
+test('力导向：迭代次数一变坐标就变（屏幕上两次不同形状的原因）', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(150);
+  const run = (rounds) => {
+    const sim = Force.create({ nodes: graph.nodes, edges: graph.edges });
+    Force.tick(sim, rounds);
+    return { nodes: sim.nodes.map(n => ({ id: n.id, x: n.x, y: n.y })) };
+  };
+  // 窗口里每帧跑几轮由帧预算和机器快慢决定，等于同一份数据拿到不同的 rounds。
+  // 这条用例不是抱怨，而是把「力导向为什么不能满足确定性判据」钉成可回归的事实：
+  // 真让它确定就得固定轮数，可那样 300 节点照样要跑满几千轮，和流体感就没了。
+  assert.notEqual(firstDrift(run(120), run(300)), null);
 });
 
 test('时间轴：同一输入两次排布坐标逐点一致', () => {

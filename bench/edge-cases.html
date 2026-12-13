@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!--
+  边界情形渲染页：给本机真实库里构造不出来的两种情况留可视证据——
+  「有节点没有年份」和「有节点一条边都没有」。
+  数据是 datasets.js 合成的 30 节点图，删掉 6 个节点的年份、再追加 3 个零边节点。
+  用法：Edge headless 打开 ?mode=timeline 或 ?mode=radial 截屏；走的是窗口同一个
+  paintLayout 与同一份 content/style.css，所以看到的样式就是插件里的样式。
+-->
+<html data-theme="light">
+<head>
+<meta charset="utf-8"/>
+<title>边界情形渲染：缺年份 + 孤立节点</title>
+<link rel="stylesheet" href="../content/style.css"/>
+<style>
+  html, body { margin: 0; padding: 0; background: var(--zg-bg, #fff); color: var(--zg-fg, #1a1a1a); }
+  #stage { position: relative; width: 1240px; height: 800px; margin: 0 0 12px 0; border: 1px solid var(--zg-border, #ddd); overflow: hidden; background: var(--zg-bg, #fff); }
+  #detail { display: none; }
+  h1 { font: 600 18px system-ui, "Microsoft YaHei", sans-serif; margin: 12px; }
+  p { font: 13px system-ui, "Microsoft YaHei", sans-serif; margin: 0 12px 12px; }
+</style>
+<script>
+  window.Zotero = {
+    debug() {},
+    Prefs: { get() { return null; } },
+    launchURL() {},
+    getMainWindow() { return { ZoteroPane: { selectItem() {} }, focus() {} }; }
+  };
+  window.Services = { prefs: { addObserver() {}, removeObserver() {} } };
+</script>
+<script src="../modules/similarity.js"></script>
+<script src="../modules/force-layout.js"></script>
+<script src="../modules/layout-modes.js"></script>
+<script src="../content/graph.js"></script>
+<script src="datasets.js"></script>
+<script src="harness.js"></script>
+</head>
+<body>
+<h1>边界情形：缺年份节点与孤立节点（30 节点合成数据，走同一份 paintLayout / style.css）</h1>
+<p id="cap">渲染中…</p>
+<div id="stage">
+  <div id="canvasBanner" class="zg-canvas-banner" hidden></div>
+  <svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"
+       preserveAspectRatio="xMidYMid meet"></svg>
+</div>
+<div id="detail" style="display:none"></div>
+<span id="zoomValue"></span>
+<!-- 图例：与 content/graph.xhtml 同一段标记，验证「有孤立点才出现这一项」的显隐 -->
+<div class="zg-legend" style="margin:0 12px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+  <span><i class="zg-swatch ok"></i>库内</span>
+  <span><i class="zg-swatch amb"></i>疑似</span>
+  <span><i class="zg-swatch miss"></i>未收录</span>
+  <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span id="iso-label">孤立（与图中其他文献无连线）</span></span>
+  <span>节点大小 ∝ 与种子关联度（越大越相关）</span>
+</div>
+<script>
+(async function () {
+  const B = window.ZoteroGraphBenchHarness;
+  const D = window.ZoteroGraphBenchData;
+  const graph = D.makeGraph(30);
+  // 6 个节点抹掉年份：时间轴必须给它们一列，且排在最左
+  for (let i = 1; i <= 6; i++) delete graph.nodes[i].year;
+  // 3 个没有任何边的节点：放射状必须把它们放到最外环带、虚线描边，不能丢
+  for (let k = 0; k < 3; k++) {
+    const id = 'ISO-' + k;
+    graph.nodes.push({
+      id, paperId: id, title: '孤立节点示例 ' + k + '（与图中任何文献都没有连线）',
+      authors: [{ name: 'Author ISO' }], year: 2019,
+      venue: 'Venue ISO', citationCount: 12,
+      externalIds: { DOI: '10.1000/iso.' + k },
+      relation: 'reference',
+      local: { level: 'missing', reason: '', score: 0, item: null }
+    });
+  }
+  const mode = new URLSearchParams(location.search).get('mode') || 'timeline';
+  const out = await B.shootMode(graph, mode, 'light');
+  const layout = window.ZoteroGraphUI.state.layout;
+  const years = (layout.columns || []).map(c => (c.unknown ? '未知' : c.year));
+  document.getElementById('cap').textContent = '模式 ' + mode
+    + ' · 节点 ' + graph.nodes.length + ' / 边 ' + graph.edges.length
+    + ' · 列数 ' + (layout.columns ? layout.columns.length : 0)
+    + ' · 列序 ' + JSON.stringify(years)
+    + ' · 孤立 ' + layout.nodes.filter(n => n.isolated).length
+    + ' · 缩放 ' + out.zoom.toFixed(3);
+})();
+</script>
+</body>
+</html>

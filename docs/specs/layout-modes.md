@@ -185,10 +185,10 @@ colW = 148, rowH = 46
 
 | 判据 | 落在哪 |
 |---|---|
-| 三模式两次坐标逐点一致 | `tests/layout-modes.test.mjs`，容差 `1e-9` |
-| 放射状环序可测 | 该测试断言 `hop` 与 `ring` 的单调关系 |
-| 时间轴列序与缺年份归置 | 该测试断言 `columns` 顺序与 `unknown` 列存在性 |
-| 无 DOM 可跑 | 测试用 `vm` 裸跑模块，不提供 `document` |
+| 三模式两次坐标逐点一致 | `tests/layout-modes.test.mjs`：放射状、时间轴各一条（容差 `1e-9`）；力导向那条限定"固定迭代次数"，并另有一条断言"迭代次数一变坐标就变"——屏幕上两次形状不同来自帧预算，不是随机量，见 [ADR-0008](../adr/0008-deterministic-layout-modes.md) |
+| 放射状环序可测 | 该测试断言 `hop` 与 `ringRadius` 的单调关系，以及同跳层内关联度越强越靠内 |
+| 时间轴列序与缺年份归置 | 该测试断言 `columns` 顺序、`unknown` 列在最左且一个节点不少；界面证据见 `layout-edge-timeline-unknown-years.png` |
+| 无 DOM 可跑 | 测试用 `vm` 裸跑模块，不提供 `document`/`window` |
 | 300 节点 < 200ms | `bench/results/modes.json` + `bench/COMPARISON.md` |
-| 交互回归 × 3 布局 | `docs/assets/verification/` 截图 + `perf-session` 日志 |
-| 导出 SVG 与屏幕一致 | 三布局各导一次，浏览器打开核对 |
+| 交互回归 × 3 布局 | `docs/assets/verification/` 下浅深两套截图 + `layout-session.txt` 逐项结果 |
+| 导出 SVG 与屏幕一致 | 三布局各导一次，框内自检 + 浏览器打开核对（截图见 `docs/assets/verification/`） |
