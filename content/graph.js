@@ -207,7 +207,8 @@ var ZoteroGraphUI = {
     const required = ['buildBtn', 'resetBtn', 'clearFilterBtn',
       'openBtn', 'importBtn', 'csvBtn', 'svgBtn', 'minSim', 'minSimValue',
       'seedInput', 'status', 'graph', 'detail', 'zoomIn', 'zoomOut',
-      'zoomReset', 'resetView', 'fitView', 'zoomValue',
+      'zoomReset', 'fitView', 'zoomValue',
+      'helpToggle', 'helpPanel', 'legendToggle', 'legendPanel',
       'searchInput', 'yearFrom', 'yearTo', 'statusFilter',
       'repulsion', 'repulsionValue', 'attraction', 'attractionValue',
       'linkDistance', 'linkDistanceValue', 'resetForces',
@@ -232,8 +233,10 @@ var ZoteroGraphUI = {
       document.getElementById('zoomIn').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1.2); });
       document.getElementById('zoomOut').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); });
       document.getElementById('zoomReset').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
-      document.getElementById('resetView').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
       document.getElementById('fitView').addEventListener('click', () => { this.cancelAutoFit(); this.fitView(); });
+      // 视图操作统一收在缩放条；工具栏只留数据/布局类操作
+      this.bindDisclosure('helpToggle', 'helpPanel', 'zg-help-toggle');
+      this.bindDisclosure('legendToggle', 'legendPanel', 'zg-legend-toggle');
       this.bindForceControls();
       this.bindLayoutControls();
       this.readForces();
@@ -296,21 +299,12 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 写状态栏。默认同时把消息同步到画布横幅（底部状态栏在部分窗口高度下可能被忽略）；
-   * 筛选这类高频、非阻塞的结果只更新状态栏，传 { banner: false } 避免横幅随每次击键闪动。
+   * 写底部状态栏。常规状态不再同步到画布中央横幅：同一句话显示两遍既重复，
+   * 又挡住节点。横幅只留给错误与非预期告警（setBannerError）。
    */
-  setStatus(message, options) {
+  setStatus(message) {
     const status = document.getElementById('status');
     if (status) status.textContent = message;
-    if (!(options && options.banner === false)) {
-      // 同步到画布中央横幅：底部状态栏在部分窗口高度下不可见，导致“点了没反应”
-      const banner = document.getElementById('canvasBanner');
-      if (banner) {
-        banner.textContent = message;
-        banner.classList.remove('zg-canvas-banner-error');
-        banner.hidden = false;
-      }
-    }
     Zotero.debug('Zotero Graph Links status: ' + message);
   },
 
@@ -357,6 +351,23 @@ var ZoteroGraphUI = {
   },
 
   // ---- 全库 / 全分类总览 ----
+
+  /**
+   * 折叠入口的统一开关（操作说明、图例）：按钮带 aria-expanded，
+   * 文案在「展开 / 收起」两套 FTL 之间切换，面板本身只切 hidden。
+   */
+  bindDisclosure(toggleId, panelId, labelKey) {
+    const btn = document.getElementById(toggleId);
+    const panel = document.getElementById(panelId);
+    if (!btn || !panel) return;
+    btn.addEventListener('click', () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = this.text(open ? labelKey + '-collapse' : labelKey)
+        || (open ? '收起' : '展开');
+    });
+  },
 
   bindOverviewControls() {
     const reload = document.getElementById('overviewReload');
@@ -1169,7 +1180,7 @@ var ZoteroGraphUI = {
     this.updateFilterControls();
     const suffix = this.hasActiveFilters() ? '（已筛选）' : '';
     this.setStatus('显示 ' + graph.nodes.length + ' 个节点，' + graph.edges.length
-      + ' 条边' + suffix, { banner: false });
+      + ' 条边' + suffix);
   },
 
   clearFilters() {
@@ -1189,7 +1200,7 @@ var ZoteroGraphUI = {
     if (this.state.rawGraph) {
       this.render(this.state.rawGraph);
       this.setStatus('已清除筛选 · ' + this.state.rawGraph.nodes.length + ' 个节点，'
-        + this.state.rawGraph.edges.length + ' 条边', { banner: false });
+        + this.state.rawGraph.edges.length + ' 条边');
     }
   },
 

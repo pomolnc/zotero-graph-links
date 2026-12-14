@@ -13,68 +13,68 @@
   <div id="bootStatus" class="zg-boot">正在初始化图谱窗口…</div>
 
   <div class="zg-app">
-    <div class="zg-toolbar">
-      <!-- 总览栏：只在全库/全分类总览下出现。放在工具栏内部而不是新增一行，
-           是因为 .zg-app 是固定行数的网格，多一个直接子元素会把主画布的 1fr 行挤歪 -->
-      <div class="zg-overview" id="overviewBar" hidden="hidden">
-        <label for="overviewScope" data-l10n-id="zg-overview-scope-label"></label>
-        <select id="overviewScope">
-          <option value="library" data-l10n-id="zg-overview-scope-library"></option>
-          <option value="collection" data-l10n-id="zg-overview-scope-collection"></option>
+    <!-- 头部收成一块（.zg-top）：主操作行 + 筛选行共用一条底，网格少一行 -->
+    <div class="zg-top">
+      <div class="zg-toolbar">
+        <!-- 总览栏：只在全库/全分类总览下出现。放在工具栏内部而不是新增一行，
+             是因为 .zg-app 是固定行数的网格，多一个直接子元素会把主画布的 1fr 行挤歪 -->
+        <div class="zg-overview" id="overviewBar" hidden="hidden">
+          <label for="overviewScope" data-l10n-id="zg-overview-scope-label"></label>
+          <select id="overviewScope">
+            <option value="library" data-l10n-id="zg-overview-scope-library"></option>
+            <option value="collection" data-l10n-id="zg-overview-scope-collection"></option>
+          </select>
+          <button id="overviewReload" type="button" data-l10n-id="zg-overview-reload"></button>
+          <span class="zg-overview-coverage" id="overviewCoverage"></span>
+          <button id="overviewDetailsToggle" type="button" aria-expanded="false"
+                  data-l10n-id="zg-overview-details"></button>
+        </div>
+        <label for="seedInput" id="seedLabel">种子文献</label>
+        <input id="seedInput" type="text" placeholder="DOI 或论文标题"/>
+        <button id="buildBtn" type="button">生成图谱</button>
+        <button id="resetBtn" type="button">重新布局</button>
+        <!-- 布局模式：文案全部由 graph.js 从 FTL 填入（data-l10n-id 指消息 id），
+             这里不写文字，避免中英各硬编码一份 -->
+        <label for="layoutMode" data-l10n-id="zg-layout-label"></label>
+        <select id="layoutMode">
+          <option value="force" data-l10n-id="zg-layout-force"></option>
+          <option value="radial" data-l10n-id="zg-layout-radial"></option>
+          <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
         </select>
-        <button id="overviewReload" type="button" data-l10n-id="zg-overview-reload"></button>
-        <span class="zg-overview-coverage" id="overviewCoverage"></span>
-        <button id="overviewDetailsToggle" type="button" aria-expanded="false"
-                data-l10n-id="zg-overview-details"></button>
+        <!-- 覆盖率警示：截断/无骨架这类「必须当场知道」的结论常显，永远和画布同屏 -->
+        <div class="zg-overview-lines" id="overviewLines" hidden="hidden"></div>
+        <!-- 统计明细：边的证据构成、截断规则、记录侧异常、身份重算与只读口径。
+             默认折叠，点「统计详情」展开，避免 5 行工程日志压住画布 -->
+        <div class="zg-overview-detail" id="overviewDetail" hidden="hidden">
+          <div class="zg-overview-lines" id="overviewDetailLines"></div>
+        </div>
       </div>
-      <label for="seedInput" id="seedLabel">种子文献（DOI 或标题）</label>
-      <input id="seedInput" type="text" placeholder="10.1016/j.xxx 或论文标题"/>
-      <button id="buildBtn" type="button">生成图谱</button>
-      <button id="resetBtn" type="button">重新生成布局</button>
-      <button id="resetView" type="button">重置视图</button>
-      <button id="fitView" type="button">适应视图</button>
-      <!-- 布局模式：文案全部由 graph.js 从 FTL 填入（data-l10n-id 指消息 id），
-           这里不写文字，避免中英各硬编码一份 -->
-      <label for="layoutMode" data-l10n-id="zg-layout-label"></label>
-      <select id="layoutMode">
-        <option value="force" data-l10n-id="zg-layout-force"></option>
-        <option value="radial" data-l10n-id="zg-layout-radial"></option>
-        <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
-      </select>
-      <!-- 覆盖率警示：截断/无骨架这类「必须当场知道」的结论常显，永远和画布同屏 -->
-      <div class="zg-overview-lines" id="overviewLines" hidden="hidden"></div>
-      <!-- 统计明细：边的证据构成、截断规则、记录侧异常、身份重算与只读口径。
-           默认折叠，点「统计详情」展开，避免 5 行工程日志压住画布 -->
-      <div class="zg-overview-detail" id="overviewDetail" hidden="hidden">
-        <div class="zg-overview-lines" id="overviewDetailLines"></div>
-      </div>
-    </div>
 
-    <div class="zg-filters">
-      <label for="statusFilter" id="statusFilterLabel">收录状态</label>
-      <select id="statusFilter">
-        <option value="all">全部</option>
-        <option value="matched">库内</option>
-        <option value="ambiguous">疑似</option>
-        <option value="missing">未收录</option>
-      </select>
-      <!-- 总览里「收录状态」恒为库内，有意义的维度是抓没抓过 / 是不是孤岛 -->
-      <label for="coverageFilter" id="coverageFilterLabel" data-l10n-id="zg-overview-filter-label" hidden="hidden"></label>
-      <select id="coverageFilter" hidden="hidden">
-        <option value="all" data-l10n-id="zg-overview-filter-all"></option>
-        <option value="fetched" data-l10n-id="zg-overview-filter-fetched"></option>
-        <option value="unfetched" data-l10n-id="zg-overview-filter-unfetched"></option>
-        <option value="isolated" data-l10n-id="zg-overview-filter-isolated"></option>
-      </select>
-      <label for="searchInput">标题</label>
-      <input id="searchInput" type="text" placeholder="过滤标题"/>
-      <label for="minSim">最小连线关联度 <span id="minSimValue">0%</span></label>
-      <input id="minSim" type="range" min="0" max="100" value="0"/>
-      <label for="yearFrom">年份</label>
-      <input id="yearFrom" type="number" min="1900" max="2100" placeholder="从"/>
-      <input id="yearTo" type="number" min="1900" max="2100" placeholder="到"/>
-      <!-- 筛选全部即时生效（下拉/日期 change，文本防抖），不再需要「应用筛选」按钮 -->
-      <button id="clearFilterBtn" type="button">清除</button>
+      <div class="zg-filters">
+        <input id="searchInput" type="text" placeholder="过滤标题" aria-label="过滤标题"/>
+        <label for="statusFilter" id="statusFilterLabel">收录状态</label>
+        <select id="statusFilter">
+          <option value="all">全部</option>
+          <option value="matched">库内</option>
+          <option value="ambiguous">疑似</option>
+          <option value="missing">未收录</option>
+        </select>
+        <!-- 总览里「收录状态」恒为库内，有意义的维度是抓没抓过 / 是不是孤岛 -->
+        <label for="coverageFilter" id="coverageFilterLabel" data-l10n-id="zg-overview-filter-label" hidden="hidden"></label>
+        <select id="coverageFilter" hidden="hidden">
+          <option value="all" data-l10n-id="zg-overview-filter-all"></option>
+          <option value="fetched" data-l10n-id="zg-overview-filter-fetched"></option>
+          <option value="unfetched" data-l10n-id="zg-overview-filter-unfetched"></option>
+          <option value="isolated" data-l10n-id="zg-overview-filter-isolated"></option>
+        </select>
+        <label for="yearFrom">年份</label>
+        <input id="yearFrom" type="number" min="1900" max="2100" placeholder="从"/>
+        <input id="yearTo" type="number" min="1900" max="2100" placeholder="到"/>
+        <label for="minSim">关联度 ≥ <span id="minSimValue">0%</span></label>
+        <input id="minSim" type="range" min="0" max="100" value="0"/>
+        <!-- 筛选全部即时生效（下拉/日期 change，文本防抖），不再需要「应用筛选」按钮 -->
+        <button id="clearFilterBtn" type="button">清除</button>
+      </div>
     </div>
 
     <div class="zg-forces" id="forcePanel">
@@ -90,17 +90,23 @@
     </div>
 
     <div class="zg-main">
-      <div id="canvasBanner" class="zg-canvas-banner">就绪 · 请在上方输入 DOI 或标题，点击「生成图谱」</div>
+      <!-- 横幅只用于错误与非预期告警；常规状态只写底部状态栏，不再同一句话显示两遍 -->
+      <div id="canvasBanner" class="zg-canvas-banner" hidden="hidden"></div>
       <div class="zg-zoom-bar">
         <button id="zoomIn" type="button" title="放大 (+)">+</button>
         <button id="zoomOut" type="button" title="缩小 (-)">−</button>
+        <button id="fitView" type="button" title="适应视图 (F)">适应</button>
         <button id="zoomReset" type="button" title="重置视图 (0)">⟲</button>
         <span id="zoomValue">100%</span>
       </div>
       <svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet"></svg>
-      <div class="zg-help">
-        <div><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（按当前力参数实时重算）· 单击选中 · 双击打开/下载</div>
-        <div><b>键盘</b>：+ / − 缩放 · 0 重置 · F 适应 · 方向键平移 · Shift+方向键移动节点 · Tab 切换节点 · R 重新布局并解除固定</div>
+      <!-- 操作说明默认收起成画布角上的一个入口，点开才占位置 -->
+      <div class="zg-help-wrap">
+        <div class="zg-help" id="helpPanel" hidden="hidden">
+          <div><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（按当前力参数实时重算）· 单击选中 · 双击打开/下载</div>
+          <div><b>键盘</b>：+ / − 缩放 · 0 重置 · F 适应 · 方向键平移 · Shift+方向键移动节点 · Tab 切换节点 · R 重新布局并解除固定</div>
+        </div>
+        <button id="helpToggle" type="button" aria-expanded="false" data-l10n-id="zg-help-toggle"></button>
       </div>
     </div>
 
@@ -116,20 +122,24 @@
         <button id="csvBtn" type="button" disabled="disabled">导出 CSV</button>
         <button id="svgBtn" type="button" disabled="disabled">导出 SVG</button>
       </div>
-      <div class="zg-legend">
-        <span><i class="zg-swatch ok"></i>库内</span>
-        <span><i class="zg-swatch amb"></i>疑似</span>
-        <span><i class="zg-swatch miss"></i>未收录</span>
-        <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
-             这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
-        <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
-        <!-- 总览专有图例：三类边 + 从未抓取。种子视图下整组隐藏，观感与之前一致 -->
-        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cite"></i><span data-l10n-id="zg-legend-cite"></span></span>
-        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line coupling"></i><span data-l10n-id="zg-legend-coupling"></span></span>
-        <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>
-        <span class="zg-legend-overview" hidden="hidden"><i class="zg-swatch unfetched"></i><span data-l10n-id="zg-legend-unfetched"></span></span>
-        <span class="zg-legend-overview" hidden="hidden"><span data-l10n-id="zg-legend-size-degree"></span></span>
-        <span class="zg-legend-seed">节点大小 ∝ 与种子关联度（越大越相关）</span>
+      <!-- 图例默认收起在侧栏底部，点开才展开，不随详情一起滚走 -->
+      <div class="zg-legend-wrap">
+        <button id="legendToggle" type="button" aria-expanded="false" data-l10n-id="zg-legend-toggle"></button>
+        <div class="zg-legend" id="legendPanel" hidden="hidden">
+          <span><i class="zg-swatch ok"></i>库内</span>
+          <span><i class="zg-swatch amb"></i>疑似</span>
+          <span><i class="zg-swatch miss"></i>未收录</span>
+          <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
+               这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
+          <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
+          <!-- 总览专有图例：三类边 + 从未抓取。种子视图下整组隐藏，观感与之前一致 -->
+          <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cite"></i><span data-l10n-id="zg-legend-cite"></span></span>
+          <span class="zg-legend-overview" hidden="hidden"><i class="zg-line coupling"></i><span data-l10n-id="zg-legend-coupling"></span></span>
+          <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>
+          <span class="zg-legend-overview" hidden="hidden"><i class="zg-swatch unfetched"></i><span data-l10n-id="zg-legend-unfetched"></span></span>
+          <span class="zg-legend-overview" hidden="hidden"><span data-l10n-id="zg-legend-size-degree"></span></span>
+          <span class="zg-legend-seed">节点大小 ∝ 与种子关联度（越大越相关）</span>
+        </div>
       </div>
     </div>
 

@@ -9,10 +9,11 @@
 | `init(args)` | 校验必需 DOM → `applyTheme()` → 绑事件 → 填文案 → 初始化按钮/筛选态 → `autoBuild ? build() : drawPlaceholder()` |
 | `build()` | 主流程：`Cache.init` → provider 分派（失败回退另一源）→ `resolveSeed`×N → `loadNeighborhood` → `mergeRaw` → `Identity.buildIndex` → `Similarity.buildGraph` → `persistRelations` → `render` |
 | `prefillSeed(itemID)` | 用条目元数据预填输入框（视图菜单入口，`autoBuild=false`） |
-| `setStatus(msg, opts)` | 写底部状态栏；默认同步画布中央横幅，`{ banner: false }` 只写状态栏（筛选用） |
-| `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底）；`reportError` 同时记日志 |
+| `setStatus(msg)` | 只写底部状态栏（不再同步画布横幅，同一句话不显示两遍） |
+| `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底，仅错误/告警）；`reportError` 同时记日志 |
 | `drawPlaceholder()` | 空态提示 |
 | `toggleOverviewDetails(open)` | 总览「统计详情」折叠区开合，同步按钮文案与 `aria-expanded` |
+| `bindDisclosure(toggleId, panelId, labelKey)` | 通用折叠开关（操作说明 `#helpPanel`、图例 `#legendPanel`）：切 `hidden`、同步 `aria-expanded` 与两套 FTL 文案 |
 
 ## 数据组装
 
@@ -46,7 +47,7 @@
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
-| `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布 |
+| `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布；缩放条（`+ − 适应 ⟲`）是唯一的视图操作入口，`resetView` 方法保留给 `0` 键与内部调用 |
 | `cancelAutoFit()` | 用户接管视图时清 `state.pendingFit`；平移/缩放/`0`/`F` 入口统一先调 |
 
 ## 力参数
