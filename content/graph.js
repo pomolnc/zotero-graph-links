@@ -44,7 +44,9 @@ var ZoteroGraphUI = {
     // 筛选输入防抖句柄：搜索/年份/阈值连续输入时只重画最后一次
     filterTimer: null,
     // 总览「统计详情」是否展开。默认折叠，状态只在本窗口内保留
-    overviewDetailsOpen: false
+    overviewDetailsOpen: false,
+    // 详情栏「更多信息」是否展开：换选节点时不让折叠区自己弹回
+    detailMoreOpen: false
   },
 
   /**
@@ -2230,70 +2232,117 @@ var ZoteroGraphUI = {
     }
   },
 
+  /**
+   * 详情栏按主次分层：一眼要的（标题、作者·年份·期刊、状态徽标、被引/关联度/连线数）
+   * 常显；解释口径与诊断字段（节点半径、连线构成、抓取详情、记录保存时间、本地条目、
+   * DOI、匹配依据）收进默认折叠的「更多信息」。换选节点时保留折叠的开合状态。
+   */
   showDetail(node, graph) {
     const box = document.getElementById('detail');
     while (box.firstChild) box.removeChild(box.firstChild);
 
+    const overview = this.state.scope === 'overview';
     const h = document.createElement('h3');
     h.textContent = node.title || '(untitled)';
     box.appendChild(h);
 
-    const level = node.local ? node.local.level : 'missing';
-    const levelText = level === 'matched' ? '已收录' : level === 'ambiguous' ? '疑似已收录' : '未收录';
-    const sim = this.similarityToSeed(node, graph);
-    const lines = [
-      ['作者', (node.authors || []).map(a => a.name).filter(Boolean).join(', ') || '—'],
-      ['年份', node.year || '—'],
-      ['期刊/会议', node.venue || '—'],
-      ['被引数', String(node.citationCount ?? 0)],
-      ['与种子关联度', sim === null ? '—' : (sim * 100).toFixed(1) + '%'],
-      ['节点半径', (this.state.layout?.nodes.find(n => n.id === node.id)?.r ||
-        this.nodeRadius(node)).toFixed(1) + '（关联度决定）'],
-      ['库内状态', levelText + (node.local?.reason ? '（' + node.local.reason + '）' : '')],
-      ['本地条目', node.local?.item ? node.local.item.getField('title') : '—'],
-      ['DOI', (node.externalIds && node.externalIds.DOI) || '—']
-    ];
+    // 作者 · 年份 · 期刊：缺哪项就跳过哪项，不排一串「—」占地方
+    const authors = (node.authors || []).map(a => a.name).filter(Boolean);
+    const metaBits = [authors.join(', '), node.year, node.venue].filter(Boolean);
+    if (metaBits.length) {
+      const meta = document.createElement('p');
+      meta.className = 'zg-detail-meta';
+      meta.textContent = metaBits.join(' · ');
+      box.appendChild(meta);
+    }
 
-    // 总览的详情面板：把「这条边有没有证据、这条目抓过没有」讲清楚。
-    // 标签走 FTL（中英各一份）；取不到就留 key 末段，不写死另一种语言。
-    if (this.state.scope === 'overview') {
-      const drop = lines.findIndex(entry => entry[0] === '与种子关联度');
-      if (drop >= 0) lines.splice(drop, 1);
-      const label = key => this.text(key) || key.replace(/^zg-/, '');
-      const degree = Number(node.degree) || 0;
-      // 半径口径在总览下是连线数，不是与种子的关联度 —— 这一行不跟着换就会自相矛盾
-      const radiusRow = lines.find(entry => entry[0] === '节点半径');
-      if (radiusRow) {
-        radiusRow[1] = radiusRow[1].replace(/（关联度决定）$/,
-          '（' + (this.text('zg-detail-radius-degree') || 'degree') + '）');
-      }
-      lines.push([label('zg-detail-degree'),
-        this.textf('zg-detail-degree-value', {
-          total: degree, inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
-        })]);
-      lines.push([label('zg-detail-fetched'), node.fetched === false
+    // 状态徽标：把「收录没有、抓过没有、是不是孤岛」做成色块，比冒号句好扫
+    const badges = document.createElement('div');
+    badges.className = 'zg-detail-badges';
+    const addBadge = (text, kind, tip) => {
+      const span = document.createElement('span');
+      span.className = 'zg-detail-badge' + (kind ? ' ' + kind : '');
+      span.textContent = text;
+      if (tip) span.title = tip;
+      badges.appendChild(span);
+    };
+    const level = node.local ? node.local.level : 'missing';
+    addBadge(level === 'matched' ? '已收录' : level === 'ambiguous' ? '疑似已收录' : '未收录',
+      level === 'matched' ? 'ok' : level === 'ambiguous' ? 'warn' : 'miss',
+      node.local?.reason || '');
+    const degree = Number(node.degree) || 0;
+    if (overview) {
+      addBadge(node.fetched === false ? '从未抓取' : '有记录',
+        node.fetched === false ? 'miss' : 'ok');
+      if (degree === 0) addBadge('孤立', 'miss');
+    }
+    box.appendChild(badges);
+
+    // 关键数字一行：被引（外部元数据）+ 种子视图的关联度 / 总览的连线数
+    const sim = this.similarityToSeed(node, graph);
+    const stats = document.createElement('div');
+    stats.className = 'zg-detail-stats';
+    const addStat = (label, value) => {
+      const item = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = label;
+      item.appendChild(b);
+      item.appendChild(document.createTextNode(' ' + value));
+      stats.appendChild(item);
+    };
+    addStat('被引', String(node.citationCount ?? 0));
+    if (overview) addStat('连线', String(degree));
+    else if (sim !== null) addStat('与种子关联度', (sim * 100).toFixed(1) + '%');
+    box.appendChild(stats);
+
+    // 折叠区：解释「为什么是这个大小、这条记录从哪来」的诊断字段
+    const label = key => this.text(key) || key.replace(/^zg-/, '');
+    const radius = (this.state.layout?.nodes.find(n => n.id === node.id)?.r
+      || this.nodeRadius(node)).toFixed(1);
+    const more = [];
+    more.push(['节点半径', radius + '（' + (overview
+      ? (this.text('zg-detail-radius-degree') || 'degree')
+      : '关联度决定') + '）']);
+    if (overview) {
+      more.push([label('zg-detail-degree'), this.textf('zg-detail-degree-value', {
+        total: degree, inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
+      })]);
+      more.push([label('zg-detail-fetched'), node.fetched === false
         ? this.text('zg-detail-never-fetched')
         : this.textf('zg-detail-records', {
           references: node.records ? node.records.references : 0,
           citations: node.records ? node.records.citations : 0
         })]);
       if (degree === 0) {
-        lines.push([label('zg-detail-island'), this.text('zg-detail-island-why')]);
+        more.push([label('zg-detail-island'), this.text('zg-detail-island-why')]);
       }
       if (node.observedAt) {
-        lines.push([label('zg-detail-observed'),
+        more.push([label('zg-detail-observed'),
           new Date(node.observedAt).toLocaleString()]);
       }
-      lines.push([label('zg-detail-scope'), this.text('zg-detail-scope-note')]);
     }
-    for (const [label, value] of lines) {
+    more.push(['本地条目', node.local?.item ? node.local.item.getField('title') : '—']);
+    more.push(['DOI', (node.externalIds && node.externalIds.DOI) || '—']);
+    if (node.local?.reason) more.push(['匹配依据', node.local.reason]);
+
+    const details = document.createElement('details');
+    details.className = 'zg-detail-more';
+    details.open = !!this.state.detailMoreOpen;
+    const summary = document.createElement('summary');
+    summary.textContent = '更多信息';
+    details.appendChild(summary);
+    details.addEventListener('toggle', () => {
+      this.state.detailMoreOpen = details.open;
+    });
+    for (const [rowLabel, value] of more) {
       const p = document.createElement('p');
       const strong = document.createElement('strong');
-      strong.textContent = label + '：';
+      strong.textContent = rowLabel + '：';
       p.appendChild(strong);
       p.appendChild(document.createTextNode(value));
-      box.appendChild(p);
+      details.appendChild(p);
     }
+    box.appendChild(details);
   },
 
   similarityToSeed(node, graph) {

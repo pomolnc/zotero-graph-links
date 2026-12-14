@@ -85,8 +85,6 @@ zg-detail-records = Has records: { $references } references · { $citations } ci
 zg-detail-island = Why isolated
 zg-detail-island-why = No saved citation relation to any other paper here, and no shared references either
 zg-detail-observed = Records saved at
-zg-detail-scope = Scope
-zg-detail-scope-note = Overview reads saved records only and never fetches online
 
 # ---- Sidebar action button labels ----
 zg-action-open = Open

@@ -84,8 +84,6 @@ zg-detail-records = 已有记录：本文引用 { $references } 条 · 引用本
 zg-detail-island = 孤立原因
 zg-detail-island-why = 与图中其他条目没有任何已保存的引用关系，也没有与它们共享参考文献
 zg-detail-observed = 记录保存于
-zg-detail-scope = 口径
-zg-detail-scope-note = 总览只读已保存的记录，不联网补抓
 
 # ---- 侧栏操作按钮的状态文案 ----
 zg-action-open = 打开

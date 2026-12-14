@@ -564,6 +564,61 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-detail p { margin: 3px 0; font-size: var(--zg-fs-control); line-height: 1.55; }
 /* 标签收成次要色、常规字重，值留在墨色上：一栏里只有标题和值是主角 */
 .zg-detail p strong { font-weight: 500; color: var(--zg-fg-muted); }
+/* 主信息：作者·年份·期刊一行，状态做成徽标，关键数字一行；诊断字段折叠在「更多信息」里 */
+.zg-detail .zg-detail-meta {
+  margin: 0 0 var(--zg-space-2);
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-sm);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.zg-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--zg-space-2);
+}
+.zg-detail-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--zg-border-strong);
+  border-radius: var(--zg-radius-pill);
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-xs);
+  line-height: 1.5;
+}
+.zg-detail-badge.ok { color: var(--zg-node-ok-stroke); border-color: var(--zg-node-ok-stroke); }
+.zg-detail-badge.warn { color: var(--zg-node-amb-stroke); border-color: var(--zg-node-amb-stroke); }
+.zg-detail-badge.miss { color: var(--zg-fg-muted); border-color: var(--zg-border-strong); }
+.zg-detail-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-bottom: var(--zg-space-2);
+  font-size: var(--zg-fs-control);
+  font-variant-numeric: tabular-nums;
+}
+.zg-detail-stats b { font-weight: 500; color: var(--zg-fg-muted); }
+.zg-detail-more {
+  margin-top: var(--zg-space-3);
+  padding-top: var(--zg-space-2);
+  border-top: 1px solid var(--zg-border);
+}
+.zg-detail-more summary {
+  cursor: pointer;
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-sm);
+  line-height: 1.6;
+  list-style: none;
+  user-select: none;
+}
+.zg-detail-more summary::-webkit-details-marker { display: none; }
+.zg-detail-more summary::before { content: "▸"; margin-right: 4px; }
+.zg-detail-more[open] > summary::before { content: "▾"; }
+.zg-detail-more summary:focus-visible {
+  outline: 2px solid var(--zg-focus);
+  outline-offset: 2px;
+  border-radius: var(--zg-radius-sm);
+}
 /* 操作区固定在侧栏底部：详情再长也不会把按钮滚走 */
 .zg-actions {
   flex: none;

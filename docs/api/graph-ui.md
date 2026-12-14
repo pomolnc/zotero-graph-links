@@ -43,7 +43,7 @@
 |---|---|
 | `bindGraphEvents()` | 滚轮缩放、拖拽平移/拖节点、点击选中、双击打开、键盘快捷键 |
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情 |
-| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态 |
+| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态；`showDetail` 分主信息（标题、元信息行、状态徽标、关键数字）与默认折叠的 `<details>`「更多信息」（节点半径、连线构成、抓取详情、孤立原因、记录保存于、本地条目、DOI、匹配依据），开合状态记在 `state.detailMoreOpen` |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
