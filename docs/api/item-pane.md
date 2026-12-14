@@ -19,7 +19,7 @@
 | `setSummaryText(ctx, text)` / `applySummary(ctx, entry)` | 折叠摘要；两栏文案相同（`引用 N · 施引 M`），数字不一致即不同步 |
 | `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match` 逐条匹配 |
 | `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
-| `renderRow(doc, rec, index)` | 单行：标题 + 年份/ venue + 徽标 |
+| `renderRow(doc, rec, index)` | 单行：行首方向 `→/←` + 标题/年份/venue + 行尾 `↗ 打开`；`role="button"` 支持 Enter/空格 |
 | `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |
 | `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md) |
 | `paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width)` | 缩略图谱：`loadNeighborhood` + `buildGraph`（与独立窗口同一份缓存、同一个构图函数），节点预算 `MINI_NODES=16` |
@@ -42,12 +42,13 @@
 
 ## 徽标口径
 
-| 徽标 | 来源 |
+| 呈现 | 来源 |
 |---|---|
-| `本文引用它` / `它引用本文` | `record.direction`（`out` / `in`） |
+| 行首 `→` / `←` | `record.type`（`reference` / `citation`），方向只在行首与组头出现一次 |
 | `互引` | `record.mutual` |
 | `库内` / `疑似库内` / `未收录` | `record.localLevel`（`matched` / `ambiguous` / `missing`） |
-| `DOI` | `record.doi` 非空 |
+
+`DOI` 不再逐行贴徽标（几乎每行都有，无区分度）；标题与年份仍在行内，DOI/URL 由点击行打开。
 
 ## 窄面板的两个硬约束
 

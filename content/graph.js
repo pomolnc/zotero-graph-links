@@ -1088,9 +1088,15 @@ var ZoteroGraphUI = {
         if (status !== 'all' && level !== status) return false;
       }
       if (text && !String(node.title || '').toLowerCase().includes(text)) return false;
+      // 年份条件一旦生效，年份未知的节点不参与（保留它们会让人以为筛选漏了）；
+      // 两个框都是空时年份未知的节点照常显示。
+      const yearActive = from > 0 || to < 9999;
       const year = Number(node.year) || 0;
-      if (from && year && year < from) return false;
-      if (to < 9999 && year && year > to) return false;
+      if (yearActive) {
+        if (!year) return false;
+        if (from && year < from) return false;
+        if (to < 9999 && year > to) return false;
+      }
       return true;
     });
 
@@ -1428,6 +1434,12 @@ var ZoteroGraphUI = {
     }
     if (this.state.selectedId && graph.nodes.some(n => n.id === this.state.selectedId)) {
       this.selectNode(this.state.selectedId);
+    }
+    else if (this.state.scope === 'overview') {
+      // 总览没有起点，自动选数组第一个节点等于随机选中一篇；不预选，详情栏给引导语
+      this.state.selectedId = null;
+      this.showEmptyDetail('点击节点查看详情与关联路径。');
+      this.updateActionButtons(null);
     }
     else if (graph.nodes.length) {
       this.selectNode(graph.nodes[0].id);

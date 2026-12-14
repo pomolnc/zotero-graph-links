@@ -54,6 +54,13 @@ var ZoteroGraphItemPane = {
 .zgp-btn:active { background: var(--fill-quinary, #8882); }
 .zgp-btn:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: 1px; }
 .zgp-btn[disabled] { opacity: 0.5; cursor: default; }
+/* 排障入口用文字链接样式，不占空态主按钮位 */
+.zgp-linkbtn { padding: 0; border: 0; background: transparent; color: var(--fill-secondary, #6f695d);
+  font: inherit; font-size: 11.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+  transition: color 120ms ease; }
+.zgp-linkbtn:hover { color: var(--fill-primary, inherit); }
+.zgp-linkbtn:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: 2px; }
+.zgp-linkbtn[disabled] { opacity: 0.5; cursor: default; }
 .zgp-group { border: 1px solid var(--material-border-quinary, #8884); border-radius: 8px;
   margin-bottom: 10px; overflow: hidden; }
 .zgp-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
@@ -64,12 +71,20 @@ var ZoteroGraphItemPane = {
 .zgp-group-head .zgp-count { font-weight: 400; color: var(--fill-secondary, #6f695d); font-variant-numeric: tabular-nums; }
 .zgp-rows { display: block; }
 .zgp-rows[hidden] { display: none; }
-.zgp-row { display: flex; align-items: flex-start; gap: 7px; padding: 6px 10px; cursor: pointer;
+.zgp-row { display: flex; align-items: flex-start; gap: 6px; padding: 6px 10px; cursor: pointer;
   border-top: 1px solid var(--fill-quinary, #8883); line-height: 1.45; }
 .zgp-row:hover { background: var(--fill-quinary, #8881); }
 .zgp-row:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: -2px; }
-.zgp-row .zgp-idx { color: var(--fill-secondary, #6f695d); min-width: 22px;
+/* 方向只在这里和组头出现一次：行内不再重复「本文引用它 / 它引用本文」徽标 */
+.zgp-row .zgp-dir { flex: none; width: 10px; text-align: center; font-size: 12px; line-height: 1.45; }
+.zgp-row .zgp-dir.out { color: var(--accent-blue, #4072e5); }
+.zgp-row .zgp-dir.in { color: var(--tag-purple, #9a5fd0); }
+.zgp-row .zgp-idx { color: var(--fill-secondary, #6f695d); min-width: 16px;
   text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+/* 行尾「↗ 打开」：整行可点，但先让人看出这里能点 */
+.zgp-row .zgp-open { flex: none; align-self: center; color: var(--fill-secondary, #6f695d);
+  font-size: 10.5px; white-space: nowrap; opacity: 0.55; }
+.zgp-row:hover .zgp-open, .zgp-row:focus-visible .zgp-open { opacity: 1; color: var(--fill-primary, inherit); }
 .zgp-main { flex: 1; min-width: 0; }
 .zgp-title { display: block; overflow-wrap: anywhere; }
 .zgp-meta { display: block; color: var(--fill-secondary, #6f695d); font-size: 11.5px; margin-top: 1px; }
@@ -366,7 +381,7 @@ var ZoteroGraphItemPane = {
       + (entry.persisted === false
         // 写盘失败必须说清楚：重启/重读后这条就没了，不能继续显示"已保存"
         ? ' · 写入本地存储失败，重启后会丢失'
-        : ' · 已保存到本地（zotero-graph-relations.json）')));
+        : ' · 已保存到本地')));
   },
 
   async refresh(ctx) {
@@ -458,7 +473,9 @@ var ZoteroGraphItemPane = {
     const records = (entry.records || []).filter(r => r.type === type);
     const group = this.el(doc, 'div', { class: 'zgp-group' });
 
-    const head = this.el(doc, 'div', { class: 'zgp-group-head' });
+    const head = this.el(doc, 'div', {
+      class: 'zgp-group-head', tabindex: '0', role: 'button', 'aria-expanded': 'true'
+    });
     const caret = this.el(doc, 'span', { class: 'zgp-caret' }, '▾');
     head.appendChild(caret);
     head.appendChild(this.el(doc, 'span', null, isRef ? '本文引用的文献' : '引用本文的文献'));
@@ -471,9 +488,17 @@ var ZoteroGraphItemPane = {
     const rows = this.el(doc, 'div', { class: 'zgp-rows' });
     group.appendChild(rows);
 
-    head.addEventListener('click', () => {
+    const toggleRows = () => {
       rows.hidden = !rows.hidden;
       caret.textContent = rows.hidden ? '▸' : '▾';
+      head.setAttribute('aria-expanded', rows.hidden ? 'false' : 'true');
+    };
+    head.addEventListener('click', toggleRows);
+    head.addEventListener('keydown', evt => {
+      if (evt.key === 'Enter' || evt.key === ' ') {
+        evt.preventDefault();
+        toggleRows();
+      }
     });
 
     if (!records.length) {
@@ -508,7 +533,15 @@ var ZoteroGraphItemPane = {
   },
 
   renderRow(doc, rec, index) {
-    const row = this.el(doc, 'div', { class: 'zgp-row' });
+    const isRef = rec.type === 'reference';
+    const row = this.el(doc, 'div', {
+      class: 'zgp-row', tabindex: '0', role: 'button'
+    });
+    // 方向：组头已经写明两组各是什么，行首只补一个 → / ←，不再每条重复整句徽标
+    row.appendChild(this.el(doc, 'span', {
+      class: 'zgp-dir ' + (isRef ? 'out' : 'in'),
+      title: isRef ? '本文引用它' : '它引用本文'
+    }, isRef ? '→' : '←'));
     row.appendChild(this.el(doc, 'span', { class: 'zgp-idx' }, String(index)));
 
     const main = this.el(doc, 'div', { class: 'zgp-main' });
@@ -523,11 +556,8 @@ var ZoteroGraphItemPane = {
       main.appendChild(this.el(doc, 'span', { class: 'zgp-meta' }, bits.join(' · ')));
     }
 
-    // 每条记录都显式标注「引用 / 施引」类型与关联方向
+    // 只有真正起区分作用的才做徽标：互引、库内状态。方向在行首，DOI 不再逐行贴
     const tags = this.el(doc, 'div', { class: 'zgp-tags' });
-    tags.appendChild(this.el(doc, 'span', {
-      class: 'zgp-badge ' + (rec.type === 'reference' ? 'zgp-badge-out' : 'zgp-badge-in')
-    }, rec.type === 'reference' ? '本文引用它' : '它引用本文'));
     if (rec.mutual) tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge' }, '互引'));
 
     if (rec.localLevel === 'matched') {
@@ -539,11 +569,18 @@ var ZoteroGraphItemPane = {
     else {
       tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录'));
     }
-    if (rec.doi) tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, 'DOI'));
-    main.appendChild(tags);
+    if (tags.childNodes.length) main.appendChild(tags);
 
     row.appendChild(main);
+    // 整行可点，但行尾给出可见的「↗ 打开」，让人知道这里能点
+    row.appendChild(this.el(doc, 'span', { class: 'zgp-open' }, '↗ 打开'));
     row.addEventListener('click', () => this.openRecord(rec));
+    row.addEventListener('keydown', evt => {
+      if (evt.key === 'Enter' || evt.key === ' ') {
+        evt.preventDefault();
+        this.openRecord(rec);
+      }
+    });
     return row;
   },
 
@@ -622,8 +659,9 @@ var ZoteroGraphItemPane = {
       // 内存里的 data 可能落后于磁盘（另一个窗口刚写过），给一个不联网的重读入口，
       // 免得用户被迫重新联网抓一遍。
       const row = this.el(doc, 'div', { class: 'zgp-toolbar' });
-      const reread = this.el(doc, 'button', { class: 'zgp-btn', type: 'button' },
+      const reread = this.el(doc, 'button', { class: 'zgp-linkbtn', type: 'button' },
         '重新读取本地数据');
+      reread.title = '强制重读本地记录文件，不联网';
       reread.addEventListener('click', () => this.reloadNetwork(ctx, reread));
       row.appendChild(reread);
       body.appendChild(row);
@@ -904,7 +942,7 @@ var ZoteroGraphItemPane = {
       ' 条邻居关联边 · ' + liEdges + ' 条引用/施引边'
       + (liEdges + simEdges === 0 ? '（数据源没给出可比的参考文献集合）' : '')));
     cap.appendChild(this.el(doc, 'div', null,
-      '蓝线 本文引用 · 紫线 引用本文 · 灰线 邻居互引；绿点 库内 · 金点 疑似 · 灰点 未收录'));
+      '线：蓝 本文引用 · 紫 引用本文 · 灰 邻居互引　点：绿 库内 / 金 疑似 / 灰 未收录'));
   },
 
   /** 打开完整图谱窗口：复用「查看 → 关系图谱」那条入口，同一份数据、同一个构图函数 */
