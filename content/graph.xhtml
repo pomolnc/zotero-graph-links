@@ -24,6 +24,8 @@
         </select>
         <button id="overviewReload" type="button" data-l10n-id="zg-overview-reload"></button>
         <span class="zg-overview-coverage" id="overviewCoverage"></span>
+        <button id="overviewDetailsToggle" type="button" aria-expanded="false"
+                data-l10n-id="zg-overview-details"></button>
       </div>
       <label for="seedInput" id="seedLabel">种子文献（DOI 或标题）</label>
       <input id="seedInput" type="text" placeholder="10.1016/j.xxx 或论文标题"/>
@@ -39,8 +41,13 @@
         <option value="radial" data-l10n-id="zg-layout-radial"></option>
         <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
       </select>
-      <!-- 覆盖率明细：纳入/抓取/截断/证据构成。放在工具栏下沿，永远和画布同屏 -->
+      <!-- 覆盖率警示：截断/无骨架这类「必须当场知道」的结论常显，永远和画布同屏 -->
       <div class="zg-overview-lines" id="overviewLines" hidden="hidden"></div>
+      <!-- 统计明细：边的证据构成、截断规则、记录侧异常、身份重算与只读口径。
+           默认折叠，点「统计详情」展开，避免 5 行工程日志压住画布 -->
+      <div class="zg-overview-detail" id="overviewDetail" hidden="hidden">
+        <div class="zg-overview-lines" id="overviewDetailLines"></div>
+      </div>
     </div>
 
     <div class="zg-filters">
@@ -66,7 +73,7 @@
       <label for="yearFrom">年份</label>
       <input id="yearFrom" type="number" min="1900" max="2100" placeholder="从"/>
       <input id="yearTo" type="number" min="1900" max="2100" placeholder="到"/>
-      <button id="applyFilterBtn" type="button">应用筛选</button>
+      <!-- 筛选全部即时生效（下拉/日期 change，文本防抖），不再需要「应用筛选」按钮 -->
       <button id="clearFilterBtn" type="button">清除</button>
     </div>
 
@@ -103,10 +110,11 @@
         <p>点击节点查看关联路径与库内状态。</p>
       </div>
       <div class="zg-actions">
-        <button id="openBtn" type="button">打开</button>
-        <button id="importBtn" type="button">导入 Zotero</button>
-        <button id="csvBtn" type="button">导出 CSV</button>
-        <button id="svgBtn" type="button">导出 SVG</button>
+        <!-- 可用状态与文案由 graph.js#updateActionButtons() 按选中节点和是否有图设置 -->
+        <button id="openBtn" type="button" disabled="disabled">打开</button>
+        <button id="importBtn" type="button" disabled="disabled">导入 Zotero</button>
+        <button id="csvBtn" type="button" disabled="disabled">导出 CSV</button>
+        <button id="svgBtn" type="button" disabled="disabled">导出 SVG</button>
       </div>
       <div class="zg-legend">
         <span><i class="zg-swatch ok"></i>库内</span>

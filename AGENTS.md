@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 186/186） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 189/189） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
@@ -62,6 +62,7 @@
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、环序/列序、孤立点与缺年份归置、无 DOM 可跑 | — |
 | `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、孤立环带确定性、中心规则、耦合边只对双方都抓过的成立 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
+| `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |
 | `tests/identity-match.test.mjs` | 匹配回归：预计算索引与逐条现取结果逐条一致、读字段次数不随「记录数 × 条目数」增长、同候选只算一次、剪枝不漏模糊命中（0.3.1 全图卡死的护栏） | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |

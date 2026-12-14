@@ -43,9 +43,12 @@ zg-overview-scope-label = Scope
 zg-overview-scope-library = Whole library
 zg-overview-scope-collection = Current collection
 zg-overview-reload = Recompute
-zg-overview-coverage = { $kept } of { $total } papers shown · fetched { $fetched } · no records { $unfetched } · isolated { $isolated }
+zg-overview-coverage = Showing { $kept } of { $total } papers · with records { $fetched } · no records { $unfetched } · isolated { $isolated }
+zg-overview-details = Details
+zg-overview-details-collapse = Hide details
 zg-overview-edges = Edge evidence: in-library citations { $cite } (mutual { $mutual } · one-sided { $oneSided }) · bibliographic coupling { $coupling } · co-citation { $cocitation }
-zg-overview-truncated = Truncated: { $dropped } papers not shown ({ $droppedFetched } with records, { $droppedUnfetched } without). Kept { $kept }, ordered by link count; isolated papers have their own quota
+zg-overview-truncated = Truncated: { $dropped } more papers not shown ({ $droppedFetched } with records · { $droppedUnfetched } without)
+zg-overview-truncated-rule = Truncation rule: kept { $kept }, connected papers by link count, isolated papers have their own quota
 zg-overview-records = Record side: { $outside } point outside the scope · { $ambiguous } matched only tentatively · { $broken } snapshots point at deleted items · { $unresolved } unrecognised
 zg-overview-revalidated = Identity recheck: { $recovered } records previously unmatched are identified now, { $revalidated } re-confirmed, { $snapshot } reused their snapshot (item still present)
 zg-overview-readonly = Overview does not go online: it draws saved records only, so a missing line does not mean no relationship
@@ -80,6 +83,18 @@ zg-detail-island-why = No saved citation relation to any other paper here, and n
 zg-detail-observed = Records saved at
 zg-detail-scope = Scope
 zg-detail-scope-note = Overview reads saved records only and never fetches online
+
+# ---- Sidebar action button labels ----
+zg-action-open = Open
+zg-action-open-zotero = Open in Zotero
+zg-action-open-zotero-tip = Select this item in the Zotero main window
+zg-action-open-web = Open web page
+zg-action-open-web-tip = Open this paper's page in the browser
+zg-action-open-unavailable = Nothing to open
+zg-action-import = Import to Zotero
+zg-action-import-unavailable = No source to import from
+zg-action-need-graph = Generate a graph first
+zg-action-need-selection = Select a node first
 
 zotero-graph-overview-menu =
     .label = Library overview graph…

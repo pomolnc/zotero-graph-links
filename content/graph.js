@@ -40,7 +40,11 @@ var ZoteroGraphUI = {
     // 总览里度数上限，节点半径按它归一化
     maxDegree: 1,
     // 开窗时捕获的分类上下文 {id,name,libraryID}；没捕获到就只能看整库
-    collection: null
+    collection: null,
+    // 筛选输入防抖句柄：搜索/年份/阈值连续输入时只重画最后一次
+    filterTimer: null,
+    // 总览「统计详情」是否展开。默认折叠，状态只在本窗口内保留
+    overviewDetailsOpen: false
   },
 
   /**
@@ -200,16 +204,18 @@ var ZoteroGraphUI = {
       this.reportError('Promise: ' + event.reason);
     });
 
-    const required = ['buildBtn', 'resetBtn', 'applyFilterBtn', 'clearFilterBtn',
+    const required = ['buildBtn', 'resetBtn', 'clearFilterBtn',
       'openBtn', 'importBtn', 'csvBtn', 'svgBtn', 'minSim', 'minSimValue',
       'seedInput', 'status', 'graph', 'detail', 'zoomIn', 'zoomOut',
       'zoomReset', 'resetView', 'fitView', 'zoomValue',
+      'searchInput', 'yearFrom', 'yearTo', 'statusFilter',
       'repulsion', 'repulsionValue', 'attraction', 'attractionValue',
       'linkDistance', 'linkDistanceValue', 'resetForces',
       'layoutMode', 'forcePanel', 'forceHint',
-      // 总览栏：口径选择、重算按钮、覆盖率文本、覆盖状态筛选
+      // 总览栏：口径选择、重算按钮、覆盖率文本、统计详情折叠区、覆盖状态筛选
       'overviewBar', 'overviewScope', 'overviewReload', 'overviewCoverage',
-      'coverageFilter', 'overviewLines'];
+      'overviewLines', 'overviewDetail', 'overviewDetailLines',
+      'overviewDetailsToggle', 'coverageFilter'];
     for (const id of required) {
       if (!document.getElementById(id)) { this.reportError('缺少 DOM 节点 #' + id); return; }
     }
@@ -217,15 +223,12 @@ var ZoteroGraphUI = {
     try {
       document.getElementById('buildBtn').addEventListener('click', () => this.build());
       document.getElementById('resetBtn').addEventListener('click', () => this.render(this.state.rawGraph));
-      document.getElementById('applyFilterBtn').addEventListener('click', () => this.applyFilters());
+      this.bindFilterControls();
       document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
       document.getElementById('openBtn').addEventListener('click', () => this.openSelected());
       document.getElementById('importBtn').addEventListener('click', () => this.importSelected());
       document.getElementById('csvBtn').addEventListener('click', () => this.exportCSV());
       document.getElementById('svgBtn').addEventListener('click', () => this.exportSVG());
-      document.getElementById('minSim').addEventListener('input', event => {
-        document.getElementById('minSimValue').textContent = event.target.value + '%';
-      });
       document.getElementById('zoomIn').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1.2); });
       document.getElementById('zoomOut').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); });
       document.getElementById('zoomReset').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
@@ -237,6 +240,8 @@ var ZoteroGraphUI = {
       // 文案必须在绑定之后、首帧之前填：初始化失败时也能看到控件上的字
       this.applyLabels();
       this.applyLayoutModeUi();
+      this.updateActionButtons(null);
+      this.updateFilterControls();
 
       this.bindGraphEvents();
       this.drawPlaceholder();
@@ -290,15 +295,21 @@ var ZoteroGraphUI = {
     svg.appendChild(text);
   },
 
-  setStatus(message) {
+  /**
+   * 写状态栏。默认同时把消息同步到画布横幅（底部状态栏在部分窗口高度下可能被忽略）；
+   * 筛选这类高频、非阻塞的结果只更新状态栏，传 { banner: false } 避免横幅随每次击键闪动。
+   */
+  setStatus(message, options) {
     const status = document.getElementById('status');
     if (status) status.textContent = message;
-    // 同步到画布中央横幅：底部状态栏在部分窗口高度下不可见，导致“点了没反应”
-    const banner = document.getElementById('canvasBanner');
-    if (banner) {
-      banner.textContent = message;
-      banner.classList.remove('zg-canvas-banner-error');
-      banner.hidden = false;
+    if (!(options && options.banner === false)) {
+      // 同步到画布中央横幅：底部状态栏在部分窗口高度下不可见，导致“点了没反应”
+      const banner = document.getElementById('canvasBanner');
+      if (banner) {
+        banner.textContent = message;
+        banner.classList.remove('zg-canvas-banner-error');
+        banner.hidden = false;
+      }
     }
     Zotero.debug('Zotero Graph Links status: ' + message);
   },
@@ -361,8 +372,22 @@ var ZoteroGraphUI = {
       }
       scope.addEventListener('change', () => this.buildOverview());
     }
-    const coverage = document.getElementById('coverageFilter');
-    if (coverage) coverage.addEventListener('change', () => this.applyFilters());
+    const toggle = document.getElementById('overviewDetailsToggle');
+    if (toggle) toggle.addEventListener('click', () => this.toggleOverviewDetails());
+  },
+
+  toggleOverviewDetails(open) {
+    const next = open == null ? !this.state.overviewDetailsOpen : !!open;
+    this.state.overviewDetailsOpen = next;
+    const box = document.getElementById('overviewDetail');
+    if (box) box.hidden = !next;
+    const btn = document.getElementById('overviewDetailsToggle');
+    if (btn) {
+      btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+      btn.textContent = this.text(next
+        ? 'zg-overview-details-collapse' : 'zg-overview-details')
+        || (next ? '收起详情' : '统计详情');
+    }
   },
 
   /** 两套口径共用窗口：这里只按 scope 切换可见性，不动任何交互逻辑 */
@@ -388,6 +413,8 @@ var ZoteroGraphUI = {
     for (const id of ['overviewBar', 'overviewLines', 'coverageFilterLabel', 'coverageFilter']) {
       hide(id, !overview);
     }
+    hide('overviewDetail', !overview || !this.state.overviewDetailsOpen);
+    this.updateFilterControls();
     // 图例：总览多三类边 + 从未抓取 + 大小口径；种子视图一个都不能出现
     // （否则单种子观感被改）。两套图例用 class 分流，不靠顺序。
     for (const el of document.querySelectorAll('.zg-legend-overview')) {
@@ -516,15 +543,20 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 覆盖率面板。
+   * 覆盖率面板，分三层：
+   *  1) 标题行 #overviewCoverage：显示 X / Y 篇 · 有记录 · 无记录 · 孤立，始终可见；
+   *  2) 警示行 #overviewLines：截断、无骨架，属于「结果本身要说的话」，常显；
+   *  3) 统计详情 #overviewDetailLines：边的证据构成、截断规则、记录侧异常、身份重算、
+   *     只读口径。这些是口径与诊断，默认折叠，点「统计详情」在同一屏展开。
    *
-   * 这一块是本次功能的第一优先级：图只能画「抓过的部分」，那就必须把「抓了多少、
-   * 少了多少、按什么截的」写在脸上。文案全部走 FTL，中英各一份。
+   * 不把 1)/2) 折进去：覆盖多少、少了什么、为什么少必须当场能看到；折叠只收
+   * 「解释怎么算的」那部分，不是隐藏信息。
    */
   updateCoverage(result) {
     const coverage = result && result.coverage;
     const headline = document.getElementById('overviewCoverage');
     const lines = document.getElementById('overviewLines');
+    const detail = document.getElementById('overviewDetailLines');
     if (!coverage) return;
     if (headline) {
       headline.textContent = this.textf('zg-overview-coverage', {
@@ -535,17 +567,29 @@ var ZoteroGraphUI = {
         isolated: coverage.isolated
       });
     }
-    if (!lines) return;
-    while (lines.firstChild) lines.removeChild(lines.firstChild);
-    const add = (text, className) => {
-      if (!text) return;
+    if (lines) while (lines.firstChild) lines.removeChild(lines.firstChild);
+    if (detail) while (detail.firstChild) detail.removeChild(detail.firstChild);
+    const add = (container, text, className) => {
+      if (!container || !text) return;
       const div = document.createElement('div');
       div.className = 'zg-overview-line' + (className ? ' ' + className : '');
       div.textContent = text;
-      lines.appendChild(div);
+      container.appendChild(div);
     };
 
-    add(this.textf('zg-overview-edges', {
+    if (coverage.truncated.dropped > 0) {
+      add(lines, this.textf('zg-overview-truncated', {
+        dropped: coverage.truncated.dropped,
+        droppedFetched: coverage.truncated.droppedFetched,
+        droppedUnfetched: coverage.truncated.droppedUnfetched
+      }), 'zg-overview-warn');
+    }
+    if (typeof ZoteroGraphOverview !== 'undefined'
+      && ZoteroGraphOverview.centerIsFallback(result)) {
+      add(lines, this.text('zg-overview-no-center'), 'zg-overview-warn');
+    }
+
+    add(detail, this.textf('zg-overview-edges', {
       cite: coverage.edges.cite,
       mutual: coverage.mutual,
       oneSided: coverage.oneSided,
@@ -553,16 +597,13 @@ var ZoteroGraphUI = {
       cocitation: coverage.edges.cocitation
     }));
     if (coverage.truncated.dropped > 0) {
-      add(this.textf('zg-overview-truncated', {
-        dropped: coverage.truncated.dropped,
-        droppedFetched: coverage.truncated.droppedFetched,
-        droppedUnfetched: coverage.truncated.droppedUnfetched,
+      add(detail, this.textf('zg-overview-truncated-rule', {
         kept: coverage.kept
-      }), 'zg-overview-warn');
+      }));
     }
     if (coverage.recordsOutside || coverage.recordsAmbiguous
       || coverage.broken || coverage.recordsUnresolved) {
-      add(this.textf('zg-overview-records', {
+      add(detail, this.textf('zg-overview-records', {
         outside: coverage.recordsOutside,
         ambiguous: coverage.recordsAmbiguous,
         broken: coverage.broken,
@@ -570,17 +611,13 @@ var ZoteroGraphUI = {
       }));
     }
     if (coverage.recovered || coverage.revalidated) {
-      add(this.textf('zg-overview-revalidated', {
+      add(detail, this.textf('zg-overview-revalidated', {
         recovered: coverage.recovered,
         revalidated: coverage.revalidated,
         snapshot: coverage.snapshotReused
       }));
     }
-    if (typeof ZoteroGraphOverview !== 'undefined'
-      && ZoteroGraphOverview.centerIsFallback(result)) {
-      add(this.text('zg-overview-no-center'), 'zg-overview-warn');
-    }
-    add(this.text('zg-overview-readonly'));
+    add(detail, this.text('zg-overview-readonly'));
   },
 
   /**
@@ -1053,14 +1090,93 @@ var ZoteroGraphUI = {
     return { nodes, edges };
   },
 
+  /**
+   * 筛选即时生效：下拉与按钮类控件 change 即重画；文本/日期/滑块防抖后重画。
+   * 这样不会有「改了条件但图没动，以为坏了」的空档，也省掉一个「应用筛选」按钮。
+   */
+  bindFilterControls() {
+    const status = document.getElementById('statusFilter');
+    if (status) status.addEventListener('change', () => this.applyFilters());
+    const coverage = document.getElementById('coverageFilter');
+    if (coverage) coverage.addEventListener('change', () => this.applyFilters());
+    for (const id of ['searchInput', 'yearFrom', 'yearTo']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.addEventListener('input', () => {
+        this.updateFilterControls();
+        this.scheduleApplyFilters(180);
+      });
+    }
+    const search = document.getElementById('searchInput');
+    if (search) {
+      search.addEventListener('keydown', evt => {
+        if (evt.key !== 'Enter') return;
+        evt.preventDefault();
+        this.applyFilters();
+      });
+    }
+    const minSim = document.getElementById('minSim');
+    if (minSim) {
+      minSim.addEventListener('input', event => {
+        document.getElementById('minSimValue').textContent = event.target.value + '%';
+        this.updateFilterControls();
+        this.scheduleApplyFilters(160);
+      });
+    }
+  },
+
+  scheduleApplyFilters(delay) {
+    if (this.state.filterTimer) clearTimeout(this.state.filterTimer);
+    this.state.filterTimer = setTimeout(() => {
+      this.state.filterTimer = null;
+      this.applyFilters();
+    }, delay == null ? 180 : delay);
+  },
+
+  hasActiveFilters() {
+    const overview = this.state.scope === 'overview';
+    const status = document.getElementById('statusFilter');
+    const coverage = document.getElementById('coverageFilter');
+    if (overview) {
+      if (coverage && coverage.value !== 'all') return true;
+    }
+    else if (status && status.value !== 'all') {
+      return true;
+    }
+    const search = document.getElementById('searchInput');
+    if (search && search.value.trim()) return true;
+    const minSim = document.getElementById('minSim');
+    if (minSim && Number(minSim.value) > 0) return true;
+    const from = document.getElementById('yearFrom');
+    const to = document.getElementById('yearTo');
+    return !!((from && from.value) || (to && to.value));
+  },
+
+  /** 「清除」只在确实有条件可清时可用，避免看起来能点却什么都不发生 */
+  updateFilterControls() {
+    const clear = document.getElementById('clearFilterBtn');
+    if (clear) clear.disabled = !this.hasActiveFilters();
+  },
+
   applyFilters() {
+    if (this.state.filterTimer) {
+      clearTimeout(this.state.filterTimer);
+      this.state.filterTimer = null;
+    }
     const graph = this.filteredGraph();
     if (!graph) return;
     this.render(graph);
-    this.setStatus('筛选后：' + graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边。');
+    this.updateFilterControls();
+    const suffix = this.hasActiveFilters() ? '（已筛选）' : '';
+    this.setStatus('显示 ' + graph.nodes.length + ' 个节点，' + graph.edges.length
+      + ' 条边' + suffix, { banner: false });
   },
 
   clearFilters() {
+    if (this.state.filterTimer) {
+      clearTimeout(this.state.filterTimer);
+      this.state.filterTimer = null;
+    }
     document.getElementById('statusFilter').value = 'all';
     const coverage = document.getElementById('coverageFilter');
     if (coverage) coverage.value = 'all';
@@ -1069,7 +1185,12 @@ var ZoteroGraphUI = {
     document.getElementById('minSimValue').textContent = '0%';
     document.getElementById('yearFrom').value = '';
     document.getElementById('yearTo').value = '';
-    if (this.state.rawGraph) this.render(this.state.rawGraph);
+    this.updateFilterControls();
+    if (this.state.rawGraph) {
+      this.render(this.state.rawGraph);
+      this.setStatus('已清除筛选 · ' + this.state.rawGraph.nodes.length + ' 个节点，'
+        + this.state.rawGraph.edges.length + ' 条边', { banner: false });
+    }
   },
 
   render(graph) {
@@ -1126,14 +1247,14 @@ var ZoteroGraphUI = {
       sim: svgEl('path', {
         class: 'zg-edge',
         fill: 'none',
-        stroke: this.themeVar('--zg-edge', '#a3a3a3'),
+        stroke: this.themeVar('--zg-edge', '#b3aa97'),
         'stroke-width': '1.5',
         'stroke-opacity': '0.7'
       }),
       seed: svgEl('path', {
         class: 'zg-edge seed',
         fill: 'none',
-        stroke: this.themeVar('--zg-edge-seed', '#dfa63c'),
+        stroke: this.themeVar('--zg-edge-seed', '#b5822b'),
         'stroke-width': '2',
         'stroke-opacity': '0.9'
       }),
@@ -1150,14 +1271,14 @@ var ZoteroGraphUI = {
       edgeLayers.cite = svgEl('path', {
         class: 'zg-edge cite',
         fill: 'none',
-        stroke: this.themeVar('--zg-edge-cite', '#c2703c'),
+        stroke: this.themeVar('--zg-edge-cite', '#a94a26'),
         'stroke-width': '2',
         'stroke-opacity': '0.85'
       });
       edgeLayers.co = svgEl('path', {
         class: 'zg-edge cocitation',
         fill: 'none',
-        stroke: this.themeVar('--zg-edge-co', '#7a52b3'),
+        stroke: this.themeVar('--zg-edge-co', '#6f5b86'),
         'stroke-width': '1.3',
         'stroke-opacity': '0.55'
       });
@@ -1300,6 +1421,25 @@ var ZoteroGraphUI = {
     else if (graph.nodes.length) {
       this.selectNode(graph.nodes[0].id);
     }
+    else {
+      // 筛选后一个节点都不剩：清掉选中态，详情栏给空态，操作按钮回禁用，
+      // 不能让「打开 / 导入 / 导出」对着上一张图继续生效
+      this.state.selectedId = null;
+      this.showEmptyDetail('当前筛选条件下没有符合条件的节点。');
+      this.updateActionButtons(null);
+    }
+  },
+
+  showEmptyDetail(message) {
+    const box = document.getElementById('detail');
+    if (!box) return;
+    while (box.firstChild) box.removeChild(box.firstChild);
+    const h = document.createElement('h3');
+    h.textContent = '文献详情';
+    box.appendChild(h);
+    const p = document.createElement('p');
+    p.textContent = message || '点击节点查看关联路径与库内状态。';
+    box.appendChild(p);
   },
 
   makeLayout(graph) {
@@ -1394,19 +1534,19 @@ var ZoteroGraphUI = {
   nodeStyle(level) {
     if (level === 'matched') {
       return {
-        fill: this.themeVar('--zg-node-ok', '#2a9d5c'),
-        stroke: this.themeVar('--zg-node-ok-stroke', '#1c7a44')
+        fill: this.themeVar('--zg-node-ok', '#4f7f57'),
+        stroke: this.themeVar('--zg-node-ok-stroke', '#2f5a38')
       };
     }
     if (level === 'ambiguous') {
       return {
-        fill: this.themeVar('--zg-node-amb', '#d9a800'),
-        stroke: this.themeVar('--zg-node-amb-stroke', '#a87f00')
+        fill: this.themeVar('--zg-node-amb', '#c79a2e'),
+        stroke: this.themeVar('--zg-node-amb-stroke', '#8f6c14')
       };
     }
     return {
-      fill: this.themeVar('--zg-node-miss', '#8c8c8c'),
-      stroke: this.themeVar('--zg-node-miss-stroke', '#666666')
+      fill: this.themeVar('--zg-node-miss', '#9c968a'),
+      stroke: this.themeVar('--zg-node-miss-stroke', '#6f6a5f')
     };
   },
 
@@ -1519,8 +1659,8 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 确定性布局下力参数没有意义，禁用并说明原因。
-   * 不做「能拖但没反应」：那比禁用更像 bug。
+   * 确定性布局下力参数没有意义：整行隐藏，而不是留在那里压暗占一行高度。
+   * 控件同步 disabled 保持状态一致；再给 .zg-app 换行模板，画布把这一行的高度收回来。
    */
   applyLayoutModeUi() {
     const deterministic = this.state.layoutMode !== 'force';
@@ -1529,7 +1669,12 @@ var ZoteroGraphUI = {
       if (el) el.disabled = deterministic;
     }
     const panel = document.getElementById('forcePanel');
-    if (panel) panel.classList.toggle('zg-forces-disabled', deterministic);
+    if (panel) {
+      panel.hidden = deterministic;
+      panel.classList.toggle('zg-forces-disabled', deterministic);
+    }
+    const app = document.querySelector('.zg-app');
+    if (app) app.classList.toggle('zg-no-forces', deterministic);
     for (const id of ['repulsionValue', 'attractionValue', 'linkDistanceValue']) {
       const el = document.getElementById(id);
       if (el) el.classList.toggle('zg-force-value-disabled', deterministic);
@@ -1714,7 +1859,7 @@ var ZoteroGraphUI = {
     if (!layout) return;
     const byId = new Map();
     for (const node of layout.nodes) byId.set(node.id, node);
-    const color = this.themeVar('--zg-edge-cite', '#c2703c');
+    const color = this.themeVar('--zg-edge-cite', '#a94a26');
     for (const edge of layout.edges) {
       if (edge.kind !== 'cite') continue;
       if (edge.source !== nodeId && edge.target !== nodeId) continue;
@@ -1990,6 +2135,76 @@ var ZoteroGraphUI = {
     // 箭头只跟选中节点走：换选中就重画，取消选中就清空
     this.paintArrows(id);
     this.showDetail(node, graph);
+    this.updateActionButtons(node);
+  },
+
+  /**
+   * 侧栏操作按钮的状态与文案跟着选中节点走：
+   *  - 库内条目：「在 Zotero 中打开」，不显示「导入 Zotero」（已收录，导入了也是重复）；
+   *  - 未收录但可定位到网页：「打开网页」+「导入 Zotero」；
+   *  - 两者都做不到：按钮禁用并写清原因，不再点了没反应；
+   *  - 导出按钮只依赖图上有没有节点。
+   */
+  updateActionButtons(node) {
+    const openBtn = document.getElementById('openBtn');
+    const importBtn = document.getElementById('importBtn');
+    const csvBtn = document.getElementById('csvBtn');
+    const svgBtn = document.getElementById('svgBtn');
+    const graph = this.state.graph;
+    const hasGraph = !!(graph && graph.nodes && graph.nodes.length);
+    const needGraph = this.text('zg-action-need-graph') || '先生成图谱';
+    const needSelection = this.text('zg-action-need-selection') || '请先选择一个节点';
+    for (const btn of [csvBtn, svgBtn]) {
+      if (!btn) continue;
+      btn.disabled = !hasGraph;
+      btn.title = hasGraph ? '' : needGraph;
+    }
+    if (!node) {
+      if (openBtn) {
+        openBtn.disabled = true;
+        openBtn.textContent = this.text('zg-action-open') || '打开';
+        openBtn.title = needSelection;
+      }
+      if (importBtn) {
+        importBtn.hidden = false;
+        importBtn.disabled = true;
+        importBtn.textContent = this.text('zg-action-import') || '导入 Zotero';
+        importBtn.title = needSelection;
+      }
+      return;
+    }
+    const inLibrary = !!(node.local && node.local.item);
+    const webUrl = node.url || (node.paperId
+      ? 'https://www.semanticscholar.org/paper/' + encodeURIComponent(node.paperId)
+      : '');
+    if (openBtn) {
+      openBtn.disabled = !(inLibrary || webUrl);
+      openBtn.textContent = inLibrary
+        ? (this.text('zg-action-open-zotero') || '在 Zotero 中打开')
+        : (this.text('zg-action-open-web') || '打开网页');
+      openBtn.title = inLibrary
+        ? (this.text('zg-action-open-zotero-tip') || '在 Zotero 主窗口选中该条目')
+        : (webUrl
+          ? (this.text('zg-action-open-web-tip') || '在浏览器打开这篇文献的页面')
+          : (this.text('zg-action-open-unavailable') || '没有可打开的内容'));
+    }
+    if (importBtn) {
+      importBtn.textContent = this.text('zg-action-import') || '导入 Zotero';
+      if (inLibrary || !node.paperId) {
+        // 已在库内直接隐藏（导入了也是重复）；缺少 paperId 时留在页面上但禁用，
+        // 让用户知道「为什么没有导入入口」
+        importBtn.hidden = inLibrary;
+        importBtn.disabled = true;
+        importBtn.title = inLibrary
+          ? ''
+          : (this.text('zg-action-import-unavailable') || '没有可导入的来源');
+      }
+      else {
+        importBtn.hidden = false;
+        importBtn.disabled = false;
+        importBtn.title = '';
+      }
+    }
   },
 
   showDetail(node, graph) {
@@ -2144,27 +2359,28 @@ var ZoteroGraphUI = {
    * 字号的 `font-size` 故意不写：标签已按 1/k 反向缩放过，再写死 11px 会让导出件字变小。
    */
   exportStyleSheet() {
-    const fg = this.themeVar('--zg-fg', '#1a1a1a');
-    const focus = this.themeVar('--zg-focus', '#3b82f6');
+    const fg = this.themeVar('--zg-fg', '#26221c');
+    const focus = this.themeVar('--zg-focus', '#2e6472');
     return '.zg-edge{vector-effect:non-scaling-stroke}'
       + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
       + '.zg-node.seed circle{stroke-width:4}'
       + '.zg-node text{fill:' + fg
-      + ';font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}'
+      + ';font-family:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}'
       + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4}'
       + '.zg-node.selected text{font-weight:600}'
       // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
       + '.zg-node.isolated circle{stroke-dasharray:2 4;stroke-width:2.5}'
       // 总览的三类边与「从未抓取」节点：导出件脱离 style.css 后这些全是默认黑，
       // 不补就会把「有证据 / 没证据」的区分丢掉
-      + '.zg-edge.cite{stroke:' + this.themeVar('--zg-edge-cite', '#c2703c') + '}'
-      + '.zg-edge.cocitation{stroke:' + this.themeVar('--zg-edge-co', '#7a52b3')
+      + '.zg-edge.cite{stroke:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}'
+      + '.zg-edge.cocitation{stroke:' + this.themeVar('--zg-edge-co', '#6f5b86')
       + ';stroke-dasharray:5 4}'
       + '.zg-node.unfetched circle{fill:none;stroke-opacity:0.9}'
-      + '.zg-arrow{fill:' + this.themeVar('--zg-edge-cite', '#c2703c') + '}'
+      + '.zg-node.unfetched text{fill:' + this.themeVar('--zg-fg-muted', '#6f695d') + '}'
+      + '.zg-arrow{fill:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}'
       // 时间轴列头：不在 .zg-node 下，颜色和字体要单独给，否则导出件上是黑字
       + '.zg-column-label{fill:' + fg
-      + ';font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}'
+      + ';font-family:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}'
       + '.zg-column-label.unknown{font-weight:600}'
       + '.zg-column-tick{stroke:' + fg + ';stroke-opacity:0.35;stroke-width:1}';
   },
@@ -2186,7 +2402,7 @@ var ZoteroGraphUI = {
     bg.setAttribute('y', String(box[1]));
     bg.setAttribute('width', String(box[2]));
     bg.setAttribute('height', String(box[3]));
-    bg.setAttribute('fill', this.themeVar('--zg-bg', '#ffffff'));
+    bg.setAttribute('fill', this.themeVar('--zg-bg', '#fbf8f1'));
     clone.insertBefore(bg, style.nextSibling);
     return new XMLSerializer().serializeToString(clone);
   },

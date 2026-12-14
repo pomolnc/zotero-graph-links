@@ -6,12 +6,13 @@
 
 | 方法 | 说明 |
 |---|---|
-| `init(args)` | 校验必需 DOM（14 个节点）→ `applyTheme()` → 绑事件 → `autoBuild ? build() : drawPlaceholder()` |
+| `init(args)` | 校验必需 DOM → `applyTheme()` → 绑事件 → 填文案 → 初始化按钮/筛选态 → `autoBuild ? build() : drawPlaceholder()` |
 | `build()` | 主流程：`Cache.init` → provider 分派（失败回退另一源）→ `resolveSeed`×N → `loadNeighborhood` → `mergeRaw` → `Identity.buildIndex` → `Similarity.buildGraph` → `persistRelations` → `render` |
 | `prefillSeed(itemID)` | 用条目元数据预填输入框（视图菜单入口，`autoBuild=false`） |
-| `setStatus(msg)` | 写底部状态栏 |
+| `setStatus(msg, opts)` | 写底部状态栏；默认同步画布中央横幅，`{ banner: false }` 只写状态栏（筛选用） |
 | `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底）；`reportError` 同时记日志 |
 | `drawPlaceholder()` | 空态提示 |
+| `toggleOverviewDetails(open)` | 总览「统计详情」折叠区开合，同步按钮文案与 `aria-expanded` |
 
 ## 数据组装
 
@@ -41,7 +42,8 @@
 |---|---|
 | `bindGraphEvents()` | 滚轮缩放、拖拽平移/拖节点、点击选中、双击打开、键盘快捷键 |
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情 |
-| `showDetail(node, graph)` / `similarityToSeed(node, graph)` | 详情栏 |
+| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态 |
+| `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
 | `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布 |
@@ -53,13 +55,16 @@
 |---|---|
 | `readForces()` | 读三个滑块（排斥力/吸引力/目标长度）到 `state.force` |
 | `bindForceControls()` | `input` 事件 → 更新 + `unpinAll()` + `reheat(0.9)` |
+| `applyLayoutModeUi()` | 确定性布局下整行隐藏力参数（`#forcePanel.hidden` + `.zg-app.zg-no-forces` 换网格模板），并更新提示文案 |
 | `unpinAll()` | 清 `pinned`/`fx`/`fy`，正在拖拽的节点除外 |
 
 ## 筛选与导出
 
 | 方法 | 说明 |
 |---|---|
-| `filteredGraph()` / `applyFilters()` / `clearFilters()` | 关键字、库内状态、`minSim` 边权阈值（**只过滤边**） |
+| `bindFilterControls()` / `scheduleApplyFilters(delay)` | 筛选即时生效：下拉 change 立即筛；文本/年份/滑块输入防抖后筛 |
+| `filteredGraph()` / `applyFilters()` / `clearFilters()` | 关键字、库内状态、`minSim` 边权阈值（**只过滤边**）；筛选结果只写状态栏 |
+| `hasActiveFilters()` / `updateFilterControls()` | 判断是否有生效条件，控制「清除」按钮禁用态 |
 | `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
 | `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |
 | `exportSvgString()` | 克隆 DOM + 内联 `exportStyleSheet()` + 补背景，返回完整 SVG 文本；bench 也走这条 |

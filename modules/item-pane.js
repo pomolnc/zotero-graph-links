@@ -40,46 +40,55 @@ var ZoteroGraphItemPane = {
     // --accent-purple / --status-success，这些变量在 Zotero 里都不存在，暗色主题下
     // SVG 文字会落到回退的近黑色 #1a1a1a，几乎看不见。
     style.textContent = `
-.zgp-root { font-size: 13px; padding: 4px 2px 10px; color: var(--fill-primary, inherit); }
-.zgp-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.zgp-stat { color: var(--fill-secondary, #6b6b6b); }
+/* 条目面板的设计语言与图谱窗口同源：6px/8px 两级圆角、药丸形徽章、
+   次要色只给元信息、当前可点的元素才有 hover，焦点环只在键盘操作时出现 */
+.zgp-root { font-size: 13px; line-height: 1.5; padding: 2px 2px 10px; color: var(--fill-primary, inherit); }
+.zgp-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.zgp-stat { color: var(--fill-secondary, #6f695d); }
 .zgp-stat b { color: var(--fill-primary, inherit); font-variant-numeric: tabular-nums; }
-.zgp-btn { padding: 3px 10px; border-radius: 5px;
+.zgp-btn { padding: 3px 10px; border-radius: 6px;
   border: 1px solid var(--material-border-quinary, #8884);
-  background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease; }
 .zgp-btn:hover { background: var(--fill-quinary, #8881); }
+.zgp-btn:active { background: var(--fill-quinary, #8882); }
+.zgp-btn:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: 1px; }
 .zgp-btn[disabled] { opacity: 0.5; cursor: default; }
-.zgp-group { border: 1px solid var(--material-border-quinary, #8884); border-radius: 7px;
+.zgp-group { border: 1px solid var(--material-border-quinary, #8884); border-radius: 8px;
   margin-bottom: 10px; overflow: hidden; }
-.zgp-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 9px;
+.zgp-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
   background: var(--fill-quinary, #8881); cursor: pointer; font-weight: 600; }
-.zgp-group-head .zgp-caret { font-size: 10px; opacity: 0.7; width: 10px; }
-.zgp-group-head .zgp-count { font-weight: 400; color: var(--fill-secondary, #6b6b6b); }
+.zgp-group-head:hover { background: var(--fill-quinary, #8882); }
+.zgp-group-head:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: -2px; }
+.zgp-group-head .zgp-caret { font-size: 10px; opacity: 0.65; width: 10px; }
+.zgp-group-head .zgp-count { font-weight: 400; color: var(--fill-secondary, #6f695d); font-variant-numeric: tabular-nums; }
 .zgp-rows { display: block; }
 .zgp-rows[hidden] { display: none; }
-.zgp-row { display: flex; align-items: flex-start; gap: 7px; padding: 5px 9px; cursor: pointer;
+.zgp-row { display: flex; align-items: flex-start; gap: 7px; padding: 6px 10px; cursor: pointer;
   border-top: 1px solid var(--fill-quinary, #8883); line-height: 1.45; }
 .zgp-row:hover { background: var(--fill-quinary, #8881); }
-.zgp-row .zgp-idx { color: var(--fill-secondary, #6b6b6b); min-width: 22px;
-  text-align: right; font-variant-numeric: tabular-nums; }
+.zgp-row:focus-visible { outline: 2px solid var(--accent-blue, #4072e5); outline-offset: -2px; }
+.zgp-row .zgp-idx { color: var(--fill-secondary, #6f695d); min-width: 22px;
+  text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
 .zgp-main { flex: 1; min-width: 0; }
 .zgp-title { display: block; overflow-wrap: anywhere; }
-.zgp-meta { display: block; color: var(--fill-secondary, #6b6b6b); font-size: 11.5px; margin-top: 1px; }
-.zgp-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
-.zgp-badge { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 10.5px;
+.zgp-meta { display: block; color: var(--fill-secondary, #6f695d); font-size: 11.5px; margin-top: 1px; }
+.zgp-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.zgp-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; line-height: 1.5;
   border: 1px solid var(--material-border-quinary, #8886); white-space: nowrap; }
 .zgp-badge-out { color: var(--accent-blue, #4072e5); border-color: var(--accent-blue, #4072e5); }
 .zgp-badge-in { color: var(--tag-purple, #9a5fd0); border-color: var(--tag-purple, #9a5fd0); }
 .zgp-badge-ok { color: var(--accent-green, #2a9a4b); border-color: var(--accent-green, #2a9a4b); }
 .zgp-badge-warn { color: var(--accent-gold, #9a6b00); border-color: var(--accent-gold, #9a6b00); }
-.zgp-badge-miss { color: var(--fill-secondary, #6b6b6b); }
-.zgp-empty { padding: 10px 4px; color: var(--fill-secondary, #6b6b6b); line-height: 1.6; }
+.zgp-badge-miss { color: var(--fill-secondary, #6f695d); }
+.zgp-empty { padding: 10px 4px; color: var(--fill-secondary, #6f695d); line-height: 1.6; font-size: 12.5px; }
 .zgp-error { padding: 8px 10px; border-radius: 6px; color: var(--accent-red, #c62828);
-  border: 1px solid var(--accent-red, #c62828); }
-.zgp-more { padding: 6px 9px; text-align: center; }
-.zgp-foot { color: var(--fill-secondary, #6b6b6b); font-size: 11px; margin-top: 6px; }
-.zgp-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px;
-  color: var(--fill-secondary, #6b6b6b); font-size: 11px; }
+  border: 1px solid var(--accent-red, #c62828); font-size: 12.5px; }
+.zgp-more { padding: 6px 10px; text-align: center; }
+.zgp-foot { color: var(--fill-secondary, #6f695d); font-size: 11px; margin-top: 6px; }
+.zgp-legend { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid var(--fill-quinary, #8883);
+  color: var(--fill-secondary, #6f695d); font-size: 11px; }
 .zgp-svg { display: block; width: 100%; }
 .zgp-svg text { fill: currentColor; }
 .zgp-svg .zgp-link { stroke: var(--fill-secondary, #999); stroke-width: 1; opacity: 0.5; }
@@ -98,8 +107,8 @@ var ZoteroGraphItemPane = {
 .zgp-svg .zgp-miss circle { fill: var(--fill-tertiary, #9a9a9a); opacity: 0.9; }
 /* 缩略图容器：角落按钮压在图上，所以要 position:relative */
 .zgp-mini { position: relative; }
-.zgp-mini-btn { position: absolute; top: 0; right: 0; z-index: 1; padding: 1px 7px; font-size: 11px; }
-.zgp-mini-cap { color: var(--fill-secondary, #6b6b6b); font-size: 11px; margin-top: 3px; line-height: 1.6; }
+.zgp-mini-btn { position: absolute; top: 0; right: 0; z-index: 1; padding: 1px 7px; font-size: 11px; border-radius: 4px; }
+.zgp-mini-cap { color: var(--fill-secondary, #6f695d); font-size: 11px; margin-top: 3px; line-height: 1.6; }
 .zgp-mini-cap b { color: var(--fill-primary, inherit); font-variant-numeric: tabular-nums; }
 `;
     (doc.head || doc.documentElement).appendChild(style);

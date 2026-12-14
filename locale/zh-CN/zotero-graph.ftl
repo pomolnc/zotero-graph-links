@@ -42,9 +42,12 @@ zg-overview-scope-label = 范围
 zg-overview-scope-library = 整个库
 zg-overview-scope-collection = 当前分类
 zg-overview-reload = 重新统计
-zg-overview-coverage = 纳入 { $kept } / { $total } 篇 · 已抓取 { $fetched } · 无记录 { $unfetched } · 孤立 { $isolated }
+zg-overview-coverage = 显示 { $kept } / { $total } 篇 · 有记录 { $fetched } · 无记录 { $unfetched } · 孤立 { $isolated }
+zg-overview-details = 统计详情
+zg-overview-details-collapse = 收起详情
 zg-overview-edges = 边的证据：库内引用 { $cite }（双向互引 { $mutual } · 单向 { $oneSided }）· 文献耦合 { $coupling } · 共被引 { $cocitation }
-zg-overview-truncated = 已截断：共 { $dropped } 篇未显示（其中有记录 { $droppedFetched }、无记录 { $droppedUnfetched }）。保留 { $kept } 篇，按连线数从多到少取，孤立条目另有配额
+zg-overview-truncated = 已截断：另有 { $dropped } 篇未显示（有记录 { $droppedFetched } · 无记录 { $droppedUnfetched }）
+zg-overview-truncated-rule = 截断规则：保留 { $kept } 篇，有连线的按连线数从多到少取，孤立条目另有配额
 zg-overview-records = 记录侧：指向库外 { $outside } 条 · 只匹配到疑似 { $ambiguous } 条 · 快照指向已删条目 { $broken } 条 · 未能识别 { $unresolved } 条
 zg-overview-revalidated = 身份重算：本次认出 { $recovered } 条当年未收录的记录、{ $revalidated } 条重新确认，{ $snapshot } 条沿用快照（条目仍在库）
 zg-overview-readonly = 总览不联网：只画已保存的引用记录，无线条不等于没有关系
@@ -79,6 +82,18 @@ zg-detail-island-why = 与图中其他条目没有任何已保存的引用关系
 zg-detail-observed = 记录保存于
 zg-detail-scope = 口径
 zg-detail-scope-note = 总览只读已保存的记录，不联网补抓
+
+# ---- 侧栏操作按钮的状态文案 ----
+zg-action-open = 打开
+zg-action-open-zotero = 在 Zotero 中打开
+zg-action-open-zotero-tip = 在 Zotero 主窗口选中该条目
+zg-action-open-web = 打开网页
+zg-action-open-web-tip = 在浏览器打开这篇文献的页面
+zg-action-open-unavailable = 没有可打开的内容
+zg-action-import = 导入 Zotero
+zg-action-import-unavailable = 没有可导入的来源
+zg-action-need-graph = 先生成图谱
+zg-action-need-selection = 请先选择一个节点
 
 zotero-graph-overview-menu =
     .label = 全库总览图谱…

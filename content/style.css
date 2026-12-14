@@ -1,5 +1,12 @@
 /* 图谱窗口样式。
  *
+ * 设计方向「书房纸感」：暖纸底、墨色字、单一赭红信号色（主操作、选中、库内引用边）。
+ * 节点语义色（库内/疑似/未收录）统一到低饱和的苔绿、赭黄、石灰色，和边色同属一套颜料；
+ * 不引入 Web 字体，只用系统 UI 字族（Segoe UI Variable → Segoe UI → 中文回退）。
+ * 表层分级：外壳 --zg-shell < 面板条 --zg-surface < 纸面 --zg-bg < 输入框 --zg-input-bg。
+ * 尺度约定：圆角按嵌套层级 4 / 6 / 8 / 10，间距取 4 的倍数，字号五档 11.5 / 12 / 12.5 / 13 / 15。
+ * 这是桌面应用的密度，正文基准 13px（Zotero 自身的 UI 字号），不是网页的 16px。
+ *
  * 主题令牌全部自带，不依赖 Zotero / Firefox 的变量：
  * 这个窗口虽然引了 chrome://zotero/skin/zotero.css，但 Zotero 10 里
  * --material-background / --material-foreground / --muted-foreground / --border /
@@ -10,120 +17,260 @@
 
 :root {
   color-scheme: light;
-  --zg-bg: #ffffff;
-  --zg-fg: #1a1a1a;
-  --zg-fg-muted: #6b6b6b;
-  --zg-border: #d5d5d5;
-  --zg-surface: #f5f5f4;
-  --zg-surface-hover: #eaeaea;
-  --zg-input-bg: #ffffff;
-  --zg-edge: #a3a3a3;
-  --zg-edge-seed: #dfa63c;
-  --zg-node-ok: #2a9d5c;
-  --zg-node-ok-stroke: #1c7a44;
-  --zg-node-amb: #d9a800;
-  --zg-node-amb-stroke: #a87f00;
-  --zg-node-miss: #8c8c8c;
-  --zg-node-miss-stroke: #666666;
-  --zg-focus: #3b82f6;
-  --zg-error: #c0392b;
-  --zg-error-bg: #fff2f2;
-  --zg-shadow: rgba(0, 0, 0, 0.18);
+
+  /* 字体与尺度（两套主题共用） */
+  --zg-font-ui: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --zg-fs-xs: 11.5px;
+  --zg-fs-sm: 12px;
+  --zg-fs-control: 12.5px;
+  --zg-fs-base: 13px;
+  --zg-fs-title: 15px;
+  --zg-space-1: 4px;
+  --zg-space-2: 8px;
+  --zg-space-3: 12px;
+  --zg-space-4: 16px;
+  --zg-radius-sm: 4px;
+  --zg-radius-md: 6px;
+  --zg-radius-lg: 8px;
+  --zg-radius-xl: 10px;
+  --zg-radius-pill: 999px;
+  --zg-control-h: 30px;
+
+  /* 色彩：暖纸、墨字、赭红信号色 */
+  --zg-bg: #fbf8f1;
+  --zg-shell: #f1ece1;
+  --zg-surface: #efe9dc;
+  --zg-surface-hover: #e6dfcf;
+  --zg-input-bg: #fffdf8;
+  --zg-fg: #26221c;
+  --zg-fg-muted: #6f695d;
+  --zg-border: #d9d0bd;
+  --zg-border-strong: #bfb49c;
+  --zg-accent: #a94a26;
+  --zg-accent-hover: #8f3c1e;
+  --zg-accent-text: #fff8ef;
+  --zg-highlight: rgba(255, 255, 255, 0.16);
+  --zg-focus: #2e6472;
+  --zg-focus-ring: rgba(46, 100, 114, 0.24);
+  --zg-edge: #b3aa97;
+  --zg-edge-seed: #b5822b;
   /* 总览的边：引用（有方向，暖色）与共被引（冷紫虚）。耦合沿用 --zg-edge */
-  --zg-edge-cite: #c2703c;
-  --zg-edge-co: #7a52b3;
-  --zg-warn-bg: #fff6e0;
+  --zg-edge-cite: #a94a26;
+  --zg-edge-co: #6f5b86;
+  --zg-node-ok: #4f7f57;
+  --zg-node-ok-stroke: #2f5a38;
+  --zg-node-amb: #c79a2e;
+  --zg-node-amb-stroke: #8f6c14;
+  --zg-node-miss: #9c968a;
+  --zg-node-miss-stroke: #6f6a5f;
+  --zg-error: #9e2f24;
+  --zg-error-bg: #fbece8;
+  --zg-warn-bg: #fbf0d9;
+  --zg-warn-border: #c79a2e;
+  --zg-shadow: rgba(45, 34, 20, 0.16);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --zg-bg: #1e1e20;
-  --zg-fg: #e8e8e8;
-  --zg-fg-muted: #9b9b9e;
-  --zg-border: #3b3b3e;
-  --zg-surface: #27272a;
-  --zg-surface-hover: #323236;
-  --zg-input-bg: #2b2b2e;
-  --zg-edge: #77777a;
-  --zg-edge-seed: #d9a24a;
-  --zg-node-ok: #35a86c;
-  --zg-node-ok-stroke: #6bd79b;
-  --zg-node-amb: #d9b23a;
-  --zg-node-amb-stroke: #f0cf72;
-  --zg-node-miss: #6e6e71;
-  --zg-node-miss-stroke: #a0a0a3;
-  --zg-focus: #6ea8fe;
-  --zg-error: #ff6b6b;
-  --zg-error-bg: #3a2020;
-  --zg-shadow: rgba(0, 0, 0, 0.55);
-  --zg-edge-cite: #e0965c;
-  --zg-edge-co: #a88ad8;
-  --zg-warn-bg: #3a2f18;
+  --zg-bg: #1d1a16;
+  --zg-shell: #151310;
+  --zg-surface: #26221c;
+  --zg-surface-hover: #322d25;
+  --zg-input-bg: #221f1a;
+  --zg-fg: #ece5d8;
+  --zg-fg-muted: #a49b8b;
+  --zg-border: #39342b;
+  --zg-border-strong: #4d4639;
+  --zg-accent: #b9582f;
+  --zg-accent-hover: #ca653a;
+  --zg-accent-text: #fff8ef;
+  --zg-highlight: rgba(255, 255, 255, 0.10);
+  --zg-focus: #86b7c2;
+  --zg-focus-ring: rgba(134, 183, 194, 0.26);
+  --zg-edge: #7e7668;
+  --zg-edge-seed: #d8a24b;
+  --zg-edge-cite: #d47e55;
+  --zg-edge-co: #a791c4;
+  --zg-node-ok: #6fa97a;
+  --zg-node-ok-stroke: #9fd0a8;
+  --zg-node-amb: #d2a94a;
+  --zg-node-amb-stroke: #ebcb7e;
+  --zg-node-miss: #7c766b;
+  --zg-node-miss-stroke: #a8a194;
+  --zg-error: #e8786a;
+  --zg-error-bg: #3a211d;
+  --zg-warn-bg: #3b2f1c;
+  --zg-warn-border: #a58235;
+  --zg-shadow: rgba(0, 0, 0, 0.5);
 }
 
 /* 首帧兜底：applyTheme() 跑起来之前，先跟系统深色偏好走，避免白屏闪烁 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --zg-bg: #1e1e20;
-    --zg-fg: #e8e8e8;
-    --zg-fg-muted: #9b9b9e;
-    --zg-border: #3b3b3e;
-    --zg-surface: #27272a;
-    --zg-surface-hover: #323236;
-    --zg-input-bg: #2b2b2e;
-    --zg-edge: #77777a;
-    --zg-edge-seed: #d9a24a;
-    --zg-node-ok: #35a86c;
-    --zg-node-ok-stroke: #6bd79b;
-    --zg-node-amb: #d9b23a;
-    --zg-node-amb-stroke: #f0cf72;
-    --zg-node-miss: #6e6e71;
-    --zg-node-miss-stroke: #a0a0a3;
-    --zg-focus: #6ea8fe;
-    --zg-error: #ff6b6b;
-    --zg-error-bg: #3a2020;
-    --zg-shadow: rgba(0, 0, 0, 0.55);
-    --zg-edge-cite: #e0965c;
-    --zg-edge-co: #a88ad8;
-    --zg-warn-bg: #3a2f18;
+    --zg-bg: #1d1a16;
+    --zg-shell: #151310;
+    --zg-surface: #26221c;
+    --zg-surface-hover: #322d25;
+    --zg-input-bg: #221f1a;
+    --zg-fg: #ece5d8;
+    --zg-fg-muted: #a49b8b;
+    --zg-border: #39342b;
+    --zg-border-strong: #4d4639;
+    --zg-accent: #b9582f;
+    --zg-accent-hover: #ca653a;
+    --zg-accent-text: #fff8ef;
+    --zg-highlight: rgba(255, 255, 255, 0.10);
+    --zg-focus: #86b7c2;
+    --zg-focus-ring: rgba(134, 183, 194, 0.26);
+    --zg-edge: #7e7668;
+    --zg-edge-seed: #d8a24b;
+    --zg-edge-cite: #d47e55;
+    --zg-edge-co: #a791c4;
+    --zg-node-ok: #6fa97a;
+    --zg-node-ok-stroke: #9fd0a8;
+    --zg-node-amb: #d2a94a;
+    --zg-node-amb-stroke: #ebcb7e;
+    --zg-node-miss: #7c766b;
+    --zg-node-miss-stroke: #a8a194;
+    --zg-error: #e8786a;
+    --zg-error-bg: #3a211d;
+    --zg-warn-bg: #3b2f1c;
+    --zg-warn-border: #a58235;
+    --zg-shadow: rgba(0, 0, 0, 0.5);
   }
 }
 
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--zg-bg);
+  background: var(--zg-shell);
   color: var(--zg-fg);
-  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
+  font-family: var(--zg-font-ui);
+  font-size: var(--zg-fs-base);
+  line-height: 1.5;
+  overflow-x: clip;
 }
 
-/* 表单控件跟随主题（XUL chrome 文档里默认是浅色外观） */
+/* ---------- 表单控件：统一的 30px 高、6px 圆角、墨青焦点环 ---------- */
+
 input[type="text"], input[type="number"], select, button {
+  box-sizing: border-box;
+  min-height: var(--zg-control-h);
   background: var(--zg-input-bg);
   color: var(--zg-fg);
   border: 1px solid var(--zg-border);
-  border-radius: 5px;
-  padding: 4px 7px;
+  border-radius: var(--zg-radius-md);
+  padding: 4px 10px;
   font: inherit;
+  font-size: var(--zg-fs-control);
+  line-height: 1.4;
+  transition: background-color 140ms ease, border-color 140ms ease,
+    color 140ms ease, box-shadow 140ms ease;
 }
-button { cursor: pointer; }
-button:hover:not([disabled]) { background: var(--zg-surface-hover); }
-button[disabled] { opacity: 0.55; cursor: default; }
-input[type="range"] { accent-color: var(--zg-focus); }
-input:focus, select:focus, button:focus-visible {
+
+input::placeholder { color: var(--zg-fg-muted); opacity: 0.75; }
+
+select {
+  -moz-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  cursor: pointer;
+  /* 自绘下拉箭头：两段斜切色块拼成 V，跟随 --zg-fg-muted，不依赖图片资源 */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--zg-fg-muted) 50%),
+    linear-gradient(135deg, var(--zg-fg-muted) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+button {
+  cursor: pointer;
+  background: var(--zg-surface);
+  border-color: var(--zg-border);
+  padding: 4px 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+button:hover:not([disabled]) {
+  background: var(--zg-surface-hover);
+  border-color: var(--zg-border-strong);
+}
+button:active:not([disabled]) { background: var(--zg-border); }
+button[disabled] { opacity: 0.5; cursor: default; }
+
+/* 主操作只有一个：生成图谱。字号略大、赭红实底、顶部一道高光 */
+#buildBtn {
+  background: var(--zg-accent);
+  border-color: var(--zg-accent);
+  color: var(--zg-accent-text);
+  font-weight: 600;
+  padding: 4px 16px;
+  box-shadow: inset 0 1px 0 var(--zg-highlight);
+}
+#buildBtn:hover:not([disabled]) {
+  background: var(--zg-accent-hover);
+  border-color: var(--zg-accent-hover);
+}
+#buildBtn:active:not([disabled]) { background: var(--zg-accent-hover); }
+
+input[type="range"] {
+  -moz-appearance: none;
+  appearance: none;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: var(--zg-accent);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--zg-border-strong);
+}
+input[type="range"]::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--zg-accent);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--zg-input-bg);
+  border: 2px solid var(--zg-accent);
+  box-shadow: 0 1px 2px var(--zg-shadow);
+  transition: transform 100ms ease;
+}
+input[type="range"]:hover::-moz-range-thumb { transform: scale(1.08); }
+input[type="range"]::-moz-range-thumb:active { transform: scale(1.14); }
+
+input[type="text"]:focus, input[type="number"]:focus, select:focus {
+  border-color: var(--zg-focus);
+  box-shadow: 0 0 0 3px var(--zg-focus-ring);
+  outline: none;
+}
+/* 文本类控件的焦点已经由边框色 + 光圈表达，键盘聚焦时不叠第二道 outline */
+input[type="text"]:focus-visible, input[type="number"]:focus-visible, select:focus-visible {
+  outline: none;
+}
+/* 按钮与滑块没有边框可换，用实线焦点环 */
+button:focus-visible, input[type="range"]:focus-visible {
   outline: 2px solid var(--zg-focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .zg-boot {
-  margin: 12px;
-  padding: 10px 12px;
+  margin: var(--zg-space-3);
+  padding: 10px 14px;
   border: 1px solid var(--zg-border);
-  border-radius: 6px;
+  border-radius: var(--zg-radius-lg);
   background: var(--zg-bg);
   color: var(--zg-fg);
+  font-size: var(--zg-fs-control);
 }
 .zg-boot-error {
   border-color: var(--zg-error);
@@ -136,56 +283,87 @@ input:focus, select:focus, button:focus-visible {
   font-size: 16px;
 }
 
+/* ---------- 窗口骨架：外壳 --zg-shell 上摆纸面与面板条 ---------- */
+
 .zg-app {
   display: grid;
   grid-template-columns: 1fr 320px;
   grid-template-rows: auto auto auto 1fr auto;
-  gap: 10px;
+  /* 用命名区域而不是自动流：确定性布局把力参数行隐藏后，只换模板，不会把主画布挤到别的行 */
+  grid-template-areas:
+    "toolbar toolbar"
+    "filters filters"
+    "forces forces"
+    "main side"
+    "status status";
+  gap: var(--zg-space-3);
   height: 100vh;
-  padding: 12px;
+  padding: var(--zg-space-3);
   box-sizing: border-box;
+}
+.zg-app.zg-no-forces {
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-areas:
+    "toolbar toolbar"
+    "filters filters"
+    "main side"
+    "status status";
 }
 
 .zg-toolbar {
-  grid-column: 1 / -1;
+  grid-area: toolbar;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--zg-space-2);
   align-items: center;
+}
+.zg-toolbar label,
+.zg-filters label,
+.zg-forces label,
+.zg-overview label {
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-sm);
+  white-space: nowrap;
 }
 
 .zg-toolbar input[type="text"] {
   flex: 1 1 380px;
   min-width: 240px;
-  padding: 6px 8px;
+  padding: 5px 10px;
 }
 
 .zg-filters {
-  grid-column: 1 / -1;
+  grid-area: filters;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--zg-space-2);
   align-items: center;
 }
-
 .zg-filters input[type="number"] { width: 78px; }
 .zg-filters input[type="range"] { width: 120px; }
 
 .zg-forces {
-  grid-column: 1 / -1;
+  grid-area: forces;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  padding: 6px 10px;
+  padding: 8px var(--zg-space-3);
   border: 1px solid var(--zg-border);
-  border-radius: 8px;
+  border-radius: var(--zg-radius-lg);
   background: var(--zg-surface);
 }
-.zg-forces label { color: var(--zg-fg-muted); font-size: 11px; white-space: nowrap; }
-.zg-forces label span { color: var(--zg-fg); font-variant-numeric: tabular-nums; }
+/* display:flex 会盖掉 UA 的 [hidden]{display:none} */
+.zg-forces[hidden] { display: none; }
+.zg-forces label span {
+  color: var(--zg-fg);
+  font-variant-numeric: tabular-nums;
+}
 .zg-forces input[type="range"] { width: 110px; }
-.zg-force-hint { color: var(--zg-fg-muted); font-size: 11px; }
+.zg-force-hint {
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-xs);
+}
 
 /* 确定性布局下力参数没有物理过程可调：整组压暗 + 提示换文案，不留「能拖却没反应」 */
 .zg-forces-disabled { opacity: 0.55; }
@@ -197,20 +375,23 @@ input:focus, select:focus, button:focus-visible {
 .zg-column-label {
   fill: var(--zg-fg-muted);
   font-size: 11px;
-  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: var(--zg-font-ui);
   pointer-events: none;
 }
 .zg-column-label.unknown { fill: var(--zg-fg); font-weight: 600; }
 .zg-column-tick { stroke: var(--zg-fg-muted); stroke-opacity: 0.35; stroke-width: 1; }
 
+/* 画布：最亮的一层纸，盖在外壳上 */
 .zg-main {
+  grid-area: main;
   position: relative;
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--zg-border);
-  border-radius: 8px;
+  border-radius: var(--zg-radius-xl);
   overflow: hidden;
   background: var(--zg-bg);
+  box-shadow: 0 1px 2px var(--zg-shadow);
 }
 
 .zg-canvas-banner {
@@ -220,13 +401,13 @@ input:focus, select:focus, button:focus-visible {
   transform: translateX(-50%);
   z-index: 3;
   max-width: 88%;
-  padding: 6px 14px;
+  padding: 7px 14px;
   border: 1px solid var(--zg-border);
-  border-radius: 6px;
+  border-radius: var(--zg-radius-lg);
   background: var(--zg-bg);
   color: var(--zg-fg);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--zg-fs-sm);
+  line-height: 1.55;
   box-shadow: 0 2px 10px var(--zg-shadow);
   pointer-events: none;
 }
@@ -234,55 +415,94 @@ input:focus, select:focus, button:focus-visible {
 .zg-canvas-banner.zg-canvas-banner-error {
   color: var(--zg-error);
   border-color: var(--zg-error);
+  border-left-width: 3px;
   background: var(--zg-error-bg);
 }
 
+/* 缩放条做成分段式控件：三个按钮共用一条底，百分比当读数 */
 .zg-zoom-bar {
   position: absolute;
-  left: 8px;
-  top: 8px;
+  left: 10px;
+  top: 10px;
   z-index: 2;
   display: flex;
-  gap: 4px;
+  gap: 2px;
   align-items: center;
+  padding: 3px;
+  border: 1px solid var(--zg-border);
+  border-radius: var(--zg-radius-lg);
+  background: var(--zg-surface);
+  box-shadow: 0 1px 2px var(--zg-shadow);
 }
-.zg-zoom-bar button { min-width: 30px; text-align: center; padding: 3px 7px; }
-.zg-zoom-bar span { color: var(--zg-fg-muted); font-size: 11px; min-width: 38px; text-align: center; }
+.zg-zoom-bar button {
+  min-width: 26px;
+  min-height: 24px;
+  padding: 0 6px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--zg-radius-sm);
+  font-size: var(--zg-fs-base);
+  font-weight: 500;
+  line-height: 1;
+}
+.zg-zoom-bar button:hover:not([disabled]) {
+  background: var(--zg-surface-hover);
+  border-color: transparent;
+}
+.zg-zoom-bar span {
+  min-width: 42px;
+  padding: 0 2px;
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-xs);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 
 .zg-help {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
+  left: 10px;
+  bottom: 10px;
   z-index: 2;
-  padding: 6px 9px;
+  padding: 8px 11px;
   border: 1px solid var(--zg-border);
-  border-radius: 6px;
+  border-radius: var(--zg-radius-lg);
   background: var(--zg-bg);
   color: var(--zg-fg-muted);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: var(--zg-fs-xs);
+  line-height: 1.65;
   max-width: 620px;
-  opacity: 0.92;
+  box-shadow: 0 1px 3px var(--zg-shadow);
+  opacity: 0.94;
 }
 .zg-help b { color: var(--zg-fg); font-weight: 600; }
 
+/* 侧栏：与画布同级的纸面，滚动条收细 */
 .zg-side {
+  grid-area: side;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--zg-border);
-  border-radius: 8px;
-  padding: 10px;
+  border-radius: var(--zg-radius-xl);
+  padding: var(--zg-space-3);
+  background: var(--zg-bg);
+  box-shadow: 0 1px 2px var(--zg-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--zg-border-strong) transparent;
 }
 
 #graph { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #graph.zg-panning { cursor: grabbing; }
 
 .zg-status {
-  grid-column: 1 / -1;
+  grid-area: status;
   min-height: 18px;
+  padding: 0 2px;
   color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-sm);
 }
+
+/* ---------- 图的图元 ---------- */
 
 .zg-edge { stroke: var(--zg-edge); stroke-width: 1.4; opacity: 0.72; vector-effect: non-scaling-stroke; }
 /* 种子连线用暖色：视觉上区分「骨架边」与「相似边」 */
@@ -302,16 +522,51 @@ input:focus, select:focus, button:focus-visible {
 /* 放射状的孤立节点（没有任何连线）。与「疑似」的 dasharray 用不同节奏，避免看混 */
 .zg-node.isolated circle { stroke-dasharray: 2 4; stroke-width: 2.5; }
 
-.zg-detail h3 { margin: 0 0 6px; font-size: 14px; }
-.zg-detail p { margin: 4px 0; line-height: 1.5; }
-.zg-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.zg-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--zg-border); font-size: 11px; }
-.zg-legend { display: flex; gap: 12px; flex-wrap: wrap; }
+/* ---------- 详情面板 ---------- */
+
+.zg-detail h3 {
+  margin: 0 0 var(--zg-space-2);
+  font-size: var(--zg-fs-title);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.zg-detail p { margin: 3px 0; font-size: var(--zg-fs-control); line-height: 1.55; }
+/* 标签收成次要色、常规字重，值留在墨色上：一栏里只有标题和值是主角 */
+.zg-detail p strong { font-weight: 500; color: var(--zg-fg-muted); }
+.zg-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.zg-actions button[hidden] { display: none; }
+.zg-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--zg-radius-pill);
+  border: 1px solid var(--zg-border);
+  font-size: var(--zg-fs-xs);
+}
+
+.zg-legend {
+  display: flex;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  margin-top: var(--zg-space-3);
+  padding-top: var(--zg-space-2);
+  border-top: 1px solid var(--zg-border);
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-xs);
+}
 .zg-legend span { display: inline-flex; align-items: center; gap: 5px; }
 /* 作者样式里的 display 会盖掉 UA 的 [hidden]{display:none}，导致「孤立」图例在力导向下
    也露出来。显式补一条，否则 el.hidden = true 看着像没生效 */
 .zg-legend span[hidden] { display: none; }
-.zg-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid var(--zg-border); }
+.zg-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  border: 1px solid var(--zg-border);
+}
 .zg-swatch.ok { background: var(--zg-node-ok); border-color: var(--zg-node-ok-stroke); }
 .zg-swatch.amb { background: var(--zg-node-amb); border-color: var(--zg-node-amb-stroke); }
 .zg-swatch.miss { background: var(--zg-node-miss); border-color: var(--zg-node-miss-stroke); }
@@ -322,18 +577,18 @@ input:focus, select:focus, button:focus-visible {
 .zg-overview {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--zg-space-2);
   align-items: center;
   flex: 1 1 100%;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--zg-border);
-  border-radius: 8px;
+  border-radius: var(--zg-radius-lg);
   background: var(--zg-surface);
 }
 /* display:flex 会盖掉 UA 的 [hidden]{display:none}，显式补一条 */
 .zg-overview[hidden] { display: none; }
-.zg-overview label { color: var(--zg-fg-muted); font-size: 11px; white-space: nowrap; }
-.zg-overview-coverage { font-weight: 600; }
+.zg-overview label { font-size: var(--zg-fs-sm); }
+.zg-overview-coverage { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 覆盖率明细：一行一条，截断与「没有骨架」用警示底色，不靠颜色单独表意 */
 .zg-overview-lines {
@@ -343,30 +598,43 @@ input:focus, select:focus, button:focus-visible {
   gap: 2px;
   /* 与上面的按钮行拉开一点：贴太近会被读成按钮的说明文字 */
   margin-top: 2px;
-  padding: 0 8px 2px;
-  font-size: 11px;
+  padding: 0 10px 2px;
+  font-size: var(--zg-fs-xs);
   color: var(--zg-fg-muted);
+  line-height: 1.55;
 }
 .zg-overview-lines[hidden] { display: none; }
-.zg-overview-line { line-height: 1.5; }
+.zg-overview-detail { flex: 1 1 100%; }
+.zg-overview-detail[hidden] { display: none; }
+.zg-overview-line { line-height: 1.55; }
 .zg-overview-line.zg-overview-warn {
   color: var(--zg-fg);
   background: var(--zg-warn-bg);
-  border-radius: 4px;
-  padding: 1px 6px;
+  border-left: 2px solid var(--zg-warn-border);
+  border-radius: var(--zg-radius-sm);
+  padding: 2px 8px;
 }
 
 /* 总览的边层：引用暖色实线（有方向），共被引冷紫虚线，耦合沿用中性灰 */
 .zg-edge.cite { stroke: var(--zg-edge-cite); stroke-width: 2; opacity: 0.85; }
 .zg-edge.cocitation { stroke: var(--zg-edge-co); stroke-width: 1.3; opacity: 0.55; stroke-dasharray: 5 4; }
-/* 「从未抓取」：空心环，表示节点在库里、但没有任何抓取记录 */
+/* 「从未抓取」：空心点线环，标签退成次要色；不加斜体，斜体只表示书名/强调 */
 .zg-node.unfetched circle { fill: none; stroke-dasharray: 1 3; stroke-width: 2; }
-.zg-node.unfetched text { font-style: italic; }
+.zg-node.unfetched text { fill: var(--zg-fg-muted); }
 .zg-arrow { pointer-events: none; }
 
 /* 图例里的线段样本（边）与空心环（未抓取） */
-.zg-line { width: 16px; height: 0; display: inline-block; border-top: 2px solid var(--zg-edge); }
+.zg-line { width: 16px; height: 0; display: inline-block; flex: none; border-top: 2px solid var(--zg-edge); }
 .zg-line.cite { border-top-color: var(--zg-edge-cite); }
 .zg-line.coupling { border-top-color: var(--zg-edge); }
 .zg-line.cocitation { border-top-color: var(--zg-edge-co); border-top-style: dashed; }
 .zg-swatch.unfetched { background: transparent; border: 2px dotted var(--zg-node-miss-stroke); }
+
+/* 动效降级：系统要求减少动态时，控件不再做过渡 */
+@media (prefers-reduced-motion: reduce) {
+  input, select, button, input[type="range"]::-moz-range-thumb {
+    transition: none;
+  }
+  input[type="range"]:hover::-moz-range-thumb,
+  input[type="range"]::-moz-range-thumb:active { transform: none; }
+}

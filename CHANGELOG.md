@@ -2,6 +2,48 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [Unreleased]
+
+界面视觉重做（设计方向「书房纸感」，规则见 [`docs/specs/visual-language.md`](docs/specs/visual-language.md)）
+与随之落地的界面信息架构收拢（第一批，只动布局/文案/交互，不动构图、导出格式与数据口径）。
+
+### 改变（视觉重做）
+
+- `content/style.css`：整套配色从默认灰白/亮蓝换成暖纸 + 墨色 + 单一赭红信号色，
+  浅色/深色/首帧兜底三套令牌同步；新增字号、间距、圆角、控件高度令牌，控件统一 30px 高 / 6px 圆角。
+- 主操作 `#buildBtn` 用赭红实底，其余按钮为纸感次按钮（hover/active/disabled 三态清晰）；
+  输入框焦点改边框 + 光圈，所有交互元素补 `:focus-visible`。
+- 下拉框自绘箭头（CSS 渐变，无图片）；滑块用 Gecko 伪元素重画轨道/进度/拇指；
+  缩放条改为分段式控件；图例加分隔线并统一色块尺寸；详情面板标签退为次要色。
+- 「从未抓取」节点去掉斜体，改为次要色文字 + 点线圆环（斜体只留给书名/强调）。
+- `modules/item-pane.js`：条目面板内联样式与图谱窗口同源（6/8px 圆角、药丸徽章、hover 与焦点环）。
+- `content/graph.js`：`themeVar` 回退色与 `exportStyleSheet()` 字体族/未抓取文字色同步新令牌；
+  `bench/page.html`、`bench/edge-cases.html` 的 CSS 回退色一并对齐。
+- 动效只用于颜色与 `transform`，并遵守 `prefers-reduced-motion`。
+
+### 改变（界面信息架构第一批）
+
+- **总览说明分层**：`#overviewCoverage` 只留一行「显示 X / Y 篇 · 有记录 · 无记录 · 孤立」，
+  截断/无骨架警示常显在 `#overviewLines`；边的证据构成、截断规则、记录侧异常、身份重算、
+  只读口径收进默认折叠的「统计详情」(`#overviewDetail`)，按钮带 `aria-expanded`。
+  原 `zg-overview-truncated` 拆成短警示 + `zg-overview-truncated-rule` 两条。
+- **非力导向隐藏力参数行**：`.zg-app` 改用命名网格区域；放射状/时间轴下 `#forcePanel`
+  直接 `hidden` 并把网格换成 4 行，画布收回整行高度（不再压暗占位）；切回力导向恢复。
+- **筛选即时生效**：删除「应用筛选」按钮；`statusFilter` / `coverageFilter` 改 `change` 即筛，
+  搜索框与年份输入 180ms 防抖、回车立即筛，`minSim` 滑块 160ms 防抖（读数仍即时）。
+  `clearFilterBtn` 无筛选条件时禁用；筛选结果只写状态栏，不再重复弹画布横幅。
+- **操作按钮状态与语义**：`openBtn` / `importBtn` / `csvBtn` / `svgBtn` 初始禁用，由
+  `updateActionButtons()` 按选中节点驱动——库内条目显示「在 Zotero 中打开」并隐藏「导入 Zotero」；
+  未收录可定位网页的显示「打开网页」+「导入 Zotero」；都没法做的禁用并写明原因。
+  筛选后无节点时清空选中、详情栏显示空态，按钮同步回禁用。
+- 两份 FTL 同步新增 `zg-overview-details*`、`zg-overview-truncated-rule`、`zg-action-*` 文案；
+  新增 `tests/locale-parity.test.mjs`（3 条）守住中英 FTL 键集一致、无重复键、XHTML 引用齐全。
+
+### 未改
+
+- 构图与布局算法、数据口径、CSV/SVG 导出内容与列数、单种子视图行为不变。
+- `content/preferences.xhtml` 沿用 Zotero 原生首选项外观。
+
 ## [0.4.0] - 2026-12-14
 
 新增**全库 / 全分类总览图谱**：不指定起点，直接对「当前选中的分类」或「整个库」出图，
