@@ -51,15 +51,15 @@
       </div>
 
       <div class="zg-filters">
-        <input id="searchInput" type="text" placeholder="过滤标题" aria-label="过滤标题"/>
-        <label for="statusFilter" id="statusFilterLabel">收录状态</label>
+        <input id="searchInput" type="text" placeholder="筛选标题" aria-label="筛选标题"/>
+        <label for="statusFilter" id="statusFilterLabel">库内状态</label>
         <select id="statusFilter">
           <option value="all">全部</option>
           <option value="matched">库内</option>
-          <option value="ambiguous">疑似</option>
+          <option value="ambiguous">疑似库内</option>
           <option value="missing">未收录</option>
         </select>
-        <!-- 总览里「收录状态」恒为库内，有意义的维度是抓没抓过 / 是不是孤岛 -->
+        <!-- 总览里「库内状态」恒为库内，有意义的维度是有没有记录 / 是不是孤岛 -->
         <label for="coverageFilter" id="coverageFilterLabel" data-l10n-id="zg-overview-filter-label" hidden="hidden"></label>
         <select id="coverageFilter" hidden="hidden">
           <option value="all" data-l10n-id="zg-overview-filter-all"></option>
@@ -127,12 +127,12 @@
         <button id="legendToggle" type="button" aria-expanded="false" data-l10n-id="zg-legend-toggle"></button>
         <div class="zg-legend" id="legendPanel" hidden="hidden">
           <span><i class="zg-swatch ok"></i>库内</span>
-          <span><i class="zg-swatch amb"></i>疑似</span>
+          <span><i class="zg-swatch amb"></i>疑似库内</span>
           <span><i class="zg-swatch miss"></i>未收录</span>
           <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
                这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
           <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
-          <!-- 总览专有图例：三类边 + 从未抓取。种子视图下整组隐藏，观感与之前一致 -->
+          <!-- 总览专有图例：三类边 + 无记录。种子视图下整组隐藏，观感与之前一致 -->
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cite"></i><span data-l10n-id="zg-legend-cite"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line coupling"></i><span data-l10n-id="zg-legend-coupling"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>

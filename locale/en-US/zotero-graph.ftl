@@ -38,6 +38,7 @@ zg-help-toggle-collapse = Hide controls
 zg-legend-isolated = Isolated (no links to other papers in this graph)
 zg-layout-status-force = Force-directed layout (continued from current positions)
 zg-layout-status-radial = Radial layout (seed at centre, rings by hop count and similarity)
+zg-layout-status-radial-overview = Radial layout (centre is the most linked paper, others ringed by hop count)
 zg-layout-status-timeline = Timeline layout (one column per year, unknown years leftmost)
 
 # ---- Library / collection overview ----
@@ -58,7 +59,7 @@ zg-overview-revalidated = Identity recheck: { $recovered } records previously un
 zg-overview-readonly = Overview does not go online: it draws saved records only, so a missing line does not mean no relationship
 zg-overview-force-budget = Force layout ran { $ms }ms ({ $iterations } iterations) without settling, so it stops here; radial and timeline finish in milliseconds, and picking force again continues from here
 zg-overview-no-center = Nothing is linked in this graph, so the centre below is just a layout anchor, not a backbone
-zg-overview-status = Overview: { $kept } of { $total } papers · fetched { $fetched } · isolated { $isolated } · { $ms }ms
+zg-overview-status = Overview: { $kept } of { $total } papers · with records { $fetched } · isolated { $isolated } · { $ms }ms
 zg-overview-loading = Reading saved citation records…
 zg-overview-indexing = Building local library index…
 zg-overview-no-items = No usable items in the current scope
@@ -73,15 +74,15 @@ zg-overview-filter-isolated = Isolated
 zg-legend-cite = In-library citation (directed)
 zg-legend-coupling = Bibliographic coupling (shared references)
 zg-legend-cocitation = Co-citation (shared citing papers)
-zg-legend-unfetched = Never fetched
+zg-legend-unfetched = No records
 zg-legend-size-degree = Node size ∝ link count (larger = nearer the centre)
 
 zg-detail-radius-degree = set by link count
-zg-detail-degree = Links
-zg-detail-degree-value = { $total } (cited by { $inCount } · cites { $outCount })
-zg-detail-fetched = Fetch state
-zg-detail-never-fetched = Never fetched (no saved records for this item)
-zg-detail-records = Has records: { $references } references · { $citations } citations
+zg-detail-degree = Breakdown
+zg-detail-degree-value = cited by { $inCount } · cites { $outCount }
+zg-detail-fetched = Record state
+zg-detail-never-fetched = No records (no saved records for this item)
+zg-detail-records = With records: { $references } references · { $citations } citations
 zg-detail-island = Why isolated
 zg-detail-island-why = No saved citation relation to any other paper here, and no shared references either
 zg-detail-observed = Records saved at

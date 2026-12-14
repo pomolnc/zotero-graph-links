@@ -225,7 +225,7 @@ var ZoteroGraphUI = {
 
     try {
       document.getElementById('buildBtn').addEventListener('click', () => this.build());
-      document.getElementById('resetBtn').addEventListener('click', () => this.render(this.state.rawGraph));
+      document.getElementById('resetBtn').addEventListener('click', () => this.relayout());
       this.bindFilterControls();
       document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
       document.getElementById('openBtn').addEventListener('click', () => this.openSelected());
@@ -1191,6 +1191,27 @@ var ZoteroGraphUI = {
       + ' 条边' + suffix);
   },
 
+  /**
+   * 「重新布局」：按当前筛选后的图从头排一遍（清掉固定节点）。
+   * 不能用 rawGraph——那会把用户正在看的筛选结果整个丢掉；按钮和 R 键都走这里。
+   */
+  relayout() {
+    if (!this.state.rawGraph) return;
+    if (this.state.filterTimer) {
+      clearTimeout(this.state.filterTimer);
+      this.state.filterTimer = null;
+    }
+    const graph = this.filteredGraph() || this.state.graph || this.state.rawGraph;
+    if (!graph) return;
+    // 清掉切布局时留下的续算坐标，否则力导向会接着旧落点算，按 R 看不出变化
+    this.state.layoutResume = null;
+    this.render(graph);
+    this.updateFilterControls();
+    const suffix = this.hasActiveFilters() ? '（已筛选）' : '';
+    this.setStatus('已重新布局 · ' + graph.nodes.length + ' 个节点，'
+      + graph.edges.length + ' 条边' + suffix);
+  },
+
   clearFilters() {
     if (this.state.filterTimer) {
       clearTimeout(this.state.filterTimer);
@@ -1345,8 +1366,8 @@ var ZoteroGraphUI = {
       const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
       // 总览里「关联度」没有意义（没有种子），换成连线数与抓取状态 —— 那才是判骨架的依据
       title.textContent = isOverview
-        ? (node.title || '') + ' · 连线 ' + (node.degree || 0) + ' 条'
-          + (node.fetched === false ? ' · 从未抓取' : '')
+        ? (node.title || '') + ' · 连线数 ' + (node.degree || 0)
+          + (node.fetched === false ? ' · 无记录' : '')
         : (node.title || '') + ' · 关联度 ' + (sim * 100).toFixed(1) + '%';
 
       group.appendChild(circle);
@@ -1500,7 +1521,7 @@ var ZoteroGraphUI = {
       params: this.state.force,
       algorithm: 'auto'
     };
-    // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重新生成布局」也会被
+    // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重新布局」也会被
     // 这份旧坐标钉住，用户按 R 看不出任何变化。
     if (this.state.layoutResume && this.state.layoutResume.length) {
       spec.positions = this.state.layoutResume;
@@ -1653,7 +1674,7 @@ var ZoteroGraphUI = {
    *
    * 关键一条：切回力导向要把「当前坐标」交给它当初始坐标。力导向的螺旋初值会得到一个
    * 完全陌生的形状，用户刚在放射状里看到的分布就白看了；从当前坐标接着算，图形是连续
-   * 演化过去的。只有用户自己点「重新生成布局」才回到无初值重排。
+   * 演化过去的。只有用户自己点「重新布局」（或按 R）才回到无初值重排。
    */
   setLayoutMode(mode) {
     if (!ZoteroGraphLayoutModes || !ZoteroGraphLayoutModes.isKnownMode(mode)) return;
@@ -1671,7 +1692,9 @@ var ZoteroGraphUI = {
     if (!graph) return;
     this.render(graph);
     const key = mode === 'force' ? 'zg-layout-status-force'
-      : (mode === 'radial' ? 'zg-layout-status-radial' : 'zg-layout-status-timeline');
+      : (mode === 'radial'
+        ? (this.state.scope === 'overview' ? 'zg-layout-status-radial-overview' : 'zg-layout-status-radial')
+        : 'zg-layout-status-timeline');
     const label = this.text(key) || mode;
     this.setStatus(label + ' · ' + graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边');
   },
@@ -2081,7 +2104,7 @@ var ZoteroGraphUI = {
       else if (key === '-' || key === '_') { UI.cancelAutoFit(); UI.zoomCenter(1 / 1.2); evt.preventDefault(); }
       else if (key === '0') { UI.cancelAutoFit(); UI.resetView(); evt.preventDefault(); }
       else if (key === 'f' || key === 'F') { UI.cancelAutoFit(); UI.fitView(); evt.preventDefault(); }
-      else if (key === 'r' || key === 'R') { UI.render(UI.state.rawGraph); evt.preventDefault(); }
+      else if (key === 'r' || key === 'R') { UI.relayout(); evt.preventDefault(); }
       else if (key === 'Tab') {
         const nodes = UI.state.layout ? UI.state.layout.nodes : [];
         if (!nodes.length) return;
@@ -2267,12 +2290,12 @@ var ZoteroGraphUI = {
       badges.appendChild(span);
     };
     const level = node.local ? node.local.level : 'missing';
-    addBadge(level === 'matched' ? '已收录' : level === 'ambiguous' ? '疑似已收录' : '未收录',
+    addBadge(level === 'matched' ? '库内' : level === 'ambiguous' ? '疑似库内' : '未收录',
       level === 'matched' ? 'ok' : level === 'ambiguous' ? 'warn' : 'miss',
       node.local?.reason || '');
     const degree = Number(node.degree) || 0;
     if (overview) {
-      addBadge(node.fetched === false ? '从未抓取' : '有记录',
+      addBadge(node.fetched === false ? '无记录' : '有记录',
         node.fetched === false ? 'miss' : 'ok');
       if (degree === 0) addBadge('孤立', 'miss');
     }
@@ -2291,7 +2314,7 @@ var ZoteroGraphUI = {
       stats.appendChild(item);
     };
     addStat('被引', String(node.citationCount ?? 0));
-    if (overview) addStat('连线', String(degree));
+    if (overview) addStat('连线数', String(degree));
     else if (sim !== null) addStat('与种子关联度', (sim * 100).toFixed(1) + '%');
     box.appendChild(stats);
 
@@ -2305,7 +2328,7 @@ var ZoteroGraphUI = {
       : '关联度决定') + '）']);
     if (overview) {
       more.push([label('zg-detail-degree'), this.textf('zg-detail-degree-value', {
-        total: degree, inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
+        inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
       })]);
       more.push([label('zg-detail-fetched'), node.fetched === false
         ? this.text('zg-detail-never-fetched')
