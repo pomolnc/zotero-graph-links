@@ -190,14 +190,17 @@ async function main() {
           UI.state.drag = null;
           UI.render(g);
           const layout = UI.state.layout;
-          const origTick = layout.tick;
+          const F = window.ZoteroGraphForce;
+          const origTick = F.tick;
           let simMs = 0;
           let simCalls = 0;
-          layout.tick = function () {
+          // 包住引擎的 tick()（UI 每帧调用它），拆出力循环耗时与其余绘制/DOM 耗时
+          F.tick = function (sim, iters, budget) {
             const t = performance.now();
-            origTick();
+            const r = origTick.call(F, sim, iters, budget);
             simMs += performance.now() - t;
             simCalls++;
+            return r;
           };
           const gaps = [];
           let last = performance.now();
@@ -207,25 +210,34 @@ async function main() {
               const now = performance.now();
               gaps.push(now - last);
               last = now;
-              if (layout.alpha <= 0.02 && UI.state.timer == null) return done();
+              if (F.shouldStop(layout) && UI.state.timer == null) return done();
               if (now - t0 > 120000) return done();
               requestAnimationFrame(step);
             };
             requestAnimationFrame(step);
           });
+          F.tick = origTick;
           const wall = performance.now() - t0;
+          const frames = gaps.length;
           gaps.sort((a, b) => a - b);
           return {
-            size: ${size}, frames: gaps.length, wallMs: wall,
-            simMs, simCalls, simPerTick: simMs / Math.max(1, simCalls),
-            domMs: wall - simMs, domPerFrame: (wall - simMs) / gaps.length,
+            size: ${size}, frames, wallMs: wall,
+            iterations: layout.iterations,
+            simMs, simCalls,
+            simPerFrame: simMs / Math.max(1, simCalls),
+            simPerIteration: simMs / Math.max(1, layout.iterations),
+            domMs: wall - simMs,
+            domPerFrame: (wall - simMs) / Math.max(1, frames),
+            frameMs: wall / Math.max(1, frames),
             gapP50: gaps[Math.floor(gaps.length / 2)],
             gapP95: gaps[Math.floor(gaps.length * 0.95)]
           };
         })()`);
         console.log('n=' + r.size + ' 帧数 ' + r.frames + ' · 力循环 ' + r.simMs.toFixed(0)
-          + 'ms（' + r.simPerTick.toFixed(2) + 'ms/次）· 非力循环 ' + r.domPerFrame.toFixed(1)
-          + 'ms/帧 · 帧间隔 p50 ' + r.gapP50.toFixed(1) + ' p95 ' + r.gapP95.toFixed(1));
+          + 'ms（' + r.simPerFrame.toFixed(2) + 'ms/帧, ' + r.simPerIteration.toFixed(2)
+          + 'ms/轮）· 非力循环 ' + r.domPerFrame.toFixed(1)
+          + 'ms/帧 · 单帧 ' + r.frameMs.toFixed(1) + 'ms · 帧间隔 p50 '
+          + r.gapP50.toFixed(1) + ' p95 ' + r.gapP95.toFixed(1) + ' · 轮数 ' + r.iterations);
       }
       return;
     }
@@ -249,8 +261,11 @@ async function main() {
     ].join(' ');
 
     if (withShots) {
-      for (const spec of [{ size: 60, theme: 'light' }, { size: 300, theme: 'light' },
-        { size: 300, theme: 'dark' }, { size: 500, theme: 'light' }]) {
+      const shotSpecs = [];
+      for (const size of [60, 150, 300, 500]) {
+        for (const theme of ['light', 'dark']) shotSpecs.push({ size, theme });
+      }
+      for (const spec of shotSpecs) {
         const rect = await cdp.evaluate(`(async () => {
           const H = window.ZoteroGraphBenchHarness;
           await H.setTheme('${spec.theme}');

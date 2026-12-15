@@ -99,6 +99,26 @@
 - 构图与布局算法、数据口径、CSV/SVG 导出内容与列数、单种子视图行为不变。
 - `content/preferences.xhtml` 沿用 Zotero 原生首选项外观。
 
+## [0.5.0] - 2026-12-15
+
+力导向布局引擎迁移到 **d3-force@3.0.1**（采用 [ADR-0010](docs/adr/0010-d3-force-engine.md)）。对外接口、布局对象形状、绘制/导出/交互入口保持不变。
+
+### 新增 / 变更
+
+- 新增 `modules/d3-force.bundle.js`（esbuild 经典 IIFE，18,704 bytes，全局 `ZoteroGraphD3Force`，banner 内嵌 `d3-force`/`d3-quadtree`/`d3-dispatch`/`d3-timer` 四包 ISC 许可）与 `modules/d3-force.LICENSE.txt`（3,201 bytes）；`bootstrap.js` 在 `force-layout.js` 之前加载，xpi 体积 128,042 → **138,898 bytes**。
+- 新增 `scripts/vendor-d3.mjs` 与 `npm run vendor:d3`（`devDependencies`: `d3-force@3.0.1`、`esbuild@0.25.5`）；产物提交在仓库，测试/打包不依赖 `node_modules`，运行期无网络请求。
+- `modules/force-layout.js` 重写为适配层：斥力（1/r 长程 `forceManyBody`，`chargeFactor=0.005` 重新标定）、连线（`forceLink`）、向心（`forceX/forceY`）、碰撞（`forceCollide`，半径 + 6px 间隙、强度 0.5）、alpha 演化（`alphaDecay=0.9772`，约 170 轮）全部交给 d3；保留初始坐标/钉死/边界夹取/按规模标定/手动 tick 调度/拖拽 alpha 控制；旧 exact/四叉树实现整体移除，`algorithm` 仅接受 `auto|d3|d3-force` 并统一为 `d3-force`，缺引擎时抛错并在窗口显示可见横幅（不静默降级）。
+- `content/graph.js`：每帧 `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), layoutFrameBudgetMs=8)`（新增 pref `extensions.zotero-graph.layoutFrameBudgetMs`，默认 8ms）；拖拽改为低档 alpha 脉冲 + 按住衰减，松手 target 归零（不再 `reheat(0.55)`）；节点拖拽时提层 + 抓取态样式（`content/style.css`）；`makeLayout`/`render` 失败写到窗口横幅。
+- `main.js#resolveCollection` 改用 Zotero 10 的 `getSelectedCollections()`，避免已移除的 `getSelectedCollection()` 在控制台产生宿主报错。
+- `tests/force-layout.test.mjs` 重写为 15 条（黄金样本逐位、同输入两次一致、钉死不动、参数按引用实时生效、边端点缺失不崩、拖拽 alpha 稳态与松手归零、碰撞最小间隙、规模标定等）；`tests/fixtures/force-60-t277.json` 按新引擎重录（用例保留，不删）；`tests/layout-modes.test.mjs` 仅补 vm 桩与 bundle 加载，放射状/时间轴逐点结果不变。`npm test` 194/194。
+- `bench/`：`dump-golden.mjs` 改为加载 bundle + 新引擎；`run-browser.mjs --diag` 改为包住 `ZoteroGraphForce.tick`；`harness.js#toClient` 修正为经 `.zg-viewport` CTM（真实拖中节点）；新增 `bench/drag-test.mjs`（按住/绕圈/松手三态 + 四项数字）；新增 `bench/shots/pre-*` 与 `d3-*` 四档浅深截图、`bench/results/d3.json`、`drag-{60,150,300,500}.json`。
+
+### 性能 / 真机（详见 `docs/specs/graph-performance.md` §10 与 `bench/COMPARISON.md`）
+
+- 收敛（3 次中位，60/150/300/500）：1930/1633/1231/1566ms → **1150/934/1051/2260ms**；300 档布局中拖拽 56.4fps（≥45）；旧 `overview.json` 300 档力导向 2701.7 → 1174.3ms、500 档 11774.7 → 2356.7ms。
+- 拖拽专项四档全过：按住 0.5s 残余位移 0、松手→静默 198–367ms、邻居单帧屏幕位移 ≤7.17px、拖拽 fps 50.5–60.5。
+- 真机（Zotero 10.0.8，真实库 4202 篇）：总览 154 节点 52 边，切力导向 168 轮/0.96s 收敛，真鼠标拖拽 pinned=true，切时间轴/放射状/切回续算，导出 CSV 154 行×12 列、SVG 58,172 bytes 浏览器可开；无报错横幅，控制台无本插件报错（`docs/assets/verification/d3-force-session.txt`）。
+
 ## [0.4.0] - 2026-12-14
 
 新增**全库 / 全分类总览图谱**：不指定起点，直接对「当前选中的分类」或「整个库」出图，

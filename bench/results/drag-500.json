@@ -1,0 +1,77 @@
+{
+  "label": "drag",
+  "size": 500,
+  "engine": "Edg/159.0.4402.55",
+  "ranAt": "2026-12-15T14:22:18.541Z",
+  "view": {
+    "k": 0.33937487131816774,
+    "x": 18.607856233261884,
+    "y": 4.280810463641103
+  },
+  "node": {
+    "id": "W10255",
+    "r": 11.239277258769828
+  },
+  "hold": {
+    "wallMs": 500,
+    "maxStepAll": 4.51,
+    "last100msMaxStep": 0,
+    "lastFrameStep": 0,
+    "alphaRange": [
+      0.0134,
+      0.0586
+    ],
+    "quiet": 0,
+    "timerNull": true,
+    "stopped": true,
+    "grabbedClass": true,
+    "onTop": true,
+    "svgGrabbing": true
+  },
+  "drag": {
+    "seconds": 2,
+    "frames": 101,
+    "fps": 50.5,
+    "p95IntervalMs": 24.6,
+    "maxNeighborStepPx": 13.24,
+    "maxNeighborStepScreenPx": 4.49,
+    "maxAnyStepPx": 14.82,
+    "maxFollowErrPx": 2.923,
+    "alphaRange": [
+      0.06,
+      0.06
+    ],
+    "topDuring": true,
+    "grabbedDuring": true
+  },
+  "release": {
+    "releaseMs": 367,
+    "alphaBefore": 0.0586,
+    "alphaEnd": 0.0198,
+    "alphaTarget": 0,
+    "stopped": true,
+    "timerNull": true,
+    "maxStepAfterRelease": 4.41,
+    "lastFrameStep": 0,
+    "pinned": true,
+    "domRestored": true,
+    "grabbedClassRemoved": true,
+    "svgGrabbingRemoved": true,
+    "dragCleared": true
+  },
+  "shots": [
+    "bench\\shots\\drag-500-hold.png",
+    "bench\\shots\\drag-500-moving.png",
+    "bench\\shots\\drag-500-released.png"
+  ],
+  "checks": {
+    "holdResidualNearZero": true,
+    "releaseUnder600ms": true,
+    "neighborStepBounded": true,
+    "dragFpsAtLeast45": true,
+    "alphaLowDuringDrag": true,
+    "followPointer": true,
+    "grabbedAndTop": true,
+    "releaseClean": true
+  }
+}

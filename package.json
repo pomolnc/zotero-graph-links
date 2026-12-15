@@ -1,10 +1,15 @@
 {
   "name": "zotero-graph-links",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Zotero 10 plugin for Connected Papers-style related-paper graphs with local library status overlay.",
   "scripts": {
     "build": "python scripts/build.py",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "vendor:d3": "node scripts/vendor-d3.mjs"
+  },
+  "devDependencies": {
+    "d3-force": "3.0.1",
+    "esbuild": "0.25.5"
   }
 }

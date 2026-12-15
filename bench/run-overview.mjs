@@ -39,15 +39,23 @@ function loadModule(rel, sandbox) {
 function makeSandbox() {
   const sandbox = {
     console, Math, Date, Map, Set, Number, String, Object, Array, JSON,
-    Infinity, NaN, isFinite, parseInt, parseFloat,
+    Float64Array, Infinity, NaN, isFinite, parseInt, parseFloat,
     Zotero: { debug() {} },
     requestAnimationFrame() { return 0; },
-    cancelAnimationFrame() {}
+    cancelAnimationFrame() {},
+    // d3-force 的 forceSimulation 构造时会启一个 d3-timer（随即被本适配层 stop()），
+    // 它引用这些全局定时器与时钟；vm 里补齐桩，避免加载即 ReferenceError。
+    setTimeout() { return 0; },
+    clearTimeout() {},
+    setInterval() { return 0; },
+    clearInterval() {},
+    performance: { now: () => Number(process.hrtime.bigint()) / 1e6 }
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   loadModule('modules/similarity.js', sandbox);
   loadModule('modules/overview.js', sandbox);
+  loadModule('modules/d3-force.bundle.js', sandbox);
   loadModule('modules/force-layout.js', sandbox);
   loadModule('modules/layout-modes.js', sandbox);
   return sandbox;

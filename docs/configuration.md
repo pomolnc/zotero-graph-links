@@ -17,6 +17,7 @@
 | `cacheDays` | 14 | 邻域缓存有效期（天） |
 | `overviewMaxNodes` | 600 | **总览图**节点上限，与单种子视图的 `maxNodes` 分开（见 §6） |
 | `overviewForceBudgetMs` | 3000 | 总览力导向的墙钟预算（毫秒），0 表示不设预算跑到收敛（见 §6） |
+| `layoutFrameBudgetMs` | 8 | 每帧力导向步进的时间预算（毫秒）。每帧迭代轮数另有 2–5 上限；超预算只把本帧拆成多帧，总步进序列不变，收敛结果仍是确定的（见 `specs/graph-performance.md` 0.5.0） |
 
 另有非 pref 的运行时参数：图谱窗口的"最小连线关联度"滑块与三个力参数（见 §3、§4），只影响当前窗口显示，不写盘。
 
@@ -36,13 +37,13 @@
 
 ## 3. 力参数（实时生效，无需"应用"）
 
-| 参数 | 范围 | 默认 | 作用 |
+| 参数 | 范围 | 默认 | 0.5.0 起的实际作用（d3-force） |
 |---|---:|---:|---|
-| 排斥力 | 200–8000 | 2600 | 节点间斥力 `F_rep = repulsion × alpha / d²` |
-| 吸引力 | 0.002–0.120 | 0.025 | 弹簧系数 `F_att = attraction × (d - target)` |
-| 连线目标长度 | 60–360 | 200 | `target = linkDistance × (1 - 0.6 × similarity)` |
+| 排斥力 | 200–8000 | 2600 | `forceManyBody().strength(-repulsion × scale × 0.005)`（1/r 斥力，带 0.7 theta 四叉树近似与 `distanceMax=4×linkDistance×scale` 截断） |
+| 吸引力 | 0.002–0.120 | 0.025 | `forceLink().strength(attraction)`（弹簧强度） |
+| 连线目标长度 | 60–360 | 200 | `forceLink().distance(linkDistance × scale × (1 - 0.6 × similarity))` |
 
-滑块 `input` 事件即时更新 `state.force` 并 `reheat(0.9)`；每次力参数变化会调用 `unpinAll()` 解除拖拽留下的固定，正在拖拽的节点除外。详见 [`specs/graph-canvas.md`](specs/graph-canvas.md)。
+滑块 `input` 事件即时更新 `state.force` 并 `reheat(0.9)`；每次力参数变化会调用 `unpinAll()` 解除拖拽留下的固定，正在拖拽的节点除外。适配层按 `params` 引用在下一轮 `syncParams` 把新值写进 d3 力对象（不重建 simulation、不重置坐标），详见 [`specs/graph-canvas.md`](specs/graph-canvas.md)。碰撞不是滑块：`forceCollide` 半径固定为「节点半径 + 6px 间隙」的一半补偿（中心距目标 `r1+r2+6`），强度 0.5、迭代 1。
 
 **这三个滑块只影响力导向布局。** 布局下拉框切到「放射状」或「时间轴」时，三个滑块与"重置力参数"一起禁用，
 下方提示改为"放射状与时间轴是确定性排法，没有物理过程，力参数在这两种模式下不生效"；
@@ -54,10 +55,15 @@
 节点数上去后世界尺寸与受力按 `scale = sqrt(N / 60)` 标定（`force-layout.js#effectiveParams`）：
 
 ```
-repulsion   × scale²       // 斥力 ∝ 1/d²，要撑开 1.7 倍的间距得按面积放大
+charge       = -repulsion × scale × 0.005
+               d3 是 1/r 长程力，旧的 1/r² 不能照搬：令特征间距 linkDistance×scale
+               上两者同量级，得 |charge| = repulsion × scale × 0.005
+               （60 档约 13、300 档约 29、500 档约 37.5；effectiveParams 里也写成
+               -repulsion×scale²×0.005/scale，等价）
 linkDistance × scale       // 连线目标长度按线性放大
-gravity      / scale       // 回中力减弱，否则大图被压成一团
-attraction   不变           // 弹簧系数是以 d 为线性系数的，放大后自然变强
+gravity      / scale       // 回中力（forceX/forceY）减弱，否则大图被压成一团
+attraction   不变           // forceLink 强度不随规模变
+collide      半径 + 6px    // 不随规模变；半径本身已按度数/关联度映射
 ```
 
 所以用户把"连线目标长度"从 200 调到 450 时，60 节点图与 300 节点图的**相对松紧**是一致的；不需要按 `maxNodes` 分档记忆不同数值。世界尺寸 `800×600×scale` 也随之放大，`适应视图` 会将整个模型空间装进画布。
@@ -104,4 +110,4 @@ attraction   不变           // 弹簧系数是以 d 为线性系数的，放�
 | 总览里几乎全是孤岛 | 别调参数，先抓取 | 孤岛多说明这批条目没抓过，`minShared` 调低不会变出边来 |
 | 骨架节点看不到 | `overviewMaxNodes` 调大 | 骨架节点按连线数优先保留，先被截掉的是孤立条目 |
 | 孤立条目太少 | `overviewMaxNodes` 调大 | 孤立名额是 `max(20, 20% × 上限)`，跟着上限走 |
-| 选了力导向但一直在抖 | `overviewForceBudgetMs` 调小 | 500 节点要 11s 才收敛，默认 3s 截停并提示 |
+| 选了力导向但一直在抖 | `overviewForceBudgetMs` 调小 | 0.5.0 起 300 节点约 1.1s、500 节点约 2.3s 收敛（bench），默认 3s 已能收完；预算只是慢机兜底，截停时面板会提示 |

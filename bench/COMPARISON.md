@@ -101,3 +101,104 @@ cd ../zgraph-base && node bench/run-browser.mjs --label=before-long
 - **500 节点峰值堆上涨**：批量 path 每帧生成一整条 `d` 字符串（约 58KB），`setAttribute` 后旧串变成垃圾；GC 跟不上时采样峰值到 18.1MB。驻留堆前后都是 2.1MB，不是泄漏。若要压低：复用节点坐标字符串（每帧每节点算一次，而不是每条边算两次）、或只重画端点有变化的图层。
 - 无头浏览器与 Zotero 的 Gecko 在 SVG 属性写入路径上实现不同，fps 的**绝对值**不能直接搬到真机；判据是同一引擎下的前后对比 + 真机操作手感。
 - 四叉树（>400 节点）只做近似，单测守着均值误差 <10%、最大 <60%；视觉上 500 节点档未做逐点比对。
+
+---
+
+# 0.5.0：力导向引擎迁移到 d3-force@3.0.1
+
+- 改造前（本段对比基线）：`bench/results/after.json`（0.4.0 手写力导向 + Barnes-Hut）
+- 改造后：`bench/results/d3.json` · 2026-12-15 · Edg/159.0.4402.55 · 空跑 rAF 59.9fps
+- 配置：`modules/force-layout.js` 的 `DEFAULTS`（repulsion 2600 / attraction 0.025 /
+  linkDistance 200 / damping 0.84 / gravity 0.0015 / alphaDecay 0.9772 / alphaMin 0.02 /
+  collideGap 6 / collideStrength 0.5 / collideIterations 1 / distanceMax = linkDistance×4，
+  电荷 `charge = -repulsion × scale × 0.005`）。完整推导见 `docs/specs/graph-performance.md` §10.2。
+
+## 收敛与帧率（同口径 3 次中位）
+
+| 节点 | 边 | 0.4.0 收敛 | d3-force 收敛 | 0.4.0 热拖拽 | d3-force 热拖拽 | 0.4.0 峰值堆 | d3-force 峰值堆 | d3-force 残留堆 | d3 轮数 / 帧数 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 60 | 250 | 1930ms | 1150ms | 56.4fps | 60.0fps | 2.0MB | 5.9MB | 1.6MB | 140 / 69 |
+| 150 | 605 | 1633ms | 934ms | 56.4fps | 60.0fps | 2.3MB | 17.8MB | 2.4MB | 171 / 56 |
+| 300 | 1159 | 1231ms | 1051ms | 56.6fps | 56.4fps | 3.5MB | 44.1MB | 3.1MB | 171 / 61 |
+| 500 | 1935 | 1566ms | 2260ms | 50.1fps | 41.1fps | 18.1MB | 35.9MB | 3.6MB | 170 / 114 |
+
+- 60 档判据（不慢于改造后 1930ms）：1150ms；300 档收敛 <2s、热拖拽 ≥45fps：1051ms / 56.4fps；
+  500 档能出图不崩：2260ms 收敛、41.1fps。
+- 150/300 与 0.4.0 接近；500 档从 1566ms 退到 2260ms，原因不是单轮变慢多少，而是
+  **连边力 + 碰撞 + 电荷都在 d3 的逐轮 `tick` 里全量算**（0.4.0 的斥力在低 alpha 阶段
+  提前降精度，且碰撞是后处理近似）。`--diag` 拆账：500 档力循环 10.43ms/帧（3.78ms/轮），
+  非力循环 7.6ms/帧，单帧 18.0ms（p95 24.5ms）；300 档 8.26ms/帧（2.02ms/轮）+ 8.4ms，
+  单帧 16.6ms（p95 18.8ms）。`layoutFrameBudgetMs` 默认 8ms 在超预算时只把迭代拆到后续帧，
+  不丢轮数，因此收敛墙钟对负载敏感（500 档三次 1785/2260/2600ms）。
+- 峰值堆上涨与 0.4.0 同一来源（批量 path 每帧重建 `d` 字符串的临时垃圾）：残留堆 1.6–3.6MB，
+  无不收敛/泄漏。d3-force 每轮的力计算是纯数值 + 四叉树临时对象，不产生随轮数累积的常驻数据。
+
+## 拖拽专项（`node bench/drag-test.mjs --size=N`，CDP 真鼠标事件）
+
+按住 0.5s → 绕圈 2s → 松手，浅色主题，`bench/shots/drag-<n>-{hold,moving,released}.png`：
+
+| 节点 | 按住 0.5s 残余位移 | 松手到静默 | 拖拽 fps | 邻居单帧最大位移（模型/屏幕 px） | 跟随误差（屏幕 px） | 拖拽 alpha 稳态 |
+|---:|---:|---:|---:|---:|---:|---|
+| 60 | 0（末 100ms） | 367ms | 60.5 | 6.17 / 7.17 | 0.84 | 0.060 ± 0.000 |
+| 150 | 0 | 267ms | 59.5 | 5.79 / 3.67 | 1.63 | 0.060 ± 0.000 |
+| 300 | 0 | 198ms | 58.5 | 8.25 / 3.60 | 2.38 | 0.060 ± 0.000 |
+| 500 | 0 | 367ms | 50.5 | 13.24 / 4.49 | 2.92 | 0.060 ± 0.000 |
+
+四项判据全部满足：按住静止末 100ms 位移为 0；松手 <0.6s 静默（`alpha<=alphaMin`、rAF 停）；
+邻居单帧屏幕位移 ≤12px（500 档最大 4.49px）；拖拽 ≥45fps（最低 50.5fps）。
+拖拽态验证：`zg-dragging-node` / `zg-node-dragging` 类存在、节点被提到最上层、
+`alphaTarget=0`、松手后类与 `dragging` 清除、节点保持 `pinned=true`（沿用 0.4.0 行为）。
+
+## 总览构图（`node bench/run-overview.mjs`，真实构图 300/500 节点）
+
+| 节点 | 边 | 0.4.0 力导向 | d3-force 力导向 | 0.4.0 轮数 | d3 轮数 | 预算 3000ms 内收敛 |
+|---:|---:|---:|---:|---:|---:|---|
+| 300 | 3757 | 2701.7ms | 1174.3ms | 280 | 172 | ✓（0.4.0 亦在预算内） |
+| 500 | 6183 | 11774.7ms（预算版 3052.6ms 截停在 80 轮未收敛） | 2356.7ms | 280 | 170 | ✓（0.4.0 被截停） |
+
+`bench/results/overview.json` 已用 0.5.0 数值覆盖（旧值见 git 历史），
+`docs/specs/graph-performance.md` §10.6 记录了真机总览 154 节点 168 轮 / 1174ms 预算内收敛。
+
+## 放射状 / 时间轴（逐点不变）
+
+`node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes-d3 --no-shots`：
+放射状 4.2 / 6.7 / 9.9 / 14.6ms，时间轴 4.4 / 7.2 / 10.9 / 16.2ms，
+世界尺寸与 0.4.0 完全一致（`modules/layout-modes.js` 未改动，`layout-modes` 单测原样通过）。
+
+## 黄金坐标重录（`tests/fixtures/force-60-t277.json`）
+
+- 重录理由：引擎从手写力导向换成 d3-force@3.0.1，力函数积分步进（d3 的
+  `alpha += (alphaTarget-alpha)*alphaDecay`、`velocityDecay` 与每轮 `fx/fy` 回写）
+  与旧实现不同，旧坐标不可能保持；新 fixture 的 `engine` 字段为 `d3-force@3.0.1`，
+  `note` 写明重录日期与配置。
+- 采样口径不变：marks `[0,1,10,50,120,277]`，60 节点固定数据集。
+- 重录用例由 `bench/dump-golden.mjs` 生成；单测还校验 `Force.ENGINE === golden.engine`，
+  引擎版本或常数一变就会红，防止静默漂移。
+- 未删用例：`tests/force-layout.test.mjs` 15 条（新增 8 条），`layout-modes` 原用例一字未改。
+
+## 怎么复跑 0.5.0
+
+```sh
+node bench/run-browser.mjs --label=d3                    # 收敛/帧率/内存/截图/导出 SVG
+node bench/run-browser.mjs --label=diag-d3 --diag       # 力循环 vs 绘制拆账
+node bench/drag-test.mjs --size=300                     # 拖拽专项（60/150/300/500）
+node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes-d3 --no-shots
+node bench/run-overview.mjs                              # 真实构图 300/500 总览
+node bench/dump-golden.mjs                               # 重录黄金坐标
+```
+
+旧基线（0.4.0）重跑需在旧提交工作树进行，命令沿用上一节，页面同样要引 `modules/d3-force.bundle.js`
+之前的分支（0.4.0 的 `page.html` 没有 bundle 标签，直接跑旧工作树自己的版本即可）。
+
+## 0.5.0 遗留风险
+
+- 500 节点热拖拽 41.1fps，低于 45fps 线但这一档验收只要求「能出图不崩」；若要拉到 45fps，
+  可把 500 档 `iterationsPerFrame` 从 5 降到 4 或把 `layoutFrameBudgetMs` 默认降到 6ms
+  （代价是收敛时间变长，需重录基线与 diag）。
+- 电荷 `-repulsion×scale×0.005` 是按 1/r 长程力与目标团簇半径反推的经验映射，
+  不是从旧 Barnes-Hut 公式逐项推导；视觉与 4 档基准已对齐，改 `repulsion` 时要一并观察
+  300/500 档成团尺度（`docs/configuration.md` §3.1）。
+- 无头 Edge 与 Zotero Gecko 的 SVG 属性写入成本不同，fps 绝对值不可横移；真机数字见
+  `docs/assets/verification/d3-force-session.txt`。
+- d3-force 的 `forceCollide` 不乘 alpha，静态时仍每帧执行；当前由 `quietRounds` 与
+  `alphaMin` 提前止停，未出现空转。

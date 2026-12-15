@@ -1,51 +1,93 @@
 /**
  * 力导向布局：只算坐标，不碰 DOM、不碰 Zotero。
  *
- * 分层意图：这个模块回答「怎么排」，`content/graph.js` 回答「怎么画」。
- * 以后要加放射状、时间轴这类确定性视图，只要按同一形状交出 { nodes, edges } 坐标，
- * 绘制层不用改；反过来，绘制层换实现也不影响这里。
+ * 引擎是随包分发的 d3-force v3（modules/d3-force.bundle.js，挂全局 ZoteroGraphD3Force）。
+ * 本文件是适配层：保留改造前 ZoteroGraphForce 的对外接口与布局对象形状，内部把
+ * 斥力 / 连线 / 向心 / 碰撞交给 d3-force 的力与速度积分器，自己只管：
+ *   - 初始坐标与钉死状态（positions > node.x/y > 确定性螺旋）
+ *   - 模型边界夹取
+ *   - 按规模标定后的力参数（params 按引用持有，滑块改动下一轮生效）
+ *   - 手动 tick 调度（不启动 d3 内置 timer，收敛后不空转）
+ *   - 拖拽档 alpha 稳态与松手归零
  *
- * 两种算法：
- * - exact：所有节点两两算斥力，跟改造前逐位一致（60 节点档靠单测黄金样本守着）
- * - barnes-hut：四叉树近似，O(N log N)，节点数超过阈值时自动接管
- *
- * 全部确定性：同样的输入两次跑出同样的坐标（无随机数、无时间依赖、遍历顺序固定）。
+ * 确定性：d3 的 jiggle 随机源固定为自带的 LCG，初始坐标只由索引与输入决定，
+ * 同输入 + 固定 tick 次数两次结果逐位一致（tests/fixtures/force-60-t277.json）。
  */
 var ZoteroGraphForce = {
+  ENGINE: 'd3-force@3.0.1',
+
   DEFAULTS: {
     // 力参数默认值与设置面板、规格文档保持一致
     repulsion: 2600,
     attraction: 0.025,
     linkDistance: 200,
-    // 速度阻尼、向心引力、alpha 衰减：改造前 makeLayout 里的常数，改了就不是同一套物理
+    // 速度阻尼：沿用改造前每轮 vx *= 0.84；映射到 d3 的 velocityDecay 要取 1 - damping
     damping: 0.84,
     gravity: 0.0015,
-    alphaDecay: 0.986,
+    // alpha 每 tick 乘这个系数。旧实现 0.986 要 277 轮才到 alphaMin；d3 默认约 300 轮
+    // 从 1 到 0.001，这里取 0.9772（约 170 轮到 alphaMin=0.02），收敛墙钟落在 <2s 判据内，
+    // 同时保留足够多轮让 d3 的碰撞与连线把图排开。
+    alphaDecay: 0.9772,
     alphaMin: 0.02,
     alphaStart: 1,
-    // 拖拽节点时把 alpha 托在 0.08：邻居要跟着动，但不能满功率乱飞
-    dragAlphaFloor: 0.08,
+    // 拖拽时把 alpha 托在这个低档：邻居持续响应，但不会每次移动都把 alpha 拉回接近满值
+    dragAlphaFloor: 0.06,
+    // 按住不动（这一帧没有 wakeDrag 脉冲）时每 tick 额外乘这个系数：约 5 轮就从低档
+    // 落到 alphaMin 并停住调度；指针一动会立刻重新唤醒到 dragAlphaFloor。
+    dragIdleDecay: 0.8,
     // 节点与模型框的最小间距
     marginX: 40,
     marginY: 30,
-    // 连续几轮"几乎没动"就认为收敛（0.25px 是亚像素，看不出来）
+    // 连续几轮最大位移小于亚像素阈值就认为收敛
     quietMove: 0.25,
     quietRounds: 3,
-    // 超过这个规模改用四叉树近似：exact 在 400 节点约 8 万对/轮
-    barnesHutAbove: 400,
+    // d3 forceManyBody 的力是 1/r 长程力，旧的精确斥力是 1/r² 短程力，量纲不能直接照搬。
+    // 令 d3 在特征间距 linkDistance·scale 上的斥力与旧式 repulsion/d² 同量级：
+    //   |charge| / (linkDistance·scale) = repulsion / (linkDistance·scale)²
+    // 得 |charge| = repulsion · scale · chargeFactor（60 档 13，300 档 29，500 档 37.5）。
+    // 若跟着旧的 repulsion·scale² 走，1/r 长程力会让大图被整体推到模型边界堆成方框。
+    chargeFactor: 0.005,
+    // 四叉树近似精度；d3 默认 0.9，这里沿用旧实现的 0.7（近似更保守）
     theta: 0.7,
+    // 远距截断：4 × 标定后的连线目标长度（60 档 800px、300 档约 1790px）。
+    // 超出该距离的节点不互相施加斥力，避免远端组件被无限拉扯，也顺手降复杂度。
+    distanceMaxFactor: 4,
+    // 碰撞：节点半径 + 固定间隙（按中心距计为两边半径之和 + 间隙）；标签不是碰撞体。
+    // d3 的碰撞力直接修正速度、不乘 alpha；强度 0.5 一轮迭代在四档数据集上实测仍不重叠
+    // （60/150/300/500 最近间隙仍有 ~5.6px），拖拽时靠阻尼逐帧推开，邻居不会被一下弹出去。
+    collideGap: 6,
+    collideStrength: 0.5,
+    collideIterations: 1,
+    // 节点没有显式半径时的兜底（引擎单测直接传裸节点；UI 会传真实半径）
+    defaultRadius: 10,
+    // 每帧时间预算由调用方按帧传入；0 表示不限（单测与离线脚本按固定步数跑）
+    frameBudgetMs: 0,
     // 参考尺寸：60 节点恰好铺满 800×600，其它规模按面积等比例放大
     baseWidth: 800,
     baseHeight: 600,
     baseNodes: 60
   },
 
-  /** 同一批数据必须每次排出同样的结果；这是单测断言的前提 */
-  algorithms: ['exact', 'barnes-hut'],
+  algorithms: ['auto', 'd3', 'd3-force'],
+
+  /** 引擎依赖是否完整；缺 bundle 时 create 会明确抛错，由 UI 写到可见横幅 */
+  available() {
+    const d3 = typeof ZoteroGraphD3Force !== 'undefined' ? ZoteroGraphD3Force : null;
+    if (!d3) return false;
+    return ['forceSimulation', 'forceLink', 'forceManyBody', 'forceCollide', 'forceX', 'forceY']
+      .every(name => typeof d3[name] === 'function');
+  },
+
+  requireEngine() {
+    if (!this.available()) {
+      throw new Error('力导向引擎未加载：缺少 modules/d3-force.bundle.js（请重装插件或检查打包清单）');
+    }
+    return ZoteroGraphD3Force;
+  },
 
   /**
    * 模型空间：800×600 只当视图比例。节点多了必须给它更大的地方，
-   * 否则 300 个节点全挤在固定框里，画出来就是一团糊 —— 这不是布局算法能救的。
+   * 否则 300 个节点全挤在固定框里，画出来就是一团糊。
    */
   worldSize(nodeCount, opts) {
     const cfg = Object.assign({}, this.DEFAULTS, opts || {});
@@ -63,13 +105,13 @@ var ZoteroGraphForce = {
    * @param {Array} spec.edges  原图边（只读，会被复制成布局边）
    * @param {object} [spec.params] 力参数对象，**按引用持有**：界面滑块改它即可实时生效
    * @param {object|Array} [spec.positions] 钉死的初始坐标 { id: {x,y} } 或 [{id,x,y}]
-   * @param {string} [spec.algorithm] 'exact' | 'barnes-hut' | 'auto'
+   * @param {Map|object} [spec.radii] 可选节点半径表（id → r），不写回原节点
+   * @param {string} [spec.algorithm] 'auto' | 'd3' | 'd3-force'
    */
   create(spec) {
+    const d3 = this.requireEngine();
     const cfg = Object.assign({}, this.DEFAULTS, spec.config || {});
     const count = (spec.nodes || []).length;
-    // 世界尺寸只有两个来源：调用方显式给（放射状/时间轴视图会自己定框），
-    // 或者按节点数算。只给 width 时高度沿用参考比例。
     const world = spec.width
       ? {
         width: spec.width,
@@ -87,9 +129,15 @@ var ZoteroGraphForce = {
     };
     const positions = this.normalizePositions(spec.positions);
 
+    const algorithmInput = spec.algorithm || 'auto';
+    if (this.algorithms.indexOf(algorithmInput) < 0) {
+      throw new Error('未知布局算法：' + algorithmInput);
+    }
+    const algorithm = 'd3-force';
+
     const nodes = (spec.nodes || []).map((node, index) => {
       const fixed = positions.get(node.id);
-      // 初始坐标优先级：positions 里显式钉死的 > 节点自带的 x/y（复用上一版布局）> 阿基米德螺旋
+      // 初始坐标优先级：positions 里显式钉死 > 节点自带的 x/y（复用上一版布局）> 阿基米德螺旋
       const hasOwn = Number.isFinite(node.x) && Number.isFinite(node.y);
       const x = fixed ? fixed.x : (hasOwn ? node.x : width / 2 + Math.cos(index * 2.399) * (120 + index * 4) * scale);
       const y = fixed ? fixed.y : (hasOwn ? node.y : height / 2 + Math.sin(index * 2.399) * (90 + index * 3) * scale);
@@ -102,27 +150,40 @@ var ZoteroGraphForce = {
         vx: 0,
         vy: 0,
         pinned,
-        // 钉死节点每一轮都被写回 fx/fy，没给值就会变成 undefined
-        fx: pinned ? x : node.fx,
-        fy: pinned ? y : node.fy
+        r: this.radiusFor(node, spec.radii, cfg),
+        // 钉死节点用 fx/fy 锁住；自由节点显式置 null，避免旧字段把节点意外钉住
+        fx: pinned ? x : null,
+        fy: pinned ? y : null
       });
     });
     const byID = new Map(nodes.map(node => [node.id, node]));
-    const edges = (spec.edges || []).map(edge => Object.assign({}, edge, {
-      original: edge,
-      a: byID.get(edge.source),
-      b: byID.get(edge.target)
-    })).filter(edge => edge.a && edge.b);
-
-    let algorithm = spec.algorithm || 'auto';
-    if (algorithm === 'auto') {
-      algorithm = nodes.length > cfg.barnesHutAbove ? 'barnes-hut' : 'exact';
+    const edges = [];
+    const links = [];
+    for (const edge of (spec.edges || [])) {
+      const a = byID.get(edge.source);
+      const b = byID.get(edge.target);
+      // 缺失端点的边忽略，不能让整图崩
+      if (!a || !b) continue;
+      edges.push(Object.assign({}, edge, { original: edge, a, b }));
+      // d3 forceLink 初始化时会把 link.source / link.target 改写成节点对象；
+      // 边副本的 source/target 必须保持字符串 ID（选中、导出、方向箭头都靠它），
+      // 所以给 d3 单独一份 link 对象。
+      links.push({ source: a, target: b, sim: edge.sim || 0 });
     }
-    if (this.algorithms.indexOf(algorithm) < 0) {
-      throw new Error('未知布局算法：' + algorithm);
-    }
 
-    return {
+    const simulation = d3.forceSimulation(nodes);
+    // 立刻停掉 d3 自带的 timer：调度权归调用方，避免后台空转与双时钟
+    simulation.stop();
+    simulation.randomSource(this.makeRandom(1));
+    simulation.alpha(cfg.alphaStart);
+    simulation.alphaMin(cfg.alphaMin);
+    // d3 的 alphaDecay 是「每 tick 损失比例」，旧配置是保留系数
+    simulation.alphaDecay(1 - cfg.alphaDecay);
+    simulation.alphaTarget(0);
+    // d3 内部保存的是 velocityDecay = 1 - 入参（乘在速度上的保留系数是入参的补）
+    simulation.velocityDecay(1 - cfg.damping);
+
+    const layout = {
       nodes,
       edges,
       width,
@@ -131,13 +192,70 @@ var ZoteroGraphForce = {
       params,
       config: cfg,
       algorithm,
-      alpha: cfg.alphaStart,
       quiet: 0,
       iterations: 0,
       dragging: false,
-      // 统计用：最近一轮最大位移与最后一次 tick 的耗时由调用方填
-      lastMoved: 0
+      lastMoved: 0,
+      _wasDragging: false,
+      _dragPulse: false,
+      _prevX: new Float64Array(nodes.length),
+      _prevY: new Float64Array(nodes.length)
     };
+
+    const effective = this.effectiveParams(layout);
+    const charge = d3.forceManyBody()
+      .strength(effective.charge)
+      .theta(cfg.theta)
+      .distanceMin(1)
+      .distanceMax(effective.distanceMax);
+    const link = d3.forceLink(links)
+      .id(link => link.id)
+      .distance(item => effective.linkDistance * (1 - 0.6 * (item.sim || 0)))
+      .strength(effective.attraction);
+    const collide = d3.forceCollide()
+      .radius(node => {
+        const radius = Number.isFinite(node.r) ? node.r : cfg.defaultRadius;
+        return radius + cfg.collideGap / 2;
+      })
+      .strength(cfg.collideStrength)
+      .iterations(cfg.collideIterations);
+    const fx = d3.forceX(width / 2).strength(effective.gravity);
+    const fy = d3.forceY(height / 2).strength(effective.gravity);
+
+    simulation
+      .force('charge', charge)
+      .force('link', link)
+      .force('x', fx)
+      .force('y', fy)
+      .force('collide', collide);
+
+    layout._d3 = { simulation, charge, link, collide, fx, fy };
+    layout._paramSig = this.paramSignature(effective);
+
+    // 对外仍以 layout.alpha / layout.alphaTarget 读写，背后直通 d3 simulation
+    Object.defineProperty(layout, 'alpha', {
+      enumerable: true,
+      configurable: true,
+      get() { return simulation.alpha(); },
+      set(value) { simulation.alpha(Number(value)); }
+    });
+    Object.defineProperty(layout, 'alphaTarget', {
+      enumerable: true,
+      configurable: true,
+      get() { return simulation.alphaTarget(); },
+      set(value) { simulation.alphaTarget(Number(value)); }
+    });
+    return layout;
+  },
+
+  /** 节点半径：优先节点自带 r，其次 spec.radii，最后兜底默认值 */
+  radiusFor(node, radii, cfg) {
+    if (Number.isFinite(node.r) && node.r > 0) return node.r;
+    if (radii) {
+      const value = typeof radii.get === 'function' ? radii.get(node.id) : radii[node.id];
+      if (Number.isFinite(value) && value > 0) return value;
+    }
+    return cfg.defaultRadius;
   },
 
   normalizePositions(raw) {
@@ -152,284 +270,178 @@ var ZoteroGraphForce = {
     return map;
   },
 
+  /** 固定 LCG：d3 的 jiggle 在节点重合/零向量时取它，避免引入 Math.random 抖动 */
+  makeRandom(seed) {
+    let s = (seed >>> 0) || 1;
+    return function () {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  },
+
   /**
-   * 规模标定后的实际受力参数。
+   * 按规模标定后的实际受力参数。
    *
-   * 为什么需要：连线目标长度是绝对像素值。60 个节点围着种子排一圈，弦长够用；
-   * 300 个节点用同一段弦长就挤成球（实测截图见 bench/shots/exp-link200-300-light.png）。
-   * 所以把「连线长度 ∝ 边长、排斥力 ∝ 边长²、向心引力 ∝ 1/边长」按同一个系数放大，
-   * 平衡态的形状不变、尺度跟着世界走。60 节点档系数为 1，行为与改造前完全一致。
-   *
-   * 界面滑块上的数字仍是「60 节点参考档」下的力，不是放大后的实际值。
+   * 保持改造前的标定口径：连线目标长度 ∝ 边长、排斥力 ∝ 边长²、向心引力 ∝ 1/边长。
+   * 界面滑块上的数字仍是「60 节点参考档」下的手感。
    */
   effectiveParams(sim) {
     const scale = sim.scale || 1;
     const params = sim.params;
+    const cfg = sim.config || this.DEFAULTS;
+    const repulsion = params.repulsion * scale * scale;
+    const linkDistance = params.linkDistance * scale;
     return {
-      repulsion: params.repulsion * scale * scale,
+      repulsion,
       attraction: params.attraction,
-      linkDistance: params.linkDistance * scale,
-      gravity: sim.config.gravity / scale
+      linkDistance,
+      gravity: cfg.gravity / scale,
+      // d3 实际接到的电荷强度（负号=斥力）；单独给出便于单测与文档核对。
+      // 随 scale 线性增长（而不是 repulsion 的 scale²），理由见 DEFAULTS.chargeFactor。
+      charge: -repulsion * cfg.chargeFactor / scale,
+      distanceMax: linkDistance * cfg.distanceMaxFactor
     };
   },
 
-  /** 跑 iterations 轮物理积分；返回这一批里的迭代数与最大位移 */
-  tick(sim, iterations) {
-    const count = Math.max(1, Math.round(iterations || 1));
-    let moved = 0;
-    for (let i = 0; i < count; i++) {
-      moved = this.step(sim);
-      sim.iterations++;
-      if (moved < sim.config.quietMove) sim.quiet++;
-      else sim.quiet = 0;
-    }
-    sim.lastMoved = moved;
-    return { iterations: count, moved };
+  paramSignature(effective) {
+    return [effective.repulsion, effective.attraction, effective.linkDistance,
+      effective.gravity, effective.charge, effective.distanceMax].join('|');
   },
 
-  /** 单轮：斥力 → 引力 → 积分（顺序与改造前一致，浮点结果才能逐位相同） */
-  step(sim) {
-    const alpha = sim.alpha;
-    const params = this.effectiveParams(sim);
-    if (sim.algorithm === 'barnes-hut') {
-      this.repulsionBarnesHut(sim, alpha, params.repulsion);
-    }
-    else {
-      this.repulsionExact(sim, alpha, params.repulsion);
-    }
-    this.attraction(sim, alpha, params);
-    const moved = this.integrate(sim, alpha, params.gravity);
-    sim.alpha *= sim.config.alphaDecay;
-    if (sim.dragging) sim.alpha = Math.max(sim.alpha, sim.config.dragAlphaFloor);
-    return moved;
+  /** 参数按引用生效：只在数值变化时同步 d3 force，不重建 simulation、不重置坐标 */
+  syncParams(sim) {
+    const effective = this.effectiveParams(sim);
+    const sig = this.paramSignature(effective);
+    if (sig === sim._paramSig) return;
+    sim._paramSig = sig;
+    const cfg = sim.config;
+    const d3Forces = sim._d3;
+    d3Forces.charge.strength(effective.charge);
+    d3Forces.charge.distanceMax(effective.distanceMax);
+    // distance/strength 的 setter 会重算内部数组，不改变节点坐标与速度
+    d3Forces.link.distance(item => effective.linkDistance * (1 - 0.6 * (item.sim || 0)));
+    d3Forces.link.strength(effective.attraction);
+    d3Forces.fx.strength(effective.gravity);
+    d3Forces.fy.strength(effective.gravity);
   },
 
-  repulsionExact(sim, alpha, repulsion) {
-    const nodes = sim.nodes;
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        let dist2 = dx * dx + dy * dy;
-        if (dist2 < 1) { dist2 = 1; dx = 0.1; dy = 0.1; }
-        const force = (repulsion * alpha) / dist2;
-        const dist = Math.sqrt(dist2);
-        const fx = (dx / dist) * force;
-        const fy = (dy / dist) * force;
-        a.vx += fx; a.vy += fy;
-        b.vx -= fx; b.vy -= fy;
+  /** 把 pinned 同步成 d3 认的 fx/fy；pinned 是唯一真相，避免旧 fx 残留钉住节点 */
+  syncPins(sim) {
+    for (const node of sim.nodes) {
+      if (node.pinned) {
+        if (node.fx == null) node.fx = node.x;
+        if (node.fy == null) node.fy = node.y;
+      }
+      else {
+        node.fx = null;
+        node.fy = null;
       }
     }
+  },
+
+  nowMs() {
+    if (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') {
+      return performance.now();
+    }
+    return Date.now();
   },
 
   /**
-   * 四叉树近似：远处一簇节点当成一个质心，省掉逐对求和的 O(N²)。
-   * 只对 squarish 的单元做聚合（size/dist < theta），近处的仍然递归到叶子，
-   * 这样相邻节点的斥力精度不受影响 —— 视觉上跟 exact 没有区别。
+   * 指针移动时唤醒拖拽：把 alpha 托到低档并打一个「这一帧在动」的脉冲。
+   * 只托到 dragAlphaFloor（不拉满）；不重建布局、不重置坐标。
    */
-  repulsionBarnesHut(sim, alpha, repulsion) {
-    const nodes = sim.nodes;
-    const root = this.buildTree(nodes);
-    const theta2 = sim.config.theta * sim.config.theta;
-    for (let i = 0; i < nodes.length; i++) {
-      this.applyTree(root, nodes, i, repulsion * alpha, theta2);
-    }
+  wakeDrag(sim) {
+    if (!sim) return;
+    const cfg = sim.config || this.DEFAULTS;
+    sim.alpha = Math.max(sim.alpha, cfg.dragAlphaFloor);
+    sim.quiet = 0;
+    sim._dragPulse = true;
   },
 
-  buildTree(nodes) {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const node of nodes) {
-      if (node.x < minX) minX = node.x;
-      if (node.x > maxX) maxX = node.x;
-      if (node.y < minY) minY = node.y;
-      if (node.y > maxY) maxY = node.y;
-    }
-    if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
-    const size = Math.max(maxX - minX, maxY - minY, 1) * 1.02;
-    const root = {
-      x: (minX + maxX) / 2 - size / 2,
-      y: (minY + maxY) / 2 - size / 2,
-      size,
-      mass: 0,
-      cx: 0,
-      cy: 0,
-      leaf: -1,
-      kids: null
-    };
-    for (let i = 0; i < nodes.length; i++) this.insert(root, i, nodes, 0);
-    this.summarize(root, nodes);
-    return root;
-  },
-
-  insert(cell, index, nodes, depth) {
-    if (cell.leaf === -1 && !cell.kids) {
-      cell.leaf = index;
-      return;
-    }
-    if (cell.leaf !== -1) {
-      // 已经占位的叶子要裂开，把旧节点挪进子单元
-      const existing = cell.leaf;
-      cell.leaf = -1;
-      if (!cell.kids) cell.kids = this.split(cell);
-      this.place(cell, existing, nodes, depth + 1);
-    }
-    this.place(cell, index, nodes, depth + 1);
-  },
-
-  split(cell) {
-    const half = cell.size / 2;
-    const kids = [];
-    for (let k = 0; k < 4; k++) {
-      kids.push({
-        x: cell.x + (k & 1 ? half : 0),
-        y: cell.y + (k & 2 ? half : 0),
-        size: half,
-        mass: 0,
-        cx: 0,
-        cy: 0,
-        leaf: -1,
-        kids: null
-      });
-    }
-    cell.cx = cell.x + cell.size / 2;
-    cell.cy = cell.y + cell.size / 2;
-    return kids;
-  },
-
-  place(cell, index, nodes, depth) {
-    if (!cell.kids) cell.kids = this.split(cell);
-    const node = nodes[index];
-    const quad = (node.x >= cell.cx ? 1 : 0) + (node.y >= cell.cy ? 2 : 0);
-    const kid = cell.kids[quad];
-    // 坐标几乎重合时不再细分，退化成一个多点叶子
-    if (depth > 30 && kid.leaf !== -1) {
-      kid.extra = kid.extra || [];
-      kid.extra.push(index);
-      return;
-    }
-    this.insert(kid, index, nodes, depth + 1);
-  },
-
-  summarize(cell, nodes) {
-    if (cell.leaf !== -1) {
-      const node = nodes[cell.leaf];
-      let mass = 1;
-      let sx = node.x;
-      let sy = node.y;
-      for (const extra of cell.extra || []) {
-        const other = nodes[extra];
-        mass++;
-        sx += other.x;
-        sy += other.y;
-      }
-      cell.mass = mass;
-      cell.cx = sx / mass;
-      cell.cy = sy / mass;
-      return;
-    }
-    if (!cell.kids) { cell.mass = 0; return; }
-    let mass = 0;
-    let sx = 0;
-    let sy = 0;
-    for (const kid of cell.kids) {
-      this.summarize(kid, nodes);
-      if (!kid.mass) continue;
-      mass += kid.mass;
-      sx += kid.cx * kid.mass;
-      sy += kid.cy * kid.mass;
-    }
-    cell.mass = mass;
-    if (mass) {
-      cell.cx = sx / mass;
-      cell.cy = sy / mass;
-    }
-  },
-
-  applyTree(cell, nodes, index, repulsionAlpha, theta2) {
-    if (!cell.mass) return;
-    const node = nodes[index];
-    if (cell.leaf !== -1) {
-      if (cell.leaf === index) return;
-      this.applyPair(node, cell.cx, cell.cy, 1, repulsionAlpha);
-      for (const extra of cell.extra || []) {
-        if (extra === index) continue;
-        this.applyPair(node, nodes[extra].x, nodes[extra].y, 1, repulsionAlpha);
-      }
-      return;
-    }
-    const dx = cell.cx - node.x;
-    const dy = cell.cy - node.y;
-    const dist2 = dx * dx + dy * dy;
-    // 自己所在的那个单元必须继续往下走，否则会把自己算进质心里
-    const contains = node.x >= cell.x && node.x <= cell.x + cell.size
-      && node.y >= cell.y && node.y <= cell.y + cell.size;
-    if (!contains && cell.size * cell.size < theta2 * Math.max(dist2, 1e-9)) {
-      this.applyPair(node, cell.cx, cell.cy, cell.mass, repulsionAlpha);
-      return;
-    }
-    for (const kid of cell.kids) this.applyTree(kid, nodes, index, repulsionAlpha, theta2);
-  },
-
-  applyPair(node, x, y, mass, repulsionAlpha) {
-    let dx = node.x - x;
-    let dy = node.y - y;
-    let dist2 = dx * dx + dy * dy;
-    if (dist2 < 1) { dist2 = 1; dx = 0.1; dy = 0.1; }
-    const force = (repulsionAlpha * mass) / dist2;
-    const dist = Math.sqrt(dist2);
-    node.vx += (dx / dist) * force;
-    node.vy += (dy / dist) * force;
-  },
-
-  attraction(sim, alpha, params) {
-    for (const edge of sim.edges) {
-      const a = edge.a;
-      const b = edge.b;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-      // 相似度越高，目标连线越短：强关联的文献自然靠得近
-      const target = params.linkDistance * (1 - 0.6 * (edge.sim || 0));
-      const force = ((dist - target) / dist) * params.attraction * alpha;
-      const fx = dx * force;
-      const fy = dy * force;
-      a.vx += fx; a.vy += fy;
-      b.vx -= fx; b.vy -= fy;
-    }
-  },
-
-  integrate(sim, alpha, gravity) {
+  /** 跑 iterations 轮物理步进；budgetMs 仅供 UI 限制单帧耗时，不影响步进序列 */
+  tick(sim, iterations, budgetMs) {
+    if (!sim) return { iterations: 0, moved: 0 };
     const cfg = sim.config;
-    const width = sim.width;
-    const height = sim.height;
-    const g = gravity == null ? cfg.gravity : gravity;
+    const count = Math.max(1, Math.round(iterations || 1));
+    const budget = Number.isFinite(budgetMs) ? budgetMs : (cfg.frameBudgetMs || 0);
+    const started = budget > 0 ? this.nowMs() : 0;
+    // 脉冲按「帧」（一次 tick 调用）消费：这一帧内所有步进都保持拖拽低档
+    const pulse = !!sim._dragPulse;
+    sim._dragPulse = false;
+    this.syncPins(sim);
+    this.syncParams(sim);
     let moved = 0;
-    for (const node of sim.nodes) {
+    let ran = 0;
+    for (let i = 0; i < count; i++) {
+      moved = this.step(sim, pulse);
+      sim.iterations++;
+      ran++;
+      if (moved < cfg.quietMove) sim.quiet++;
+      else sim.quiet = 0;
+      if (budget > 0 && i < count - 1 && (this.nowMs() - started) >= budget) break;
+    }
+    sim.lastMoved = moved;
+    return { iterations: ran, moved };
+  },
+
+  /** 单步：d3 力与积分 → 边界夹取 → 量最大位移 */
+  step(sim, dragPulse) {
+    const cfg = sim.config;
+    const nodes = sim.nodes;
+    const d3 = sim._d3;
+    const simulation = d3.simulation;
+    const prevX = sim._prevX;
+    const prevY = sim._prevY;
+    for (let i = 0; i < nodes.length; i++) {
+      prevX[i] = nodes[i].x;
+      prevY[i] = nodes[i].y;
+    }
+
+    if (sim.dragging) {
+      // 脉冲帧：把 alpha 托在低档（每步重置，整帧稳定在 dragAlphaFloor）；
+      // 没脉冲（按住不动）：加速衰减，几轮就到 alphaMin 并靠 shouldStop 停住调度。
+      if (dragPulse || !sim._wasDragging) {
+        simulation.alpha(cfg.dragAlphaFloor);
+      }
+      else {
+        simulation.alpha(simulation.alpha() * cfg.dragIdleDecay);
+      }
+    }
+    simulation.alphaTarget(0);
+    simulation.tick(1);
+
+    const minX = cfg.marginX;
+    const maxX = sim.width - cfg.marginX;
+    const minY = cfg.marginY;
+    const maxY = sim.height - cfg.marginY;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
       if (node.pinned) {
+        // 钉死节点全程不动（即使它被调用方放在边界外）
         node.x = node.fx;
         node.y = node.fy;
         node.vx = 0;
         node.vy = 0;
         continue;
       }
-      node.vx += (width / 2 - node.x) * g * alpha;
-      node.vy += (height / 2 - node.y) * g * alpha;
-      node.vx *= cfg.damping;
-      node.vy *= cfg.damping;
-      node.x = Math.max(cfg.marginX, Math.min(width - cfg.marginX, node.x + node.vx));
-      node.y = Math.max(cfg.marginY, Math.min(height - cfg.marginY, node.y + node.vy));
-      const step = Math.abs(node.vx) + Math.abs(node.vy);
-      if (step > moved) moved = step;
+      if (node.x < minX) { node.x = minX; if (node.vx < 0) node.vx = 0; }
+      else if (node.x > maxX) { node.x = maxX; if (node.vx > 0) node.vx = 0; }
+      if (node.y < minY) { node.y = minY; if (node.vy < 0) node.vy = 0; }
+      else if (node.y > maxY) { node.y = maxY; if (node.vy > 0) node.vy = 0; }
+    }
+    sim._wasDragging = !!sim.dragging;
+
+    let moved = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      const dx = nodes[i].x - prevX[i];
+      const dy = nodes[i].y - prevY[i];
+      const delta = Math.abs(dx) + Math.abs(dy);
+      if (delta > moved) moved = delta;
     }
     return moved;
   },
 
-  /** 收敛判据：alpha 到底，或连续若干轮几乎不动（数值还在动但看不出来） */
+  /** 收敛判据：alpha 到底，或连续若干轮几乎不动（拖拽静止时也能靠它停住调度） */
   shouldStop(sim) {
     if (!sim) return true;
     if (sim.alpha <= sim.config.alphaMin) return true;

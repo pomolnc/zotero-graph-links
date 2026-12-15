@@ -521,7 +521,7 @@ button:focus-visible, input[type="range"]:focus-visible {
 }
 
 #graph { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-#graph.zg-panning { cursor: grabbing; }
+#graph.zg-panning, #graph.zg-dragging-node { cursor: grabbing; }
 
 .zg-status {
   grid-area: status;
@@ -539,6 +539,8 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-edge.path { stroke: var(--zg-node-ok); stroke-width: 3; opacity: 1; }
 
 .zg-node { cursor: pointer; }
+.zg-node.zg-node-dragging { cursor: grabbing; }
+.zg-node.zg-node-dragging circle { stroke: var(--zg-focus); stroke-width: 3; }
 .zg-node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
 .zg-node.seed circle { stroke-width: 4; }
 .zg-node text { fill: var(--zg-fg); font-size: 11px; pointer-events: none; }

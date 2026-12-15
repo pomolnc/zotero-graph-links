@@ -12,7 +12,8 @@
 | `ZoteroGraphS2` | `modules/semantic-scholar.js` | 服务层（备用数据源） |
 | `ZoteroGraphSimilarity` | `modules/similarity.js` | 服务层（纯函数） |
 | `ZoteroGraphLayout` | `modules/graph-layout.js` | 视图层（纯函数：几何/截断/样式，条目面板用） |
-| `ZoteroGraphForce` | `modules/force-layout.js` | 视图层（纯函数：力导向布局坐标，图谱窗口用） |
+| `ZoteroGraphForce` | `modules/force-layout.js` | 视图层（力导向适配层：坐标/调度/拖拽 alpha，图谱窗口用；受力由 vendored d3-force 提供） |
+| `ZoteroGraphD3Force` | `modules/d3-force.bundle.js` | 第三方引擎（d3-force@3.0.1 经典 IIFE，`npm run vendor:d3` 生成，勿手改） |
 | `ZoteroGraphIdentity` | `modules/identity.js` | 服务层（本地库） |
 | `ZoteroGraphRelations` | `modules/relations.js` | 持久层 |
 | `ZoteroGraphCache` | `modules/cache.js` | 持久层 |
@@ -26,14 +27,16 @@ bootstrap ──> core-registry.publish ──> Zotero.__zoteroGraph
 graph-boot ─> core-registry.bind   ──> 图谱窗口 window（同一批引用）
 main.js ──> item-pane ──> cache, identity, openalex, relations, graph-layout
 graph-ui ─> cache, identity, openalex, s2, similarity, force-layout, relations
+force-layout ─> d3-force.bundle（全局 ZoteroGraphD3Force，经典脚本）
 openalex ─> cache
 s2       ─> cache, identity
-similarity, force-layout, relations ─> 无业务依赖
+similarity, relations, d3-force.bundle ─> 无业务依赖
 ```
 
-`graph-layout.js` 与 `force-layout.js` 名字像但职责不相交：前者算**条目面板小图**的几何与截断（板块内 120 次 FR 松弛），后者算**图谱窗口**的力导向主循环（含四叉树近似与按规模标定）。放着不动是因为拆开的动机不同——一个是"中文截断要用断言保护"，另一个是"布局与绘制必须能分开量性能"。
+`graph-layout.js` 与 `force-layout.js` 名字像但职责不相交：前者算**条目面板小图**的几何与截断（板块内 120 次 FR 松弛），后者算**图谱窗口**的力导向主循环（0.5.0 起为 d3-force 适配层：初始坐标/钉死/边界/按规模标定/调度/拖拽 alpha，含四叉树近似由 d3 内部完成）。放着不动是因为拆开的动机不同——一个是"中文截断要用断言保护"，另一个是"布局与绘制必须能分开量性能"。
+`d3-force.bundle.js` 是随 xpi 分发的第三方产物（ISC，许可证文本 `modules/d3-force.LICENSE.txt`），加载顺序在 `bootstrap.js` 里排在 `force-layout.js` 之前；`node --test` 的 vm 上下文同样先加载它并补 `Float64Array`/定时器/`performance` 桩。
 
-无环。零 Zotero 依赖的模块（`similarity.js`、`force-layout.js`、`identity.js`、`graph-layout.js`、`core-registry.js`）能在 `node --test` 下裸跑；
+无环。零 Zotero 依赖的模块（`similarity.js`、`force-layout.js`、`identity.js`、`graph-layout.js`、`core-registry.js`、`d3-force.bundle.js`）能在 `node --test` 下裸跑；
 `item-pane.js` 依赖 DOM，用 `tests/helpers/pane-harness.mjs` 的桩 DOM 也能测，不需要开 Zotero。
 
 ## 加载规则（2026-12 起）

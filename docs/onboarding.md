@@ -6,20 +6,30 @@
 
 | 依赖 | 版本 / 说明 |
 |---|---|
-| Zotero | 10.0.x（当前验证 10.0.6）；9 及以下不支持 |
-| Node.js | 18+（`node --test` 需要）；仅用于单测，不参与打包 |
+| Zotero | 10.0.x（当前验证 10.0.8）；9 及以下不支持 |
+| Node.js | 18+（`node --test` 需要）；仅用于单测与 bench，不参与插件运行时打包 |
 | Python | 3.9+；用于 `scripts/build.py`、截图脚本、离线验证 |
 | 系统 | 截图/点击脚本仅 Windows（`ctypes` + user32/gdi32） |
 
-无需 `npm install`：项目没有第三方依赖。
+日常开发无需 `npm install`：`modules/d3-force.bundle.js` 已提交在仓库，测试/打包不读 `node_modules`。只有升级 vendored d3-force 或审计重建时才需要 `npm install && npm run vendor:d3`（`package.json` 的 `devDependencies` 固定 `d3-force@3.0.1`、`esbuild@0.25.5`；产物与 `modules/d3-force.LICENSE.txt` 一并提交）。
 
 ## 2. 前 5 分钟
 
 ```bash
 cd zotero-graph
-npm test            # 期望 12/12 通过
+npm test            # 期望 194/194 通过
 npm run build       # 产出 build/zotero-graph-<version>.xpi
 sh scripts/deploy.sh
+```
+
+性能/拖拽验证（无头 Edge，不需要 Zotero）：
+
+```bash
+node bench/run-browser.mjs --label=d3          # 收敛/帧率/内存 + 四档浅深截图 + 导出 SVG
+node bench/run-browser.mjs --diag --label=diag-d3   # 力循环 vs 非力循环拆账
+node bench/run-modes.mjs --sizes=300 --label=modes  # 确定性布局（带截图）
+node bench/drag-test.mjs --size=300            # 拖拽专项：按住/绕圈/松手三态 + 数字
+node bench/run-overview.mjs                    # 总览构图/布局耗时（纯 node）
 ```
 
 `deploy.sh` 做三件事：打包 → 解析本机 profile → 覆盖 xpi 并报告插件状态。
@@ -78,6 +88,8 @@ zotero -ZoteroDebugText -jsdebugger      # 若该构建含 devtools
 | `dialog boot: failed:` | 弹窗引导失败（原因同时写在窗口 `#bootStatus`） |
 | `build clicked` → `seed=` → `neighborhood candidates=` → `graph nodes=… edges=…` | 生成流程 |
 | `Zotero Graph Links UI error:` | 渲染异常 |
+| `makeLayout failed: 力导向引擎未加载：缺少 modules/d3-force.bundle.js…` | 缺 d3 bundle（窗口同时显示「布局初始化失败」横幅）；重装/重打包即可 |
+| `layout converged in …ms, frames=…, iterations=…, algorithm=d3-force` | 力导向收敛日志（调试输出可用 `Zotero.Debug.setStore(true)` 后读 `getConsoleViewerOutput()`） |
 
 各关键字的含义与处理见 [`troubleshooting.md`](troubleshooting.md#f)。
 
@@ -102,6 +114,23 @@ python scripts/click.py 400 166                     # 在客户区坐标点一�
 ```
 
 配合 `SetCursorPos` + `mouse_event` 完成"选中条目 → 右键 → 点菜单项"的真机链路，避免只靠单测臆测 UI。
+
+### 6.1 在 Zotero 里执行 JS 读状态（0.5.0 新增）
+
+`scripts/run_js_real.py` 把一段 JS 送进「工具 → 开发者 → 执行 JavaScript」对话框（Ctrl+R 执行），
+用于读 `Zotero.__zoteroGraph` 槽位、`Services.console.getMessageArray()`、`Zotero.Debug.getConsoleViewerOutput()`：
+
+```bash
+python scripts/run_js_real.py build/rjs.js         # 对话框须已手工打开
+python scripts/run_js_real.py build/rjs.js --check # 勾选「作为异步函数执行」（脚本里用 await 时）
+```
+
+- 脚本会先 `AttachThreadInput` + `SetForegroundWindow` 抢焦点并核对 `GetForegroundWindow()`，
+  抢不到直接退出（不盲打）；输出脚本用 `Zotero.File.putContentsAsync` 落盘到 `build/` 再读。
+- 菜单路径坐标会随主窗位置漂移；先把主窗挪到屏幕内（`scripts/move.py`）并确认前置的是 Zotero，
+  再点 工具 → 开发者 → 执行 JavaScript。
+- 插件对象在插件作用域，不在主窗：读 `Zotero.__zoteroGraph.modules.force`，而不是
+  `Zotero.getMainWindow().ZoteroGraphForce`。
 
 ## 7. 离线验证（隔离 Zotero）
 

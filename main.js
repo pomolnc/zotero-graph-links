@@ -207,8 +207,17 @@ var ZoteroGraph = {
   resolveCollection(window) {
     try {
       const pane = window && window.ZoteroPane;
-      if (!pane || typeof pane.getSelectedCollection !== 'function') return null;
-      const collection = pane.getSelectedCollection();
+      if (!pane) return null;
+      let collection = null;
+      // Zotero 10 移除了单数 getSelectedCollection()：调用它即使被 try/catch 兜住，
+      // 宿主也会往控制台记一条 JS Error。优先走复数的 getSelectedCollections()。
+      if (typeof pane.getSelectedCollections === 'function') {
+        const list = pane.getSelectedCollections();
+        collection = (list && list.length) ? list[0] : null;
+      }
+      else if (typeof pane.getSelectedCollection === 'function') {
+        collection = pane.getSelectedCollection();
+      }
       if (!collection || !Number.isInteger(collection.id)) return null;
       return {
         id: collection.id,

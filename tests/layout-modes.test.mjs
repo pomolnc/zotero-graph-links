@@ -18,14 +18,25 @@ import { fileURLToPath } from 'node:url';
 
 const modesFile = fileURLToPath(new URL('../modules/layout-modes.js', import.meta.url));
 const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
+const bundleFile = fileURLToPath(new URL('../modules/d3-force.bundle.js', import.meta.url));
 const dataFile = fileURLToPath(new URL('../bench/datasets.js', import.meta.url));
 
 const TOLERANCE = 1e-9;
 
 function load() {
-  const context = { console };
+  const context = {
+    console, Math, Date, Map, Set, Number, String, Object, Array, JSON, Float64Array,
+    Infinity, NaN, isFinite, parseInt, parseFloat,
+    // forceSimulation() 构造时会启 d3-timer（适配层随即 stop）；给桩，仍不提供 document/window
+    setTimeout() { return 0; },
+    clearTimeout() {},
+    setInterval() { return 0; },
+    clearInterval() {},
+    performance: { now: () => Date.now() }
+  };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(dataFile, 'utf8'), context, { filename: dataFile });
+  vm.runInContext(fs.readFileSync(bundleFile, 'utf8'), context, { filename: bundleFile });
   vm.runInContext(fs.readFileSync(forceFile, 'utf8'), context, { filename: forceFile });
   vm.runInContext(fs.readFileSync(modesFile, 'utf8'), context, { filename: modesFile });
   return {

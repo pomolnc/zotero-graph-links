@@ -7,9 +7,9 @@
 | 项 | 值 |
 |---|---|
 | 名称 | Zotero Graph Links（插件 ID `zotero-graph@example.com`） |
-| 版本 | `0.1.0`（`manifest.json` / `package.json` / `update.json` 三处需同步） |
+| 版本 | `0.5.0`（`manifest.json` / `package.json` / `update.json` 三处需同步） |
 | 形态 | Zotero 10 **bootstrapped** 插件，`manifest_version: 2`，非 overlay |
-| 技术栈 | 纯 JS（无模块系统、无打包器）+ XHTML + CSS + Fluent(FTL)，Python 仅用于打包/截图脚本 |
+| 技术栈 | 纯 JS（无模块系统、无运行时打包器）+ XHTML + CSS + Fluent(FTL)；唯一第三方运行时依赖是随包分发的 `modules/d3-force.bundle.js`（esbuild 产物提交在仓库，`npm run vendor:d3` 重建，ISC）；Python 仅用于打包/截图脚本 |
 | 定位 | 以 Zotero 条目为种子，拉取参考文献/施引文献，算近似共引与文献耦合，出力导向关系图谱，并标注"库内 / 疑似 / 未收录" |
 | 宿主 | Zotero **10.0.x**（Firefox 140 ESR），开发与验证在 Windows + Zotero 10.0.6 |
 
@@ -19,7 +19,8 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 189/189） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 194/194） |
+| 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
@@ -49,7 +50,9 @@
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
 | `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
 | `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、倒排索引构图、最短路径 | 网络 IO |
-| `modules/force-layout.js` | `ZoteroGraphForce`：力导向坐标计算（exact + 四叉树近似、按规模标定），零 DOM | 绘制与交互 |
+| `modules/force-layout.js` | `ZoteroGraphForce`：力导向适配层（初始坐标/钉死/边界/按规模标定/手动 tick 调度/拖拽 alpha/碰撞参数），受力由 d3-force 提供，零 DOM | 绘制与交互 |
+| `modules/d3-force.bundle.js` | 第三方产物：d3-force@3.0.1 + d3-quadtree/d3-dispatch/d3-timer 打成经典 IIFE，全局 `ZoteroGraphD3Force`；许可证内嵌 banner 并另附 `d3-force.LICENSE.txt`；**勿手改**，用 `npm run vendor:d3` 重建 | 业务逻辑 |
+| `modules/d3-force.LICENSE.txt` | 上述四包 ISC 许可证全文，随 xpi 分发 | — |
 | `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状/时间轴两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
 | `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则、孤立环带），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目 | 图谱布局 |

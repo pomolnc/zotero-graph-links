@@ -1,11 +1,13 @@
 /**
  * 力导向布局模块（modules/force-layout.js）的单元测试。
  *
- * 三层保证：
- * 1. 60 节点档与改造前**逐位一致** —— 黄金样本由改造前的 content/graph.js#makeLayout 生成
- *    （bench/dump-golden.mjs，数据集 bench/datasets.js makeGraph(60)）。
- * 2. 确定性 —— 同输入两次结果完全相同（放射状/时间轴视图要复用这个接口，必须可复现）。
- * 3. 四叉树近似 —— 与逐对精确解比，速度场误差在可接受范围内，且自己所在单元不被算进质心。
+ * 引擎是随包分发的 d3-force v3（modules/d3-force.bundle.js），模块本身是适配层。
+ * 四层保证：
+ * 1. 60 节点档 277 轮与黄金样本**逐位一致** —— 样本由 bench/dump-golden.mjs 用新引擎
+ *    重录（2026-12 引擎迁移；旧样本是旧 1/r² 精确斥力的轨迹，已无约束力）。
+ * 2. 确定性 —— 同输入两次结果完全相同，初始坐标只由索引与输入决定，d3 随机源固定为 LCG。
+ * 3. 力模型要素 —— 钉死、边界、碰撞间隙、缺失端点、参数按引用生效、规模标定。
+ * 4. 拖拽 —— 拖拽期间 alpha 稳态在低档，松手后归零并很快停止。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,32 +15,39 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+const bundleFile = fileURLToPath(new URL('../modules/d3-force.bundle.js', import.meta.url));
 const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
 const dataFile = fileURLToPath(new URL('../bench/datasets.js', import.meta.url));
 const goldenFile = fileURLToPath(new URL('./fixtures/force-60-t277.json', import.meta.url));
 
-function load() {
-  const context = { console };
+function load(withEngine = true) {
+  const context = {
+    console, Math, Date, Map, Set, Number, String, Object, Array, JSON, Float64Array,
+    Infinity, NaN, isFinite, parseInt, parseFloat,
+    // forceSimulation() 构造时会启 d3-timer，适配层随即 stop()；给桩避免 vm 里缺全局
+    setTimeout() { return 0; },
+    clearTimeout() {},
+    setInterval() { return 0; },
+    clearInterval() {},
+    performance: { now: () => Date.now() }
+  };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(dataFile, 'utf8'), context, { filename: dataFile });
+  if (withEngine) {
+    vm.runInContext(fs.readFileSync(bundleFile, 'utf8'), context, { filename: bundleFile });
+  }
   vm.runInContext(fs.readFileSync(forceFile, 'utf8'), context, { filename: forceFile });
-  return { Force: context.ZoteroGraphForce, Bench: context.ZoteroGraphBenchData };
+  return { Force: context.ZoteroGraphForce, Bench: context.ZoteroGraphBenchData, context };
 }
 
 const cached = load();
 const golden = JSON.parse(fs.readFileSync(goldenFile, 'utf8'));
+const round = value => {
+  const rounded = Number(value.toFixed(4));
+  return rounded === 0 ? 0 : rounded; // 归一化 -0：JSON 存成 0，严格相等也要一致
+};
 
-const create60 = (Force, Bench) => Force.create({
-  nodes: Bench.makeGraph(60).nodes,
-  edges: Bench.makeGraph(60).edges,
-  width: 800,
-  height: 600,
-  params: Object.assign({}, golden.force)
-});
-
-const round = value => Number(value.toFixed(4));
-
-test('60 节点档与改造前 makeLayout 逐位一致', () => {
+test('60 节点档 277 轮与重录后的黄金轨迹逐位一致（d3-force 引擎）', () => {
   const { Force, Bench } = cached;
   const graph = Bench.makeGraph(60);
   const sim = Force.create({
@@ -50,6 +59,8 @@ test('60 节点档与改造前 makeLayout 逐位一致', () => {
   });
   assert.equal(sim.width, golden.width);
   assert.equal(sim.height, golden.height);
+  assert.equal(sim.algorithm, 'd3-force');
+  assert.equal(Force.ENGINE, golden.engine);
 
   let mark = 0;
   for (let i = 0; i <= 277; i++) {
@@ -99,6 +110,7 @@ test('接受的初始坐标被原样采用，钉死的节点全程不动', () =>
   assert.equal(pinned.x, 123.5);
   assert.equal(pinned.y, 456.25);
   assert.equal(pinned.pinned, true);
+  assert.equal(pinned.fx, 123.5);
   assert.equal(seeded.x, 210);
   assert.equal(seeded.y, 90);
   assert.equal(seeded.pinned, false);
@@ -120,57 +132,121 @@ test('模型空间随节点数放大，60 节点档保持 800×600', () => {
   assert.ok(medium.width / medium.height > 1.3 && medium.width / medium.height < 1.35);
 });
 
-test('超过阈值自动改用四叉树，阈值以下仍是逐对精确解', () => {
+test('算法别名统一落到 d3-force，未知算法明确报错', () => {
   const { Force, Bench } = cached;
-  const small = Bench.makeGraph(300);
-  const big = Bench.makeGraph(500);
-  assert.equal(Force.create({ nodes: small.nodes, edges: small.edges }).algorithm, 'exact');
-  assert.equal(Force.create({ nodes: big.nodes, edges: big.edges }).algorithm, 'barnes-hut');
+  const graph = Bench.makeGraph(30);
+  for (const algorithm of ['auto', 'd3', 'd3-force', undefined]) {
+    const sim = Force.create({ nodes: graph.nodes, edges: graph.edges, algorithm });
+    assert.equal(sim.algorithm, 'd3-force', '算法别名 ' + algorithm + ' 应落到 d3-force');
+  }
   assert.throws(() => Force.create({ nodes: [], edges: [], algorithm: 'nope' }), /未知布局算法/);
 });
 
-test('四叉树近似与逐对精确解的力场误差在 10% 以内', () => {
-  const { Force, Bench } = cached;
-  const graph = Bench.makeGraph(200);
-  const make = algorithm => Force.create({
-    nodes: graph.nodes, edges: graph.edges,
-    width: 1460, height: 1100, algorithm
-  });
-  const exact = make('exact');
-  const approx = make('barnes-hut');
-  // 只跑斥力：同一起点各走一轮，比较速度场
-  Force.repulsionExact(exact, 1, 2600);
-  Force.repulsionBarnesHut(approx, 1, 2600);
-
-  let worst = 0;
-  let sum = 0;
-  for (let i = 0; i < exact.nodes.length; i++) {
-    const a = exact.nodes[i];
-    const b = approx.nodes[i];
-    const ref = Math.hypot(a.vx, a.vy);
-    if (ref < 1e-6) continue;
-    const err = Math.hypot(a.vx - b.vx, a.vy - b.vy) / ref;
-    sum += err;
-    if (err > worst) worst = err;
-  }
-  const mean = sum / exact.nodes.length;
-  assert.ok(mean < 0.1, '平均误差 ' + (mean * 100).toFixed(1) + '% 过大');
-  assert.ok(worst < 0.6, '最大误差 ' + (worst * 100).toFixed(1) + '% 过大');
+test('缺少随包引擎时明确抛错，不静默降级', () => {
+  const bare = load(false);
+  assert.equal(bare.Force.available(), false);
+  assert.throws(
+    () => bare.Force.create({ nodes: [{ id: 'a' }], edges: [] }),
+    /力导向引擎未加载.*d3-force\.bundle\.js/
+  );
 });
 
-test('四叉树不会把节点自己算进所在单元的质心', () => {
+test('布局节点保留源节点引用与半径表，不写回原始节点和边', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(60);
+  const before = JSON.stringify({ nodes: graph.nodes, edges: graph.edges });
+  const radii = new Map(graph.nodes.map((node, i) => [node.id, 7 + (i % 9)]));
+  const sim = Force.create({ nodes: graph.nodes, edges: graph.edges, radii });
+  Force.tick(sim, 30);
+
+  assert.equal(JSON.stringify({ nodes: graph.nodes, edges: graph.edges }), before,
+    '布局不得把 x/y/r/pinned 等运行字段写回原始 graph 数据');
+  assert.equal(sim.nodes.length, graph.nodes.length);
+  assert.equal(sim.edges.length, graph.edges.length);
+  for (let i = 0; i < sim.nodes.length; i++) {
+    const node = sim.nodes[i];
+    assert.equal(node.source, graph.nodes[i]);
+    assert.equal(node.id, graph.nodes[i].id);
+    assert.equal(node.r, radii.get(node.id));
+    assert.equal(typeof node.x, 'number');
+    assert.equal(typeof node.pinned, 'boolean');
+  }
+  // d3 forceLink 会把 link.source/target 改写成节点对象；边副本必须仍是字符串 ID
+  for (const edge of sim.edges) {
+    assert.equal(typeof edge.source, 'string');
+    assert.equal(typeof edge.target, 'string');
+    assert.equal(edge.source, edge.original.source);
+    assert.equal(edge.target, edge.original.target);
+    assert.equal(edge.a.id, edge.source);
+    assert.equal(edge.b.id, edge.target);
+  }
+});
+
+test('边端点缺失时忽略该边、不崩，方向与端点保持一致', () => {
   const { Force } = cached;
-  // 两个点相距极远：若把自身算进质心，远处那个点会受到一个反向的自斥力
-  const nodes = [
-    { id: 'a', x: 0, y: 0 },
-    { id: 'b', x: 1, y: 0 },
-    { id: 'c', x: 5000, y: 0 }
+  const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const edges = [
+    { source: 'a', target: 'b', sim: 0.5, kind: 'seed' },
+    { source: 'a', target: 'ghost', sim: 0.2 },
+    { source: 'missing', target: 'b', sim: 0.2 },
+    { source: 'b', target: 'c', sim: 0.1 }
   ];
-  const sim = Force.create({ nodes, edges: [], width: 800, height: 600, algorithm: 'barnes-hut' });
-  Force.repulsionBarnesHut(sim, 1, 2600);
-  const c = sim.nodes.find(n => n.id === 'c');
-  assert.ok(c.vx > 0, '远端节点的合力应当指向其它节点（被推开），实际 vx=' + c.vx);
-  assert.ok(Math.abs(c.vy) < 1e-9);
+  const sim = Force.create({ nodes, edges });
+  assert.equal(sim.edges.length, 2);
+  assert.equal(sim.edges[0].source, 'a');
+  assert.equal(sim.edges[0].target, 'b');
+  assert.equal(sim.edges[1].source, 'b');
+  assert.equal(sim.edges[1].target, 'c');
+
+  Force.tick(sim, 40);
+  for (const node of sim.nodes) {
+    assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y), '缺失端点导致 ' + node.id + ' 坐标非法');
+  }
+});
+
+test('碰撞按节点半径加固定间隙把节点推开，收敛后不重叠', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(60);
+  const radii = new Map(graph.nodes.map((node, i) => [node.id, node.relation === 'seed' ? 25 : 8 + (i % 5)]));
+  const sim = Force.create({ nodes: graph.nodes, edges: graph.edges, radii });
+  Force.tick(sim, 200);
+
+  let tightestGap = Infinity;
+  for (let i = 0; i < sim.nodes.length; i++) {
+    for (let j = i + 1; j < sim.nodes.length; j++) {
+      const a = sim.nodes[i];
+      const b = sim.nodes[j];
+      const gap = Math.hypot(a.x - b.x, a.y - b.y) - (a.r + b.r);
+      if (gap < tightestGap) tightestGap = gap;
+    }
+  }
+  const collideGap = Force.DEFAULTS.collideGap;
+  assert.ok(tightestGap >= collideGap - 1,
+    '存在重叠或间隙不足：最小间隙 ' + tightestGap.toFixed(2) + 'px（目标 ' + collideGap + 'px）');
+});
+
+test('自由节点不越出模型边界，钉死节点即使越界也保持不动', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(120);
+  const pinnedId = graph.nodes[5].id;
+  const sim = Force.create({
+    nodes: graph.nodes,
+    edges: graph.edges,
+    positions: { [pinnedId]: { x: -50, y: -20, pinned: true } }
+  });
+  for (let i = 0; i < 120; i++) {
+    Force.tick(sim, 1);
+    for (const node of sim.nodes) {
+      if (node.pinned) continue;
+      assert.ok(node.x >= Force.DEFAULTS.marginX - 1e-6 && node.x <= sim.width - Force.DEFAULTS.marginX + 1e-6,
+        node.id + ' 的 x=' + node.x + ' 越出模型边界');
+      assert.ok(node.y >= Force.DEFAULTS.marginY - 1e-6 && node.y <= sim.height - Force.DEFAULTS.marginY + 1e-6,
+        node.id + ' 的 y=' + node.y + ' 越出模型边界');
+    }
+  }
+  const pinned = sim.nodes.find(n => n.id === pinnedId);
+  assert.equal(pinned.x, -50);
+  assert.equal(pinned.y, -20);
 });
 
 test('连续几轮几乎不动就收敛，不必等 alpha 衰减到 0.02', () => {
@@ -189,7 +265,7 @@ test('连续几轮几乎不动就收敛，不必等 alpha 衰减到 0.02', () =>
   assert.ok(sim.alpha > 0.02, '这次是靠"不动"收敛的，不是靠 alpha');
 });
 
-test('力参数按引用持有：改参数立即影响下一轮', () => {
+test('力参数按引用持有：改参数立即影响下一轮，不重建布局', () => {
   const { Force, Bench } = cached;
   const graph = Bench.makeGraph(60);
   const params = { repulsion: 2600, attraction: 0.025, linkDistance: 200 };
@@ -198,11 +274,15 @@ test('力参数按引用持有：改参数立即影响下一轮', () => {
     nodes: graph.nodes, edges: graph.edges,
     params: { repulsion: 2600, attraction: 0.025, linkDistance: 200 }
   });
+  assert.equal(a.params, params);
   Force.tick(a, 2);
   Force.tick(b, 2);
+  const beforeCharge = Force.effectiveParams(b).charge;
   b.params.repulsion = 8000;
   Force.tick(a, 2);
   Force.tick(b, 2);
+  assert.equal(Force.effectiveParams(b).charge, beforeCharge * (8000 / 2600));
+  assert.ok(b.alpha > 0, '改参数不应重建或重置 simulation');
   const spread = sim => {
     const xs = sim.nodes.map(n => n.x);
     return Math.max(...xs) - Math.min(...xs);
@@ -210,7 +290,7 @@ test('力参数按引用持有：改参数立即影响下一轮', () => {
   assert.ok(spread(b) > spread(a), '加大排斥力应当把图推开');
 });
 
-test('力参数按规模标定：60 节点档原样，300 节点档按 sqrt(N/60) 放大', () => {
+test('力参数按规模标定：斥力 ∝ scale²、连线距离 ∝ scale、电荷 ∝ scale、引力 ∝ 1/scale', () => {
   const { Force } = cached;
   const params = { repulsion: 2600, attraction: 0.025, linkDistance: 200 };
 
@@ -221,6 +301,7 @@ test('力参数按规模标定：60 节点档原样，300 节点档按 sqrt(N/60
   assert.equal(same.repulsion, 2600);
   assert.equal(same.linkDistance, 200);
   assert.equal(same.attraction, 0.025);
+  assert.ok(Math.abs(same.charge - (-2600 * Force.DEFAULTS.chargeFactor)) < 1e-9);
 
   const big = Force.create({
     nodes: Array.from({ length: 300 }, (_, i) => ({ id: 'n' + i })),
@@ -232,6 +313,73 @@ test('力参数按规模标定：60 节点档原样，300 节点档按 sqrt(N/60
   const scaled = Force.effectiveParams(big);
   assert.equal(scaled.linkDistance, 200 * scale);
   assert.equal(scaled.repulsion, 2600 * scale * scale);
+  // d3 电荷是 1/r 力，只随 scale 线性增长（旧 1/r² 力才随 scale²）
+  assert.ok(Math.abs(scaled.charge - (-2600 * scale * Force.DEFAULTS.chargeFactor)) < 1e-9);
+  assert.equal(scaled.distanceMax, scaled.linkDistance * Force.DEFAULTS.distanceMaxFactor);
   // 向心引力反向缩放，否则大图会被拉回中心压成球
   assert.ok(Math.abs(scaled.gravity - Force.DEFAULTS.gravity / scale) < 1e-12);
+});
+
+test('拖拽期间 alpha 稳定在低档，按住不动很快安静，松手后归零并很快停止', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(60);
+  const sim = Force.create({ nodes: graph.nodes, edges: graph.edges });
+  Force.tick(sim, 10);
+  const floor = Force.DEFAULTS.dragAlphaFloor;
+  assert.ok(floor < 0.1, '拖拽档 alpha 必须明显低于初始值，不能接近满值');
+
+  // 指针每帧都在动：每帧 wakeDrag 打脉冲，按 3 轮/帧推进 20 帧
+  sim.dragging = true;
+  let maxAlpha = 0;
+  let minAlpha = 1;
+  for (let frame = 0; frame < 20; frame++) {
+    Force.wakeDrag(sim);
+    Force.tick(sim, 3);
+    maxAlpha = Math.max(maxAlpha, sim.alpha);
+    minAlpha = Math.min(minAlpha, sim.alpha);
+    assert.ok(sim.alpha <= floor + 1e-9, '拖拽中 alpha 超过低档：' + sim.alpha);
+  }
+  assert.ok(minAlpha >= floor * 0.95, '拖拽中 alpha 不应掉档：' + minAlpha);
+  assert.ok(maxAlpha <= floor + 1e-9, '每次移动不能把 alpha 拉回接近满值');
+  assert.equal(sim.alphaTarget, 0);
+
+  // 按住不动：不再有脉冲，加速冷却到 alphaMin 并停止调度
+  let idleTicks = 0;
+  while (!Force.shouldStop(sim) && idleTicks < 60) {
+    Force.tick(sim, 1);
+    idleTicks++;
+  }
+  assert.equal(Force.shouldStop(sim), true, '按住不动后没有静下来');
+  assert.ok(idleTicks <= 10, '按住不动到静默用了 ' + idleTicks + ' 轮，不够快');
+  assert.ok(sim.alpha <= Force.DEFAULTS.alphaMin);
+
+  // 再动一下：wakeDrag 立即重新唤醒到低档
+  Force.wakeDrag(sim);
+  assert.ok(sim.alpha >= floor - 1e-9);
+  assert.equal(sim.quiet, 0);
+  Force.tick(sim, 2);
+  assert.ok(sim.alpha <= floor + 1e-9 && sim.alpha > Force.DEFAULTS.alphaMin);
+
+  // 松手（从低档开始）：目标 alpha 已归零，自然衰减到 alphaMin 后停
+  sim.dragging = false;
+  sim.alphaTarget = 0;
+  let ticks = 0;
+  while (!Force.shouldStop(sim) && ticks < 200) {
+    Force.tick(sim, 1);
+    ticks++;
+  }
+  assert.equal(Force.shouldStop(sim), true, '松手后没有停下来');
+  assert.ok(ticks <= 60, '松手到静默用了 ' + ticks + ' 轮，过慢');
+  assert.ok(sim.alpha <= Force.DEFAULTS.alphaMin);
+});
+
+test('拖拽按住不动时靠 quiet 判据停住，不空转', () => {
+  const { Force, Bench } = cached;
+  const graph = Bench.makeGraph(60);
+  const positions = Object.fromEntries(graph.nodes.map(n => [n.id, { x: 400, y: 300, pinned: true }]));
+  const sim = Force.create({ nodes: graph.nodes, edges: [], positions });
+  sim.dragging = true;
+  Force.tick(sim, 4);
+  assert.equal(Force.shouldStop(sim), true);
+  assert.ok(sim.alpha > Force.DEFAULTS.alphaMin, '应按 quiet 判据停住，而不是等 alpha 衰到底');
 });

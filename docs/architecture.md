@@ -20,7 +20,8 @@
 ├──────────────────────────────────────────────────────────────┤
 │ 服务层   openalex.js / semantic-scholar.js                    │
 │          similarity.js（构图纯函数）/ identity.js（本地匹配）   │
-│          force-layout.js（力导向纯函数，零 DOM 零 Zotero）        │
+│          force-layout.js（力导向适配层，零 DOM 零 Zotero；受力由            │
+│            d3-force.bundle.js 提供，经典 IIFE 随包分发）                  │
 │          layout-modes.js（放射状/时间轴纯函数，零 DOM 零 Zotero）  │
 ├──────────────────────────────────────────────────────────────┤
 │ 持久层   relations.js（<ProfD>/zotero-graph-relations.json）   │
@@ -94,7 +95,8 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | `openalex.js` | `cache` | `graph.js`、`item-pane.js` |
 | `semantic-scholar.js` | `cache`、`identity` | `graph.js` |
 | `similarity.js` | 无（纯函数） | `graph.js`、`tests/`、`bench/` |
-| `force-layout.js` | 无（纯函数，零 DOM 零 Zotero） | `graph.js`、`bench/` |
+| `force-layout.js` | `d3-force.bundle.js`（全局 `ZoteroGraphD3Force`；缺失时抛错并显示横幅）；其余零 DOM 零 Zotero | `graph.js`、`bench/` |
+| `d3-force.bundle.js` | 无（vendored d3-force@3.0.1 + quadtree/dispatch/timer，ISC，`npm run vendor:d3` 重建） | `force-layout.js` |
 | `layout-modes.js` | 无（纯函数，零 DOM 零 Zotero） | `graph.js`、`tests/`、`bench/` |
 | `identity.js` | Zotero.Items API | `graph.js`、`item-pane.js`、`semantic-scholar.js` |
 | `relations.js` | `<ProfD>` 文件 IO | `graph.js`、`item-pane.js` |
@@ -119,6 +121,7 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | 主题 | 图谱窗口自带 `--zg-*` 令牌，读外观偏好 | [ADR-0004](adr/0004-self-contained-theme-tokens.md) |
 | 相似度 | IDF 加权 Jaccard 近似共引/耦合 | [ADR-0005](adr/0005-idf-weighted-jaccard.md) |
 | 布局与绘制 | 拆成两层：坐标计算进 `force-layout.js`，属性写入留窗口 | [`specs/graph-performance.md`](specs/graph-performance.md) |
+| 力引擎 | 0.5.0 起受力/连线/向心/碰撞/alpha 交给 d3-force@3.0.1；esbuild 打成经典 IIFE 随 xpi 分发，适配层保留原接口与对象形状 | [ADR-0010](adr/0010-d3-force-engine.md) |
 | 确定性布局 | 闭式规则算坐标（`layout-modes.js`），不复用力引擎、不留迭代 | [ADR-0008](adr/0008-deterministic-layout-modes.md) |
 | 边绘制 | 同类边合并成 3 条 `<path>` 批量写，不逐条建 `<line>` | 同上 |
 | 力参数 | 世界尺寸与受力按 `sqrt(N/60)` 标定，滑块值仍是"60 节点下的手感" | 同上 |

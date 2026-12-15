@@ -1245,14 +1245,8 @@ var ZoteroGraphUI = {
     svg.appendChild(this.state.viewport);
     const viewport = this.state.viewport;
 
-    const layout = this.makeLayout(graph);
-    this.state.graph = graph;
-    this.state.layout = layout;
-    this.state.columnLabels = null;
-    // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
-    this.state.pendingFit = true;
-
-    // 半径按“与种子的关联度”映射，先建好 sim 查询表
+    // 半径按“与种子的关联度”映射，先建好 sim 查询表，再交给布局引擎做碰撞半径。
+    // 顺序很关键：碰撞要用真实节点半径，而半径又依赖 simToSeed；都只读图数据，不碰 DOM。
     // 多种子时所有种子节点都参与，simToSeed 取「任一」种子边上的最大值
     const seedNodes = graph.nodes.filter(n => n.relation === 'seed');
     const seedIDSet = new Set(seedNodes.map(n => n.id));
@@ -1269,6 +1263,27 @@ var ZoteroGraphUI = {
     this.state.simToSeed = simToSeed;
     this.state.seedID = seedID;
     this.state.seedIDSet = seedIDSet;
+
+    const radii = new Map();
+    for (const node of graph.nodes) radii.set(node.id, this.nodeRadius(node));
+    this.state.radii = radii;
+
+    let layout;
+    try {
+      layout = this.makeLayout(graph, radii);
+    }
+    catch (e) {
+      // 引擎/依赖缺失不能只在日志里留一行：清空画布并在可见横幅写原因
+      const message = String(e && e.message ? e.message : e);
+      Zotero.debug('Zotero Graph Links UI: makeLayout failed: ' + message);
+      this.setBannerError('布局初始化失败：' + message);
+      return;
+    }
+    this.state.graph = graph;
+    this.state.layout = layout;
+    this.state.columnLabels = null;
+    // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
+    this.state.pendingFit = true;
 
     // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
     // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
@@ -1420,7 +1435,13 @@ var ZoteroGraphUI = {
         frames++;
         // 拖节点时邻居要实时响应，力循环不能停
         layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
-        const step = ZoteroGraphForce.tick(layout, this.iterationsPerFrame(layout));
+        // 每帧迭代数有上限（2–5 轮），再叠加 8ms 时间预算防止单帧卡死；
+        // 超预算只影响帧被拆成几段，总步进序列不变，收敛结果仍是确定的。
+        const step = ZoteroGraphForce.tick(
+          layout,
+          this.iterationsPerFrame(layout),
+          prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8)
+        );
         // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
         this.paintLayout(step.moved > 0 || layout.dragging);
         const converged = ZoteroGraphForce.shouldStop(layout);
@@ -1428,7 +1449,9 @@ var ZoteroGraphUI = {
           && (Date.now() - startedAt) > budgetMs) {
           cutByBudget = true;
         }
-        if ((!converged && !cutByBudget) || layout.dragging) {
+        // 拖拽时不再强制续帧：按住不动会靠 quiet 判据停住调度（不空转）；
+        // 指针再动时 wakeNodeDrag() 会重新拉起 tick。
+        if (!converged && !cutByBudget) {
           this.state.timer = requestAnimationFrame(tick);
           return;
         }
@@ -1488,7 +1511,7 @@ var ZoteroGraphUI = {
     box.appendChild(p);
   },
 
-  makeLayout(graph) {
+  makeLayout(graph, radii) {
     const mode = this.state.layoutMode;
     const overview = this.state.scope === 'overview';
     if (mode === 'radial' || mode === 'timeline') {
@@ -1519,6 +1542,7 @@ var ZoteroGraphUI = {
       nodes: graph.nodes,
       edges: graph.edges,
       params: this.state.force,
+      radii,
       algorithm: 'auto'
     };
     // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重新布局」也会被
@@ -1654,6 +1678,40 @@ var ZoteroGraphUI = {
     if (layout.deterministic) return;
     layout.alpha = Math.max(layout.alpha, alpha == null ? 0.85 : alpha);
     if (!this.state.timer) {
+      this.state.timer = requestAnimationFrame(this.state.layoutTick);
+    }
+  },
+
+  /**
+   * 节点拖拽的加热：只托到低档 alpha，不拉到接近满值。
+   * 每次指针移动调一次；布局若已经 quiet 停住，这里负责把调度拉起来。
+   */
+  wakeNodeDrag() {
+    const layout = this.state.layout;
+    if (!layout || !this.state.layoutTick || layout.deterministic) return;
+    // 只托到低档 dragAlphaFloor 并给这一帧打脉冲；引擎在无脉冲的下一帧加速冷却，
+    // 所以按住不动会很快安静，指针一动立刻续上
+    ZoteroGraphForce.wakeDrag(layout);
+    if (!this.state.timer) {
+      this.state.timer = requestAnimationFrame(this.state.layoutTick);
+    }
+  },
+
+  /**
+   * 拖拽结束：目标 alpha 归零（alphaTarget=0），不再把 alpha 拉回 0.55。
+   * 若按住时已经 quiet 停住，释放后直接把 alpha 落到 alphaMin 当帧即静；
+   * 若还在冷却中，继续让现有 tick 把低档 alpha 衰减到 alphaMin 后停止。
+   */
+  finishNodeDrag() {
+    const layout = this.state.layout;
+    if (!layout || layout.deterministic) return;
+    layout.dragging = false;
+    layout.alphaTarget = 0;
+    if (layout.quiet >= layout.config.quietRounds) {
+      layout.alpha = Math.min(layout.alpha, layout.config.alphaMin);
+      return;
+    }
+    if (layout.alpha > layout.config.alphaMin && this.state.timer == null && this.state.layoutTick) {
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
     }
   },
@@ -2035,8 +2093,46 @@ var ZoteroGraphUI = {
         'translate(' + node.x.toFixed(2) + ',' + node.y.toFixed(2) + ')');
     }
     this.paintEdges();
-    // 拖拽节点时持续重算，其他节点按当前力参数响应
-    this.reheat(0.7);
+    // 拖拽节点时保持低而稳定的 alpha：邻居按当前力参数持续响应，但不再每次移动拉满
+    this.wakeNodeDrag();
+  },
+
+  /** 拖拽抓取态：节点提到最上层（记下原位，松手恢复），加抓取样式类 */
+  beginNodeDrag(node) {
+    if (!node || !node.element || !node.element.parentNode) return;
+    const parent = node.element.parentNode;
+    node.element.__zgDragHome = {
+      parent,
+      next: node.element.nextSibling,
+      raised: false
+    };
+    if (node.element.parentNode.lastChild !== node.element) {
+      parent.appendChild(node.element);
+      node.element.__zgDragHome.raised = true;
+    }
+    node.element.classList.add('zg-node-dragging');
+    node.element.style.cursor = 'grabbing';
+    const svg = document.getElementById('graph');
+    if (svg) svg.classList.add('zg-dragging-node');
+  },
+
+  endNodeDrag(node) {
+    if (!node || !node.element) return;
+    node.element.classList.remove('zg-node-dragging');
+    node.element.style.cursor = '';
+    const home = node.element.__zgDragHome;
+    if (home && home.parent && home.raised) {
+      // 恢复原 DOM 顺序：节点上的 click/键盘顺序不应因一次拖拽改变
+      if (home.next && home.next.parentNode === home.parent) {
+        home.parent.insertBefore(node.element, home.next);
+      }
+      else {
+        home.parent.appendChild(node.element);
+      }
+    }
+    if (node.element) node.element.__zgDragHome = null;
+    const svg = document.getElementById('graph');
+    if (svg) svg.classList.remove('zg-dragging-node');
   },
 
   bindGraphEvents() {
@@ -2054,6 +2150,8 @@ var ZoteroGraphUI = {
         ? { type: 'node', node, start: p, moved: false }
         : { type: 'pan', start: p, moved: false };
       svg.classList.add('zg-panning');
+      // 按住节点即刻进入抓取态（提到最上层 + 光标反馈）；按住不动本身不启动物理
+      if (node) UI.beginNodeDrag(node);
     }, true);
 
     window.addEventListener('mousemove', function (evt) {
@@ -2082,10 +2180,13 @@ var ZoteroGraphUI = {
         setTimeout(function () { UI.state.suppressClick = false; }, 0);
       }
       if (drag && drag.type === 'node') {
+        UI.endNodeDrag(drag.node);
         UI.state.suppressClick = true;
         setTimeout(function () { UI.state.suppressClick = false; }, 0);
-        if (drag.moved) UI.reheat(0.55);
-        else UI.selectNode(drag.node.id);
+        // 松手把目标 alpha 归零：不再 reheat(0.55)，低档 alpha 自然冷却；
+        // 拖过的节点保持 pinned（与原行为一致，调力参数或 R 才解除固定）。
+        UI.finishNodeDrag();
+        if (!drag.moved) UI.selectNode(drag.node.id);
       }
     }, true);
 

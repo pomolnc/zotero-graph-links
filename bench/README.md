@@ -17,10 +17,33 @@
 ```sh
 node bench/run-browser.mjs --label=baseline        # 全量：收敛/帧率/内存 + 截图 + 导出 SVG
 node bench/run-browser.mjs --label=after --no-shots
-node bench/run-browser.mjs --label=diag --diag     # 只拆账：力循环 vs 绘制
+node bench/run-browser.mjs --label=diag --diag     # 只拆账：力循环 vs 绘制（包 window.ZoteroGraphForce.tick）
+node bench/drag-test.mjs --size=300                # 拖拽专项：按住 0.5s / 绕圈 2s / 松手，出三态截图
 node bench/run-build.mjs                           # buildGraph 构图耗时随候选数
-node bench/report.mjs                              # 生成 COMPARISON.md
+node bench/report.mjs                              # 生成 COMPARISON.md 前半（改造前后）
 ```
+
+0.5.0 起页面脚本加载顺序（0.5.0 新增，0.5.0 起必须）：
+
+1. `../modules/similarity.js`
+2. `../modules/d3-force.bundle.js`（esbuild 产出的 IIFE，全局 `ZoteroGraphD3Force`）
+3. `../modules/force-layout.js`（适配层，`Force.requireEngine()` 从全局取引擎）
+4. `../modules/layout-modes.js`、`../content/graph.js`
+5. `datasets.js`、`harness.js`；`page.html` 末尾内联 `ZoteroGraphUI.bindGraphEvents()`
+   （`graph.js` 只注册事件绑定没有自动绑定，交互类 bench 需要这一行）
+
+`bench/edge-cases.html` 与 `run-overview.mjs` 的 vm sandbox 同步补了 `d3-force.bundle.js`
+以及 d3-timer 所需的 `setTimeout/clearTimeout/setInterval/clearInterval`、`Float64Array`、
+`performance.now` 桩。`bench/run-browser.mjs --diag` 不再包装 `layout.tick`，改为包装
+`window.ZoteroGraphForce.tick`（`simPerFrame` / `simPerIteration` / `frameMs` 等字段）。
+
+`drag-test.mjs` 通过 CDP 发真鼠标事件，需要 Edge/Chromium（`EDGE_PATH` 可覆盖）；
+结果写 `bench/results/drag-<n>.json`，截图写 `bench/shots/drag-<n>-{hold,moving,released}.png`
+（浅色主题）。验收判据：按住静止末 100ms 位移≈0、松手 <0.6s 静默、邻居单帧屏幕位移 ≤12px、
+拖拽 fps ≥45，脚本 `checks` 字段逐项给出布尔结果。
+
+0.5.0 的完整对比、黄金坐标重录理由与遗留风险见 `bench/COMPARISON.md` 后半
+「0.5.0：力导向引擎迁移到 d3-force@3.0.1」与 `docs/specs/graph-performance.md` §10。
 
 Edge 路径默认取 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`，
 可用 `EDGE_PATH` 覆盖。跑完写 `bench/results/<label>.json`、`bench/shots/`、

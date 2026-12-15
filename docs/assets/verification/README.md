@@ -51,6 +51,15 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `overview-library-timeline-dark.png` | 0.4.0 已知限制取证：4184 条目绝大多数无可解析年份，时间轴全部压进最左「未知」列，适应视图后 8%，退化成一根竖列（规格 §6 已写明，不作缺陷） |
 | `overview-session.txt` | 0.4.0 真机会话摘录：覆盖面板逐字数字、三种布局与筛选/缩放（68→81→58→68%）/导出（CSV 12 列 120 行、SVG 43.9KB）/打开条目的逐项结果，以及「taskkill 后首次启动静默退出」的坑 |
 
+| `d3-force-real-library-force.png` | 0.5.0 引擎迁移真机：Zotero 10.0.8 真实库（4202 篇）全库总览 154 节点/52 边，默认放射状切到力导向后 168 轮/alpha 0.0208/quiet 5 收敛，rAF 已停，无横幅；状态栏「力导向布局（从当前坐标续算）· 154 个节点，52 条边」 |
+| `d3-force-real-library-drag.png` | 0.5.0 同上：真鼠标拖拽节点 1-KMNFR8RY（屏幕 735,919 → 1010,1050），松手后 pinned=true、fx=1261.67/fy=941.25、alpha=0.0134、timer=false、无 `.zg-node-dragging` 残留；被拖节点停在右侧，连线跟随 |
+| `d3-force-real-library-timeline.png` | 0.5.0 同上切时间轴：154 节点/52 边一次算完不进 rAF；已知限制同 0.4.0（多数条目无年份压在最左列，适应视图 8%） |
+| `d3-force-real-library-radial.png` | 0.5.0 同上切放射状：中心取连线数最多的条目，其余按跳数分环，42% 适应视图，无横幅 |
+| `d3-force-real-library-force-back.png` | 0.5.0 同上切回力导向：167 轮/alpha 0.0212/quiet 4 收敛，连通节点从放射状落点续算（1 轮位移 1.8–2.9 模型 px），总览孤立环带按既有规则钉回；无横幅 |
+| `d3-force-real-library-export-svg.png` | 0.5.0 真机导出 `zotero-graph-14.svg`（58,172 bytes）用 Edge headless 单独打开：深色底、154 个节点、孤立环带与屏幕一致 |
+| `d3-force-real-library-export.csv` / `d3-force-real-library-export.svg` | 0.5.0 真机导出的原件：CSV 154 行 × 12 列（含 degree/inDegree/outDegree/fetched），SVG 为导出时刻力导向画面 |
+| `d3-force-session.txt` | 0.5.0 真机会话摘录：部署 SHA-256、模块登记（`modules=11, missing=[]`, `ENGINE=d3-force@3.0.1`, `available()=true`）、构图/拖拽/切布局/续算/导出逐项数字、`converged in 960ms, frames=56, iterations=168` 调试日志、控制台过滤结果与本插件无关错误的说明 |
+
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
 采集脚本见 `scripts/move.py`（按标题摆窗口，把窗口收进屏幕可见区）、`scripts/drive_overview.py`（用「工具 → 开发者 → 执行 JavaScript」驱动总览窗口切布局/范围/筛选/导出，再截图）、`scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。

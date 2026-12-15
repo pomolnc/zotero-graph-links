@@ -10,6 +10,10 @@ pref("extensions.zotero-graph.scope", "currentLibrary");
 // 总览图的上限：与单种子视图的 maxNodes 分开，避免几百篇的分类被 300 截断
 pref("extensions.zotero-graph.overviewMaxNodes", 600);
 // 总览力导向的墙钟预算（毫秒）：0 表示不设预算、跑到收敛为止。
-// 300 节点收敛约 2.7s、500 节点约 11s，默认 3s 让 300 档能收完、500 档截停在
-// 明确告知的状态（见 docs/specs/graph-performance.md）
+// d3-force 引擎下 300 节点约 1.1s、500 节点约 2.3s 收敛，默认 3s 留作慢机器上的兜底
+// （真机 154 节点 0.96s 收敛）；超过预算会截停并在面板上明写未收敛
+// （见 docs/specs/graph-performance.md 0.5.0 一节）
 pref("extensions.zotero-graph.overviewForceBudgetMs", 3000);
+// 每帧力导向步进的时间预算（毫秒）：每帧迭代轮数还有 2–5 的上限，这里再兜住
+// 单帧墙钟，避免大图遇到慢机器时掉帧；超预算只把本帧拆成多帧，总步进序列不变。
+pref("extensions.zotero-graph.layoutFrameBudgetMs", 8);

@@ -30,6 +30,7 @@
 | 面板抓了 A，打开图谱窗口抓 B，关窗后 A 的数据不见了 | [§L](#l) |
 | 图谱窗口提示「插件核心未登记」/「模块缺失」 | [§L](#l) |
 | 点「导出 CSV / 导出 SVG」没反应，或找不到导出文件 | [§M](#m) |
+| 横幅提示「布局初始化失败：力导向引擎未加载：缺少 modules/d3-force.bundle.js…」 | [§N](#n) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -427,3 +428,20 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 3. 文件在但打不开 → 用浏览器直接拖入 SVG；导出件已内联样式与背景，不依赖 `style.css`。
 
 **验证**：真机 0.2.0（2026-12-12）导出 108 节点 SVG 49496 字节、`<path>` 3 / `<circle>` 108 / `<text>` 108 / `<image>` 0，浏览器打开与屏幕一致；证据见 `docs/assets/verification/perf-session.txt`。
+
+<a id="n"></a>
+## N. 横幅「布局初始化失败：力导向引擎未加载：缺少 modules/d3-force.bundle.js…」/ d3 引擎相关问题
+
+**症状**：打开图谱窗口或切到力导向时顶部出现「布局初始化失败：力导向引擎未加载：缺少 modules/d3-force.bundle.js（请重装插件或检查打包清单）」，画布被清空；或单测/bench 报 `available()===false`。
+
+**原因**：`bootstrap.js` 在 `modules/force-layout.js` 之前加载 `modules/d3-force.bundle.js`（经典 IIFE，挂全局 `ZoteroGraphD3Force`）。缺 bundle、加载顺序反了、或打包清单漏了 `modules/` 下的新文件，适配层就会拒绝工作——**不静默降级**，一定有横幅。
+
+**排查顺序**：
+
+1. `unzip -l build/zotero-graph-<version>.xpi | grep d3-force`：应有 `modules/d3-force.bundle.js` 与 `modules/d3-force.LICENSE.txt`。没有 → `scripts/build.py` 的 INCLUDE 没覆盖 `modules/`，重新打包。
+2. 启动日志搜 `module load failed modules/d3-force.bundle.js`。有 → xpi 损坏或脚本语法错误；开发机可 `node --check modules/d3-force.bundle.js`。
+3. 窗口里在「工具 → 开发者 → 执行 JavaScript」跑 `Zotero.__zoteroGraph.modules.force.available()`，应为 `true`；为 `false` 则 bundle 没加载到插件作用域。
+4. 单测/bench 的 vm 上下文要补 `Float64Array`、`setTimeout/clearTimeout/setInterval/clearInterval`、`performance` 桩，并先加载 bundle 再加载适配层（见 `tests/layout-modes.test.mjs#load`、`bench/run-overview.mjs`）。
+5. 开发模式（源码目录加载）不会跑 `npm run vendor:d3`，但 bundle 已提交在仓库；若 `git status` 显示它被删除，恢复它。
+
+**验证**：真机 0.5.0（2026-12-15，Zotero 10.0.8）重启后 `modules` 11 项、`missing: []`、`force.ENGINE='d3-force@3.0.1'`、`available()=true`；全库总览 154 节点 168 轮收敛，无横幅（`docs/assets/verification/d3-force-session.txt`）。

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T16:58:09.888Z",
+  "generatedAt": "2026-12-15T13:27:05.482Z",
   "runs": 3,
   "budgetMs": 3000,
   "rows": [
@@ -17,38 +17,38 @@
         "recovered": 3617
       },
       "build": {
-        "median": 143.4,
-        "max": 148.2
+        "median": 212.7,
+        "max": 259
       },
       "radial": {
-        "median": 5.2,
-        "max": 5.9
+        "median": 8.4,
+        "max": 10.2
       },
       "timeline": {
-        "median": 3.7,
-        "max": 4.6
+        "median": 8.2,
+        "max": 9.3
       },
       "force": {
-        "median": 2701.7,
-        "max": 2734.1
+        "median": 1174.3,
+        "max": 1209.3
       },
       "forceBudget": {
-        "median": 2726.8,
-        "max": 2792.2
+        "median": 1097.4,
+        "max": 1160.4
       },
       "perFrame": 4,
-      "forceIterations": 280,
+      "forceIterations": 172,
       "forceConverged": true,
-      "budgetIterations": 280,
+      "budgetIterations": 172,
       "budgetConverged": true,
-      "ticks": 70,
+      "ticks": 43,
       "total": {
-        "median": 148.6,
-        "max": 154.1
+        "median": 221.1,
+        "max": 269.2
       },
       "forceWall": {
-        "median": 2845.1,
-        "max": 2882.3
+        "median": 1310.1,
+        "max": 1419.4
       }
     },
     {
@@ -65,38 +65,38 @@
         "recovered": 5882
       },
       "build": {
-        "median": 225.3,
-        "max": 254.4
+        "median": 395.8,
+        "max": 430.4
       },
       "radial": {
-        "median": 5.8,
-        "max": 6.1
+        "median": 10.5,
+        "max": 14.2
       },
       "timeline": {
-        "median": 6,
-        "max": 6.1
+        "median": 11,
+        "max": 11.8
       },
       "force": {
-        "median": 11774.7,
-        "max": 11782.9
+        "median": 2356.7,
+        "max": 2419.4
       },
       "forceBudget": {
-        "median": 3052.6,
-        "max": 3054.5
+        "median": 2355.8,
+        "max": 2425.5
       },
       "perFrame": 5,
-      "forceIterations": 280,
+      "forceIterations": 170,
       "forceConverged": true,
-      "budgetIterations": 80,
-      "budgetConverged": false,
-      "ticks": 56,
+      "budgetIterations": 170,
+      "budgetConverged": true,
+      "ticks": 34,
       "total": {
-        "median": 231.1,
-        "max": 260.5
+        "median": 406.3,
+        "max": 444.6
       },
       "forceWall": {
-        "median": 3277.9,
-        "max": 3308.9
+        "median": 2751.6,
+        "max": 2849.8
       }
     }
   ]

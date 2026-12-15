@@ -7,14 +7,15 @@
 | Zotero 版本 | 仅声明支持 `10.0.*`：`strict_min_version=10.0`，`strict_max_version=10.0.*`。发布版会执行上限检查，禁止写 `99.*` 或缺失上限 |
 | Mozilla 平台 | Zotero 10 与 9 同为 Firefox 140 ESR；无平台层适配差异 |
 | 清单格式 | `manifest_version: 2`，bootstrapped 插件（非 overlay） |
-| 已验证组合 | Zotero **10.0.6** + Windows 11（本机真机验证，记录见下） |
+| 已验证组合 | Zotero **10.0.8** + Windows 11（0.5.0 真机验证，记录见 `assets/verification/d3-force-session.txt`） |
 | 未验证组合 | macOS / Linux 桌面、群组库写入、Zotero 9 及以下 |
 
 ## 2. Zotero 10 API 适配
 
 | API / 行为 | 变更 | 本插件的处理 |
 |---|---|---|
-| 多选集合 | `getSelectedCollection()` / `getSelectedLibraryID()` 等单数 getter 在多选时抛错 | 只通过 `getSelectedLibraryIDs()` 读范围，未使用任何单数 collection getter |
+| 多选集合 | `getSelectedCollection()` / `getSelectedLibraryID()` 等单数 getter 在多选时抛错 | 书单范围统一用复数的 `getSelectedLibraryIDs()`；总览取选中分类（`main.js#resolveCollection`）在 Zotero 10 优先调用 `getSelectedCollections()`（返回数组），旧名仅作兜底。**不要直接调单数 getter**：即使被 try/catch 兜住，宿主也会往控制台记一条 `called … which was removed` |
+| 单数 collection getter | Zotero 10 已移除 `ZoteroPane.getSelectedCollection()` | 0.5.0 已改为 `getSelectedCollections()`；`getSelectedLibraryID()` 等同类不调用 |
 | 列表视图 | `ItemTree#collectionTreeRow` 已移除 | 不使用 |
 | 高级检索 | `advancedSearch.xhtml` 已移除 | 不使用 |
 | Search API | `addCondition()` 移除 `required` 参数 | 插件不调用 `Zotero.Search`；扩展时不要用该参数 |

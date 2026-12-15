@@ -40,8 +40,11 @@ CSV 导出含 `radius` 列；详情面板在默认折叠的「更多信息」里
 - 节点与边都挂在同一个 `viewport` `<g>` 下，变换只改该层 `translate(x,y) scale(k)`，不会错位。
 - 标签字号按 `1/k` 反向缩放（屏幕可读），`y` 按半径 + 字号补偿。
 - 边与描边用 `vector-effect="non-scaling-stroke"`，写入值即屏幕像素。
-- 拖节点写 `fx/fy` + `pinned`，tick 跳过该节点；`mouseup` 标记 `moved` 配合 `suppressClick`，避免拖拽结束误选中。
-- `R` 清空固定状态，恢复自由力导向。
+- 拖节点写 `fx/fy` + `pinned`，d3 只在 `fx/fy != null` 时锁节点、跳过该节点的位置更新；`mouseup` 标记 `moved` 配合 `suppressClick`，避免拖拽结束误选中。
+- 拖拽时节点元素被 `appendChild` 提到最上层并加 `.zg-node-dragging`（svg 加 `.zg-dragging-node`），松手恢复原 DOM 顺序与类（`beginNodeDrag/endNodeDrag`）。
+- 拖拽期间每帧 `moveNode` 调 `ZoteroGraphForce.wakeDrag(layout)`：把 alpha 托在低档 0.06（不拉回接近满值），指针按住不动时按 0.8/tick 衰减约 5 轮后停住 rAF；松手 `finishNodeDrag()` 把 `dragging=false`、`alphaTarget=0`，实测 <0.4s 静默。
+- 碰撞用 d3 `forceCollide`：碰撞体半径 = 节点半径 + 3px（中心距目标 `r1+r2+6`），强度 0.5、迭代 1；标签不是碰撞体、标签绘制方式不变。
+- `R` 清空固定状态，恢复自由力导向（当前筛选后的图，清 `state.layoutResume`）。
 
 ## 3. 关联度阈值：只过滤边
 
@@ -68,17 +71,18 @@ CSV 导出含 `radius` 列；详情面板在默认折叠的「更多信息」里
 
 ## 4. 力参数（实时生效）
 
-| 参数 | 范围 | 默认 | 公式 |
+| 参数 | 范围 | 默认 | 0.5.0 起的实际作用（d3-force） |
 |---|---:|---:|---|
-| 排斥力 | 200–8000 | 2600 | `F_rep = repulsion × alpha / d²` |
-| 吸引力 | 0.002–0.120 | 0.025 | `F_att = attraction × (d - target)` |
-| 连线目标长度 | 60–360 | 200 | `target = linkDistance × (1 - 0.6 × similarity)` |
+| 排斥力 | 200–8000 | 2600 | `forceManyBody().strength(-repulsion × scale × 0.005)`（1/r 斥力，`theta(0.7)`，`distanceMax = 4×linkDistance×scale`） |
+| 吸引力 | 0.002–0.120 | 0.025 | `forceLink().strength(attraction)` |
+| 连线目标长度 | 60–360 | 200 | `forceLink().distance(linkDistance × scale × (1 - 0.6 × similarity))` |
 
-- 滑块 `input` 即时更新 `state.force` 并 `reheat(0.9)`，无需"应用"，不重建节点/边。
+- 滑块 `input` 即时更新 `state.force` 并 `reheat(0.9)`，无需"应用"，不重建节点/边；适配层按 `params` 引用在下一轮 `syncParams` 把新值写进 d3 力对象（`paramSignature` 变化才写）。
 - 每帧统一 `paintLayout()`：节点 `transform` 与边路径 `d` 同步，连线不滞后。
 - "重置力参数"恢复默认并重新加热。
+- 碰撞参数不是滑块（固定 `collideGap=6`、`collideStrength=0.5`、`collideIterations=1`）；标签不参与碰撞。
 
-滑块值的含义按 60 节点标定；节点数上去后世界尺寸与受力按 `sqrt(N/60)` 放大，相对松紧不变（公式见 [`../configuration.md#31`](../configuration.md)）。
+滑块值的含义按 60 节点标定；节点数上去后世界尺寸与连线目标长度按 `sqrt(N/60)` 放大、电荷强度按 `scale` 线性放大（旧 1/r² 的 `repulsion×scale²` 不能直接映射），相对松紧不变（公式见 [`../configuration.md#31`](../configuration.md)）。
 
 这三个滑块**只对力导向有效**。切到放射状/时间轴时整组（含"重置力参数"）直接隐藏，网格换成
 无 `forces` 行的模板（`applyLayoutModeUi()` 仍同步写 `#forceHint` 文案与 disabled 状态）。禁用压暗
@@ -95,6 +99,8 @@ CSV 导出含 `radius` 列；详情面板在默认折叠的「更多信息」里
 - 解锁后 `reheat(0.9)`，立即按新参数移动。
 
 拖拽期间行为保留：跟随指针、邻居实时响应；松手后停在放置位置，直到再次调参或按 `R`。
+0.5.0 起松手不再 `reheat(0.55)`，而是把目标 alpha 归零、让图在可感知的短时间内静默（实测 196–367ms），
+拖过的节点仍保持 `pinned`（沿用原行为；切到确定性布局会丢 `pinned`，切回力导向后不再固定，同样是既有行为）。
 
 ## 5. 连线宽度随缩放自适应
 
@@ -130,7 +136,8 @@ opacity       = baseOpacity * opacityFactor     // path 边保持 opacity 1
 | 收敛后自动适应 | `state.pendingFit` → 收敛那一帧调一次 `fitView()` |
 | 用户接管视图 | 拖拽平移 / 滚轮 / 方向键 / 缩放按钮 / `0` / `F` 一律先 `cancelAutoFit()`，之后不再自动改视图 |
 | 重置视图 | 把整个模型空间装进画布（`k = min(1, 800/width, 600/height)`），不再固定 `0,0,1` |
-| 迭代数随规模上调 | 每帧 2（≤90）/ 3（≤220）/ 4（≤380）/ 5 轮；277 帧的 alpha 衰减不变 |
+| 迭代数随规模上调 | 每帧 2（≤90）/ 3（≤220）/ 4（≤380）/ 5 轮，叠加 `layoutFrameBudgetMs=8` 的单帧时间预算（超预算只拆帧、总步进序列不变）；d3-force 的 alpha 每 tick ×0.9772，约 170 轮到 `alphaMin=0.02`（旧实现 0.986 / 277 轮） |
+| 调度收口 | 收敛后 `shouldStop` 为真即不排 rAF；d3 自带 timer 在 `create()` 里 `stop()`，不会后台空转 |
 
 导出 SVG 仍为矢量：三层 `<path>` 原样序列化，浏览器可直接打开，视觉与屏幕一致；不生成位图，也不静默丢标签或边。导出件内联样式与背景（非缩放描边 / 标签颜色 / 选中环 / 底色），脱离 `style.css` 也成立。
 

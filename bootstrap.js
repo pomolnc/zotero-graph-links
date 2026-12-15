@@ -69,7 +69,10 @@ function startup({ id, version, rootURI }, reason) {
     'modules/semantic-scholar.js',
     // graph-layout 必须在 item-pane 之前：条目面板的几何与截断都从它取
     'modules/graph-layout.js',
-    // force-layout 是图谱窗口画布的力导向布局（纯算术），必须在 content/graph.js 之前可用
+    // force-layout 是图谱窗口画布的力导向布局（纯算术），必须在 content/graph.js 之前可用。
+    // d3-force 随包分发为经典脚本（产物提交在仓库里，不联网、不依赖 node_modules），
+    // 必须先于适配层加载，否则 force.create() 会抛「力导向引擎未加载」并显示在窗口横幅。
+    'modules/d3-force.bundle.js',
     'modules/force-layout.js',
     // 放射状 / 时间轴两种确定性布局，与 force-layout 同形输出
     'modules/layout-modes.js',

@@ -1,0 +1,209 @@
+{
+  "label": "modes-d3",
+  "engine": "Edg/159.0.4402.55",
+  "ranAt": "2026-12-15T13:27:09.342Z",
+  "ceilingFps": 34.895314057826525,
+  "shots": [],
+  "modes": [
+    {
+      "mode": "radial",
+      "nodeCount": 60,
+      "edgeCount": 250,
+      "medianMs": 4.200000047683716,
+      "runs": [
+        9.8,
+        4.2,
+        2.7
+      ],
+      "world": {
+        "width": 912,
+        "height": 912
+      },
+      "zoom": 0.6578947368421053,
+      "fitsViewport": true,
+      "elements": {
+        "total": 245,
+        "lines": 0,
+        "paths": 3,
+        "groups": 62,
+        "circles": 60,
+        "texts": 60
+      }
+    },
+    {
+      "mode": "timeline",
+      "nodeCount": 60,
+      "edgeCount": 250,
+      "medianMs": 4.400000095367432,
+      "runs": [
+        4.6,
+        4.4,
+        2.9
+      ],
+      "world": {
+        "width": 1520,
+        "height": 480
+      },
+      "zoom": 0.5263157894736842,
+      "fitsViewport": true,
+      "elements": {
+        "total": 260,
+        "lines": 7,
+        "paths": 3,
+        "groups": 63,
+        "circles": 60,
+        "texts": 67
+      }
+    },
+    {
+      "mode": "radial",
+      "nodeCount": 150,
+      "edgeCount": 605,
+      "medianMs": 6.700000047683716,
+      "runs": [
+        6.7,
+        7.5,
+        6.4
+      ],
+      "world": {
+        "width": 1168,
+        "height": 1168
+      },
+      "zoom": 0.5136986301369864,
+      "fitsViewport": true,
+      "elements": {
+        "total": 605,
+        "lines": 0,
+        "paths": 3,
+        "groups": 152,
+        "circles": 150,
+        "texts": 150
+      }
+    },
+    {
+      "mode": "timeline",
+      "nodeCount": 150,
+      "edgeCount": 605,
+      "medianMs": 7.200000047683716,
+      "runs": [
+        7.2,
+        7.7,
+        5.7
+      ],
+      "world": {
+        "width": 1744,
+        "height": 680
+      },
+      "zoom": 0.45871559633027525,
+      "fitsViewport": true,
+      "elements": {
+        "total": 622,
+        "lines": 8,
+        "paths": 3,
+        "groups": 153,
+        "circles": 150,
+        "texts": 158
+      }
+    },
+    {
+      "mode": "radial",
+      "nodeCount": 300,
+      "edgeCount": 1159,
+      "medianMs": 9.899999976158142,
+      "runs": [
+        8.8,
+        11.5,
+        9.9
+      ],
+      "world": {
+        "width": 1424,
+        "height": 1424
+      },
+      "zoom": 0.42134831460674155,
+      "fitsViewport": true,
+      "elements": {
+        "total": 1205,
+        "lines": 0,
+        "paths": 3,
+        "groups": 302,
+        "circles": 300,
+        "texts": 300
+      }
+    },
+    {
+      "mode": "timeline",
+      "nodeCount": 300,
+      "edgeCount": 1159,
+      "medianMs": 10.899999976158142,
+      "runs": [
+        11,
+        10.9,
+        7.5
+      ],
+      "world": {
+        "width": 1744,
+        "height": 1336
+      },
+      "zoom": 0.4491017964071856,
+      "fitsViewport": true,
+      "elements": {
+        "total": 1222,
+        "lines": 8,
+        "paths": 3,
+        "groups": 303,
+        "circles": 300,
+        "texts": 308
+      }
+    },
+    {
+      "mode": "radial",
+      "nodeCount": 500,
+      "edgeCount": 1935,
+      "medianMs": 14.600000023841858,
+      "runs": [
+        18.9,
+        14.6,
+        13.9
+      ],
+      "world": {
+        "width": 1680,
+        "height": 1680
+      },
+      "zoom": 0.35714285714285715,
+      "fitsViewport": true,
+      "elements": {
+        "total": 2005,
+        "lines": 0,
+        "paths": 3,
+        "groups": 502,
+        "circles": 500,
+        "texts": 500
+      }
+    },
+    {
+      "mode": "timeline",
+      "nodeCount": 500,
+      "edgeCount": 1935,
+      "medianMs": 16.200000047683716,
+      "runs": [
+        23,
+        15.6,
+        16.2
+      ],
+      "world": {
+        "width": 1744,
+        "height": 2040
+      },
+      "zoom": 0.29411764705882354,
+      "fitsViewport": true,
+      "elements": {
+        "total": 2022,
+        "lines": 8,
+        "paths": 3,
+        "groups": 503,
+        "circles": 500,
+        "texts": 508
+      }
+    }
+  ]
+}

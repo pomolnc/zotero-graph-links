@@ -37,8 +37,10 @@ window.ZoteroGraphBenchHarness = {
     const svg = document.getElementById('graph');
     const p = svg.createSVGPoint();
     p.x = x; p.y = y;
-    const ctm = svg.getScreenCTM();
-    const q = p.matrixTransform(ctm);
+    // 模型坐标先经 .zg-viewport 的缩放/平移，再经根 svg 的视口变换到屏幕；
+    // 直接用根 svg 的 CTM 会漏掉视图变换，mouse 事件落不到节点上
+    const viewport = svg.querySelector('g.zg-viewport') || svg;
+    const q = p.matrixTransform(viewport.getScreenCTM());
     return { x: q.x, y: q.y };
   },
 
@@ -124,6 +126,8 @@ window.ZoteroGraphBenchHarness = {
       svg.dispatchEvent(new MouseEvent('mousedown',
         { clientX: point.client.x, clientY: point.client.y, button: 0, bubbles: true }));
     }
+    // 指针绕「抓取时的屏幕点」转圈（半径 45/60 屏幕 px）；节点跟着指针走
+    const orbit = point.node ? this.toClient(point.node.x, point.node.y) : point.client;
 
     await new Promise(resolve => {
       const step = () => {
@@ -131,11 +135,9 @@ window.ZoteroGraphBenchHarness = {
         const elapsed = t - started;
         const angle = elapsed / 320;
         const radius = kind === 'pan' ? 60 : 45;
-        const at = this.toClient(point.node ? point.node.x : point.model.x,
-          point.node ? point.node.y : point.model.y);
         window.dispatchEvent(new MouseEvent('mousemove', {
-          clientX: at.x + Math.cos(angle) * radius,
-          clientY: at.y + Math.sin(angle) * radius,
+          clientX: orbit.x + Math.cos(angle) * radius,
+          clientY: orbit.y + Math.sin(angle) * radius,
           bubbles: true
         }));
         frames++;

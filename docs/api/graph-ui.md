@@ -28,9 +28,9 @@
 | 方法 | 说明 |
 |---|---|
 | `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局 |
-| `makeLayout(graph)` | 薄包装：交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, algorithm: 'auto' })` |
+| `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算；总览再把 `overview.isolatedRing` 追加为 pinned 初始坐标）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
-| `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame())` → `paintLayout(moved>0 或拖拽中)` → `state.pendingFit` 触发一次 `fitView` |
+| `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8))` → `paintLayout(moved>0 或拖拽中)`；`!converged && !cutByBudget` 才续排 rAF；收敛且 `pendingFit` 时触发一次 `fitView`；总览另有 `overviewForceBudgetMs` 墙钟截停 |
 | `paintLayout(moved)` | 节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 合并写 3 条 path 的 `d` |
 | `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
 | `nodeRadius(node)` | 分段幂次映射：`6 + 18·t^0.75`，种子固定 25 |
@@ -45,7 +45,9 @@
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情 |
 | `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态；`showDetail` 分主信息（标题、元信息行、状态徽标、关键数字）与默认折叠的 `<details>`「更多信息」（节点半径、连线构成、抓取详情、孤立原因、记录保存于、本地条目、DOI、匹配依据），开合状态记在 `state.detailMoreOpen` |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
-| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试与节点位移（写 `fx/fy` + `pinned`） |
+| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标）与节点位移（写 `fx/fy` + `pinned`）；`moveNode` 末尾调 `wakeNodeDrag()` |
+| `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类 |
+| `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`，让图按 quiet/alphaMin 静默（不再 `reheat(0.55)`） |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
 | `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布；缩放条（`+ − 适应 ⟲`）是唯一的视图操作入口，`resetView` 方法保留给 `0` 键与内部调用 |
 | `cancelAutoFit()` | 用户接管视图时清 `state.pendingFit`；平移/缩放/`0`/`F` 入口统一先调 |
