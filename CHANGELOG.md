@@ -51,6 +51,7 @@
 - **冲突可见**：`relations.toRecord()` 增 `localConflicts`（命中时的重复候选数，>1 才显示；关系 v2 局部字段落盘/展开保留）；总览 `coverage.conflictRecords` 在警示行显示「身份冲突：N 条记录命中重复的本地条目…」；条目面板行内追加「重复候选 ×N」警告徽标（悬停说明同库优先、itemID 最小者取主选）。
 - 测试追加：`tests/overview.test.mjs` 6 条（快照库归属/DOI 两种失配、旧记录兼容、冲突计数）、`tests/identity-dedup.test.mjs` 1 条（占位 DOI）、`tests/relations-persist.test.mjs` 1 条（`localConflicts` 落盘/展开）、新增 `tests/conflict-visible.test.mjs` 2 条（面板徽标与不误报）；`npm test` **231/231** 通过。
 - 文档同步：`docs/api/{identity,relations,overview,item-pane}.md`、`docs/specs/{library-overview,item-pane-sections}.md`、`docs/adr/0009-overview-identity-and-staleness.md`、`docs/INDEX.md`、`AGENTS.md`。
+- 真机验证（Zotero 10.0.8 / 真实库 4207 篇）：`sh scripts/deploy.sh` 部署 0.6.0 xpi（150,990 bytes，SHA-256 `e299df96…`）后 `-purgecaches` 完全重启；11 模块登记、`relations.VERSION=2`、`maxPerType()=300`。真实库 4 条 `DOI='undefined'` 归一为空、索引无 `undefined`/`nan` 键；索引 32 个冲突键、538 条记录中 44 条快照候选校验后 42 沿用 / 2 条 DOI 失配走活索引（1 条 `revalidated` 命中、1 条 `missing`），`recordsUnresolved` 494→495、`broken=0`；总览 154 节点 / 52 边且警示行只显示截断（`conflictRecords=0`）。冲突警示行与「重复候选 ×2」徽标以内存注入 `localConflicts=2` 演练截图（磁盘 relations.json 哈希前后一致、审计无 save）。证据见 [`docs/assets/verification/p2-session.txt`](docs/assets/verification/p2-session.txt) 与同目录 `p2-*.png`。
 
 ## [0.6.0] - 2026-12-16
 

@@ -1,0 +1,96 @@
+数据持久化加固（P2）真机部署与冲突提示/徽标验证
+==============================================
+环境：Zotero 10.0.8 / Windows 11 / 真实库 4207 篇（D:\Zotero，profile b2k3w59x.default）
+日期：2026-12-17
+
+## 部署与加载
+- 打包：build/zotero-graph-0.6.0.xpi，150,990 bytes，SHA-256
+  e299df962a97e1cbbb12674f7f81e03e55537b688b2b3698cdbc4233951b4674
+- 先确认 Zotero 进程未运行，执行 `sh scripts/deploy.sh`：覆盖
+  extensions/zotero-graph@example.com.xpi，部署件哈希与构建产物一致；
+  报告「插件已注册并启用」，提示完全退出重启。
+- `C:\Program Files\Zotero\zotero.exe -purgecaches` 完全重启（测试中进程 44716）。
+- 「执行 JavaScript」读取 `Zotero.__zoteroGraph.modules`：
+  11 个模块全部登记：cache, force, identity, itemPane, layout, layoutModes,
+  openalex, overview, relations, semanticScholar, similarity。
+  relations.VERSION = 2；relations.maxPerType() = 300（偏好默认值）。
+
+## 占位 DOI 过滤（normalizeDOI）
+- 占位串全部归一化为空串：undefined、None、N/A、n/a、nan、null → ""。
+- 正常 DOI 仍照常归一化：
+  "10.1000/XYZ" → "10.1000/xyz"
+  "https://doi.org/10.1000/AbC" → "10.1000/abc"
+  "doi:10.1234/x" → "10.1234/x"
+  " 10.5/A " → "10.5/a"
+- 真实库中 DOI 字段为占位串的条目 4 条（itemID 9544 / 9647 / 8961 / 9406，
+  原值均为 "undefined"）；归一后 index.byDOI 不存在 'undefined' / 'nan' 键，
+  这 4 条不再互相命中，也不进入冲突簇。
+
+## 真实库索引冲突与快照校验
+- buildIndex([1])：items = 4207，冲突键 32 个（同一 DOI / 外部 ID 对应多条条目），
+  例：byDOI:10.48550/arxiv.2611.18562 → [10792, 11159]，
+      byArxiv:2611.18562 → [10792, 11159]，
+      byArxiv:2610.29560 → [8277, 8817]；主选固定为 itemID 最小者。
+- 12 个种子条目共 538 条记录；带 localItemID 的快照候选 44 条：
+  - 快照校验通过 42 条 → snapshotReused = 42；
+  - 快照校验失配 2 条（DOI 不一致），均放弃旧快照走活索引 match() 重算：
+    1) key 1-KMNFR8RY / reference W4231108477 / recDoi 10.1109/haptic.2006.1627057
+       / localItemID 129 / 条目现 DOI 10.1177/0278364907080425
+       → 快照失配，重算 evidence = revalidated，命中 item 129（conflicts 0）；
+    2) key 1-2276BISS / citation W2147253850 / recDoi 10.1007/s11263-010-0390-2
+       / localItemID 2550 / 条目现 DOI 10.1109/ICCV.2007.4408903
+       → 快照失配，重算 evidence = missing → recordsUnresolved 计数 +1。
+  - 结果：snapshotReused 44→42，revalidated 0→1，recordsUnresolved 494→495，
+    broken = 0（校验失配不再被误算为快照指向已删条目）。
+- 用真实重复簇调用 relations.toRecord({paperId:'p',title:'t',
+  externalIds:{DOI:'10.48550/arxiv.2611.18562'}}, 'reference', matchFn)：
+  localLevel=matched，localItemID=10792，localLibraryID=1，localConflicts=2，
+  localReason=DOI —— 落盘记录会带「重复候选数 2」。
+- 现有 538 条记录是 P2 前保存的，均不含 localConflicts；对 44 个快照候选
+  逐条核对，无一条的 localItemID 落在 32 个冲突簇内，故实时总览
+  conflictRecords = 0、面板无冲突徽标（不误报旧记录）。
+
+## 全库总览（真实库，通过「查看 → 全库总览」菜单命令打开）
+- 窗口 154 节点 / 52 边；JS 读 state.overview：
+  kept 154 / total 4207 / fetched 12 / unfetched 4195 / isolated 120
+  edges {cite: 39, coupling: 13, cocitation: 0}
+  snapshotReused 42 / revalidated 1 / recovered 0 / broken 0
+  recordsUnresolved 495 / recordsAmbiguous 0 / recordsOutside 0
+  conflictRecords = 0。
+- 标题行：`显示 154 / 4207 篇 · 有记录 12 · 无记录 4195 · 孤立 120`
+- 警示行 #overviewLines（常显）只有截断一条：
+  `已截断：另有 4053 篇未显示（有记录 0 · 无记录 4053）`，没有身份冲突行。
+- 展开「统计详情」#overviewDetailLines 含：
+  `记录侧：指向库外 0 条 · 只匹配到疑似库内 0 条 · 快照指向已删条目 0 条 · 未能识别 495 条`
+  `身份重算：本次认出 0 条当年未收录的记录、1 条重新确认，42 条沿用快照（条目仍在库）`
+  证据图：docs/assets/verification/p2-overview-revalidated.png。
+- 状态栏：`总览：154 / 4207 篇 · 有记录 12 · 孤立 120 · 1121ms`。
+
+## 冲突提示与「重复候选 ×2」徽标（内存注入演练，不改磁盘）
+说明：真实库的旧记录没有 localConflicts 字段，直接打开窗口看不到冲突行/徽标；
+为验证 P2 的两处可见入口，只在运行中单例内存数据上临时写入 localConflicts=2，
+不改 relations.json，也不触发保存。
+- 总览警示行：在图谱窗口将 1-PVKMU7XL 的第 8 条记录（paperId W146858336，
+  localItemID 11017）临时标为 localConflicts=2 后重建覆盖：
+  coverage.conflictRecords = 1；
+  #overviewLines 增加第二条警示（class `zg-overview-line zg-overview-warn`）：
+  `身份冲突：1 条记录命中重复的本地条目（同一 DOI 或外部 ID 对应多个条目），已按同库优先、itemID 最小者取主选`
+  证据图：docs/assets/verification/p2-overview-conflict-warning.png。
+- 条目面板徽标：主窗选中条目 129（Pseudo-admittance…，entry 1-PVKMU7XL，
+  46 条记录），对命中重复候选的一条记录内存标记后渲染：
+  引用列表第 9 行「Haptic Virtual Fixtures for Robot-Assisted Manipulation」
+  在「库内」徽标右侧显示金色 `重复候选 ×2`（badge 类 zgp-badge-warn，
+  悬停说明「库内有 2 个条目共享同一 DOI / 外部 ID；已按同库优先、itemID 最小者取主选」）；
+  同屏其余「未收录」行不显示该徽标。
+  证据图：docs/assets/verification/p2-pane-conflict-badge.png。
+- 还原：清除两条临时字段（W391578156、W146858336），剩余带标记记录 0，
+  conflictRecords 回到 0；直接重算得到 snapshotReused 42 / revalidated 1 /
+  unresolved 495 / conflictRecords 0；随后关闭总览窗口与执行对话框。
+- 磁盘哈希前后一致（未写入、未改关系数据）：
+  d2af453ede95759fc0c57105cb43b02c35ae5fa38fd0ca5011c493dd889e5401
+  relations.json 审计日志本次仅新增 init，无 save；.v1.bak 仍为 263,077 bytes。
+
+## 清理
+- 临时 profile 输出文件 zg-p2.json 已删除；图谱总览窗口与「执行 JavaScript」
+  对话框已关闭，Zotero 主窗保留运行。
+- 仅在 build/（忽略目录）留下临时驱动 helper 与调试截图，不随包发布。

@@ -66,6 +66,10 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `timeline-session.txt` | 0.6.0 真机会话摘录：部署 SHA-256、11 模块 missing=[]、d3-force@3.0.1、时间轴 `layout.timeline` 数字（years 24 / range 1987–2026 / ticks 40 / labeled 20 / callouts 12 / unknown null）、DOM 核对（154 mark、12 callout、0 边、transform 已写）、缩放不改图表字号（11px/12px）、真鼠标拖拽 = 平移（view ±42.8/21.4，节点坐标不变、无 pinned）、导出件结构、环境备注 |
 | `persist-v2-overview.png` | P0/P1 持久化加固真机：部署重启后全库总览 154 / 4207 篇（有记录 12 · 无记录 4195 · 孤立 120 · 1097ms），52 条边成簇、120 个孤立点在外环，已截断 4053 条有横幅明示；读取的是迁移后的 relations v2 |
 | `persist-session.txt` | P0/P1 真机会话摘录：xpi SHA-256 与部署一致、11 模块 missing=[]、`relations.VERSION=2`、`findExisting`/`buildIndex`/`_sync` 可用、v1→v2 迁移（263,077 → 252,413 bytes，papers=481/items=12/records=538，`.v1.bak` 原样保留，审计 `save ok items=12 papers=481`）、总览 JS 口径数字、条目面板 46 行与页脚、临时文件清理 |
+| `p2-overview-revalidated.png` | P2 持久化加固真机：全库总览 154 节点 / 52 边，回归数字与 P1 一致；展开统计详情显示「身份重算：本次认出 0 条当年未收录的记录、1 条重新确认，42 条沿用快照（条目仍在库）」与 495 条未能识别；警示行只有截断一条（`conflictRecords=0`，旧记录不误报） |
+| `p2-overview-conflict-warning.png` | P2 冲突可见（内存注入演练，不改磁盘）：同一份真实库总览临时标记 1 条记录 `localConflicts=2` 后，警示行多出金色「身份冲突：1 条记录命中重复的本地条目（同一 DOI 或外部 ID 对应多个条目），已按同库优先、itemID 最小者取主选」 |
+| `p2-pane-conflict-badge.png` | P2 面板徽标（同上内存注入演练）：选中条目 129（Pseudo-admittance…），引用列表第 9 行「Haptic Virtual Fixtures for Robot-Assisted Manipulation」显示「库内」+ 金色「重复候选 ×2」；其余未收录行不显示，旧记录不误报 |
+| `p2-session.txt` | P2 真机会话摘录：0.6.0 xpi SHA-256 与部署一致、11 模块、relations.VERSION=2、maxPerType=300；占位 DOI 6 串→空串与真实库 4 条 `DOI='undefined'` 不再入索引；32 个冲突键；44 条快照候选校验（42 沿用 / 2 条 DOI 失配：1 条重算命中记 revalidated、1 条记 missing，unresolved 494→495）；`toRecord` 重复簇返回 `localConflicts=2`；冲突警示行/徽标注入演练与还原；relations.json 前后哈希一致且无 save 日志；临时文件清理 |
 | `bench/shots/modes-300-timeline-{light,dark}.png`、`bench/results/modes-300-timeline.svg` | 0.6.0 重出：300 节点合成数据时间轴年表图（世界 926×390、缩放 86%、元素 999、全图在视口内、12 条标注） |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
