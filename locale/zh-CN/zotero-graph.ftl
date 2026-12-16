@@ -30,7 +30,9 @@ zg-layout-timeline = 时间轴
 zg-force-hint = 拖动滑块即时重算并解除已固定节点；调整力参数后该节点重新参与布局
 zg-force-disabled-hint = 放射状与时间轴是确定性排法，没有物理过程，力参数在这两种模式下不生效
 zg-timeline-unknown = 年份未知
+zg-timeline-unknown-count = 年份未知（{ $count } 篇）
 zg-legend-toggle = 图例
+zg-legend-timeline = 点 = 1 篇文献；关键文献在图上方标注（种子/强关联或高连线），未知年份在下方单独列出
 zg-legend-toggle-collapse = 收起图例
 zg-help-toggle = 操作说明
 zg-help-toggle-collapse = 收起说明
@@ -38,7 +40,7 @@ zg-legend-isolated = 孤立（与图中其他文献无连线）
 zg-layout-status-force = 力导向布局（从当前坐标续算）
 zg-layout-status-radial = 放射状布局（种子居中，按跳数与关联度分环）
 zg-layout-status-radial-overview = 放射状布局（中心取连线数最多的条目，其余按跳数分环）
-zg-layout-status-timeline = 时间轴布局（按年份成列，未知年份在最左）
+zg-layout-status-timeline = 时间轴图（横向年份轴，关键文献有标注，未知年份单独列出）
 
 # ---- 全库 / 全分类总览 ----
 # 这一组是「值」形式，由 content/graph.js 用 Localization API 取出来写进 DOM。

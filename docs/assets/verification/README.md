@@ -60,6 +60,12 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `d3-force-real-library-export.csv` / `d3-force-real-library-export.svg` | 0.5.0 真机导出的原件：CSV 154 行 × 12 列（含 degree/inDegree/outDegree/fetched），SVG 为导出时刻力导向画面 |
 | `d3-force-session.txt` | 0.5.0 真机会话摘录：部署 SHA-256、模块登记（`modules=11, missing=[]`, `ENGINE=d3-force@3.0.1`, `available()=true`）、构图/拖拽/切布局/续算/导出逐项数字、`converged in 960ms, frames=56, iterations=168` 调试日志、控制台过滤结果与本插件无关错误的说明 |
 
+| `timeline-real-library-light.png` | 0.6.0 时间轴年表散点图真机（浅色，选中态）：总览 154 / 4207 篇（有记录 12 · 孤立 120 · 889ms），1987–2026 年份轴等宽 40 格、24 个有数据年份、20 个年份刻度数字与网格线，154 个点按年堆叠，12 条关键标注错行排在绘图区上方并带引线；选中「On the computatio…」后标注与点转焦点色，详情栏显示完整标题与 `被引 0 / 连线数 2` |
+| `timeline-real-library-dark.png` | 0.6.0 同上深色主题（导出前画面）：深底纸感令牌下轴/点/标注/选中态可读，无节点标题糊团 |
+| `timeline-real-library-export.svg` / `timeline-real-library-export.csv` | 0.6.0 真机导出原件：SVG 52,365 bytes（154 圆点、12 标注（1 选中）、32 文本、73 线、深底），内联 `.zg-tl-*` 且无 `.zg-column-*`；CSV 24,821 bytes = 155 行 × 12 列（与 0.5.0 同表头/同列数） |
+| `timeline-session.txt` | 0.6.0 真机会话摘录：部署 SHA-256、11 模块 missing=[]、d3-force@3.0.1、时间轴 `layout.timeline` 数字（years 24 / range 1987–2026 / ticks 40 / labeled 20 / callouts 12 / unknown null）、DOM 核对（154 mark、12 callout、0 边、transform 已写）、缩放不改图表字号（11px/12px）、真鼠标拖拽 = 平移（view ±42.8/21.4，节点坐标不变、无 pinned）、导出件结构、环境备注 |
+| `bench/shots/modes-300-timeline-{light,dark}.png`、`bench/results/modes-300-timeline.svg` | 0.6.0 重出：300 节点合成数据时间轴年表图（世界 926×390、缩放 86%、元素 999、全图在视口内、12 条标注） |
+
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
 采集脚本见 `scripts/move.py`（按标题摆窗口，把窗口收进屏幕可见区）、`scripts/drive_overview.py`（用「工具 → 开发者 → 执行 JavaScript」驱动总览窗口切布局/范围/筛选/导出，再截图）、`scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。

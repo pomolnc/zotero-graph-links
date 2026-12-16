@@ -29,16 +29,37 @@ var ZoteroGraphLayoutModes = {
     // 这样切出来大约是 2:3:5 的三档，正好把「强/中/弱」拉开
     tierStrong: 0.60,
     tierMid: 0.45,
-    // 时间轴列宽/行高（模型 px）。列宽必须自适应：固定 148 时 29 个年份列会把世界
-    // 拉到 4400px 宽，适应视图后缩放只剩 0.18，节点糊成一个像素点。
-    // 下限 56 是节点直径（最大 50）不能互相压住的红线，上限 148 是少列时别拉得太空。
-    colWMin: 56,
-    colWMax: 148,
-    rowHMin: 64,
-    rowHMax: 72,
-    // 列宽/行高自适应用的参考画布：按这个宽度分列，适应视图后缩放在可用区间
-    colBudget: 900,
-    rowBudget: 560,
+    // 时间轴图（年表散点图）几何（模型 px）。详见 docs/specs/layout-modes.md §3。
+    // 横向是连续年份轴：每个年份占同等宽度（含空年份），不把年份压缩成只放有数据的列。
+    tlPlotBudget: 1080,
+    tlPlotMinW: 520,
+    tlPlotMaxW: 1600,
+    tlYearWMin: 12,
+    tlYearWMax: 30,
+    tlDotRMin: 3.2,
+    tlDotRMax: 4.6,
+    tlPlotMinH: 170,
+    tlBaselineGap: 12,
+    tlAxisLabelGap: 16,
+    tlRowPad: 3,
+    tlTickGapPx: 52,
+    tlTickLabelGapPx: 34,
+    // 关键节点标注：最多 12 个，标题截 18 字符，行高 22，同排标签至少留 8px
+    tlKeyMax: 12,
+    tlKeyChars: 18,
+    tlKeyFontSize: 12,
+    tlKeyRowH: 22,
+    tlKeyGap: 8,
+    tlKeyPad: 10,
+    // 未知年份附录：独立区块，最多 36 列点阵，行距与主区一致
+    tlUnknownPad: 12,
+    tlUnknownTitleH: 18,
+    tlUnknownTitleGap: 16,
+    tlUnknownMaxCols: 36,
+    tlUnknownGap: 34,
+    tlMarginX: 28,
+    tlMarginTop: 16,
+    tlMarginBottom: 18,
     margin: 60,
     // 年份合理区间：之外的（null / '' / 0 / 明显错录）都算缺年份
     yearMin: 1000,
@@ -370,83 +391,188 @@ var ZoteroGraphLayoutModes = {
   },
 
   /**
-   * 时间轴：按年份成列，从旧到新。缺年份的节点统一进最左一列，绝不丢弃。
+   * 时间轴：改成一张真正的年表散点图，不再把节点画成 graph。
    *
-   * 时间轴不表达连接关系，所以孤立节点在这里不特殊处理：有年份进对应列，
-   * 无年份进「年份未知」列。孤立与否在这个视图里不是观察维度。
+   * 为什么换图型：时间轴要回答的是「先后顺序 / 哪年密集 / 哪几篇关键」，不是「谁连着谁」。
+   * 旧版把节点圆放在年份列里，列宽被节点直径和标签撑开，29 个年份把世界拉到上千像素，
+   * 缺年份的几十上百个节点又全堆在一列，适应视图后只剩 8% 的细线；而「圆点 + 列」
+   * 本身也看不出空档年份与年际距离。
+   *
+   * 新图型：
+   * - 连续年份轴：每个年份占同等宽度（空年份保留），横向距离就是时间距离；
+   * - 点阵：一年内的节点在年份槽里自底向上堆叠（槽够宽就分 2–4 个子列），点大小/颜色
+   *   沿用原节点的语义色，点只表达「这一篇 + 状态」；
+   * - 关键节点：种子/中心 + 强关联（tier 0）或高连线，最多 tlKeyMax 个，在图上方用
+   *   错行排布的标注 + 引线指出；标注只标关键节点，避免几百个标题叠成糊；
+   * - 缺年份：不进年份轴，放到轴下方的独立附录区块，按紧凑点阵横排，不丢弃也不撑高。
+   *
+   * 坐标仍是闭式纯算术（无随机、无迭代、无键序依赖），所以同一输入两次逐点一致。
+   * 返回的 layout.nodes 仍带 x/y（点中心）与 markRadius，供选中/提示/导出复用；
+   * 布局对象额外带 layout.timeline 供绘制层画坐标轴、标注与未知区。
    */
   timeline(spec) {
     const prep = this.prepare(spec);
     const cfg = this.CONST;
-    const { srcNodes, count, simOf } = prep;
+    const { srcNodes, count, seedSet } = prep;
 
+    // ---- 1. 分桶：已知年份进连续时间轴；缺年份进独立附录 ----
     const buckets = new Map();
-    const unknown = [];
+    const unknownIdx = [];
     for (let i = 0; i < count; i++) {
       const year = this.yearOf(srcNodes[i]);
-      if (year == null) { unknown.push(i); continue; }
+      if (year == null) { unknownIdx.push(i); continue; }
       if (!buckets.has(year)) buckets.set(year, []);
       buckets.get(year).push(i);
     }
+    const dataYears = Array.from(buckets.keys()).sort((a, b) => a - b);
+    const minYear = dataYears.length ? dataYears[0] : null;
+    const maxYear = dataYears.length ? dataYears[dataYears.length - 1] : null;
+    const span = dataYears.length ? (maxYear - minYear + 1) : 0;
 
-    const years = Array.from(buckets.keys()).sort((a, b) => a - b);
-    const columns = [];
-    if (unknown.length) columns.push({ year: null, unknown: true, indexes: unknown });
-    for (const year of years) columns.push({ year, unknown: false, indexes: buckets.get(year) });
+    const cmpRank = (a, b) => {
+      for (let k = 0; k < a.length; k++) {
+        if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1;
+      }
+      return 0;
+    };
+    const seedMode = srcNodes.some(n => n && n.relation === 'seed');
+    const centerIndex = spec.center != null && prep.indexOf.has(spec.center)
+      ? prep.indexOf.get(spec.center) : -1;
+    const isSeedIndex = i => seedSet.has(srcNodes[i].id);
+    const isCenterIndex = i => i === centerIndex;
+    const simOfIndex = i => prep.simOf.get(srcNodes[i].id) || 0;
+    const degreeOfIndex = i => Number(srcNodes[i].degree) || 0;
+    const citeOfIndex = i => Number(srcNodes[i].citationCount) || 0;
 
-    // 列内顺序：关联度档升序（强的靠上）→ 输入索引升序
-    for (const column of columns) {
-      column.indexes.sort((a, b) => {
-        const ta = this.tierOf(simOf.get(srcNodes[a].id) || 0);
-        const tb = this.tierOf(simOf.get(srcNodes[b].id) || 0);
-        if (ta !== tb) return ta - tb;
-        return a - b;
-      });
+    // ---- 2. 关键节点：种子/中心 + 强关联（种子视图）或高连线（总览），最多 tlKeyMax ----
+    const candidateRank = new Map();
+    const candidates = [];
+    for (let i = 0; i < count; i++) {
+      const seed = isSeedIndex(i);
+      const center = isCenterIndex(i);
+      let qualified;
+      let rank;
+      if (seedMode) {
+        const sim = simOfIndex(i);
+        qualified = seed || this.tierOf(sim) === 0;
+        rank = [seed ? 0 : 1, -sim, -citeOfIndex(i), i];
+      }
+      else {
+        const degree = degreeOfIndex(i);
+        qualified = center || degree > 0;
+        rank = [center ? 0 : 1, -degree, -citeOfIndex(i), i];
+      }
+      if (!qualified) continue;
+      candidateRank.set(i, rank);
+      candidates.push(i);
     }
+    candidates.sort((a, b) => cmpRank(candidateRank.get(a), candidateRank.get(b)));
+    const keyList = candidates.slice(0, cfg.tlKeyMax);
+    const keySet = new Set(keyList);
+
+    // ---- 3. 年内/未知区内的堆叠顺序：关键在前（贴近轴线），其后按关联度/度数、被引、输入索引 ----
+    const orderRank = new Map();
+    for (let i = 0; i < count; i++) {
+      const primary = (seedMode ? isSeedIndex(i) : isCenterIndex(i)) ? 0
+        : (keySet.has(i) ? 1 : 2);
+      const tier = seedMode && isSeedIndex(i) ? 0 : this.tierOf(simOfIndex(i));
+      orderRank.set(i, [primary, tier,
+        -(seedMode ? simOfIndex(i) : degreeOfIndex(i)), -citeOfIndex(i), i]);
+    }
+    const cmpOrder = (a, b) => cmpRank(orderRank.get(a), orderRank.get(b));
+    for (const bucket of buckets.values()) bucket.sort(cmpOrder);
+    unknownIdx.sort(cmpOrder);
+
+    // ---- 4. 几何：连续年份轴 + 每年槽内堆叠 ----
+    const yearW0 = span
+      ? Math.max(cfg.tlYearWMin, Math.min(cfg.tlYearWMax, cfg.tlPlotBudget / span))
+      : cfg.tlYearWMax;
+    let plotW = dataYears.length ? Math.max(cfg.tlPlotMinW, span * yearW0) : cfg.tlPlotMinW;
+    if (plotW > cfg.tlPlotMaxW) plotW = cfg.tlPlotMaxW;
+    const yearW = span ? plotW / span : yearW0;
+    const plotLeft = cfg.tlMarginX;
+    const plotRight = plotLeft + plotW;
+    const yearX = year => plotLeft + ((year - minYear) + 0.5) * yearW;
+    const dotR = Math.max(cfg.tlDotRMin, Math.min(cfg.tlDotRMax, yearW * 0.16));
+    const dotRKey = dotR + 1.4;
+    const slotColGap = 2 * dotR + cfg.tlRowPad;
+    const rowStep = 2 * dotR + cfg.tlRowPad;
+    const slotCols = Math.max(1, Math.min(4, Math.floor((yearW - 2) / slotColGap)));
 
     let maxRows = 0;
-    for (const column of columns) maxRows = Math.max(maxRows, column.indexes.length);
+    for (const year of dataYears) {
+      maxRows = Math.max(maxRows, Math.ceil(buckets.get(year).length / slotCols));
+    }
+    const plotH = Math.max(cfg.tlPlotMinH,
+      cfg.tlBaselineGap + Math.max(0, maxRows - 1) * rowStep + dotR + 16);
 
-    // 列宽/行高按「列数、最大列密度」在预算宽度里分摊，再夹到不重叠的下限。
-    // 年份跨度小的图不会被拉得稀稀拉拉，跨度大的图也不会一进来就糊。
-    const colW = Math.max(cfg.colWMin,
-      Math.min(cfg.colWMax, cfg.colBudget / Math.max(1, columns.length)));
-    const rowH = Math.max(cfg.rowHMin,
-      Math.min(cfg.rowHMax, cfg.rowBudget / Math.max(1, maxRows)));
+    // ---- 5. 关键节点标注：先按年份排序，再贪心错行（同一行标签区间不能相交） ----
+    const keyKnown = keyList.filter(i => this.yearOf(srcNodes[i]) != null)
+      .sort((a, b) => (this.yearOf(srcNodes[a]) - this.yearOf(srcNodes[b])) || (a - b));
+    const rowEnds = [];
+    const pendingCallouts = [];
+    for (const i of keyKnown) {
+      const label = this.timelineLabel(srcNodes[i]);
+      const width = this.textWidth(label, cfg.tlKeyFontSize) + cfg.tlKeyPad;
+      const markX = yearX(this.yearOf(srcNodes[i]));
+      const minCx = plotLeft + width / 2;
+      const maxCx = plotRight - width / 2;
+      const cx = maxCx >= minCx ? Math.max(minCx, Math.min(maxCx, markX)) : (plotLeft + plotRight) / 2;
+      let row = 0;
+      while (row < rowEnds.length && cx - width / 2 < rowEnds[row] + cfg.tlKeyGap) row++;
+      if (row === rowEnds.length) rowEnds.push(cx + width / 2);
+      else rowEnds[row] = Math.max(rowEnds[row], cx + width / 2);
+      pendingCallouts.push({ id: srcNodes[i].id, index: i, label, x: cx, width, row });
+    }
+    const calloutRows = rowEnds.length;
 
-    const width = cfg.margin * 2 + columns.length * colW;
-    const height = cfg.margin * 2 + Math.max(1, maxRows) * rowH;
+    // ---- 6. 纵向：标注带 → 绘图区 → 年份刻度 → 未知年份附录 ----
+    const plotTop = cfg.tlMarginTop
+      + (calloutRows ? (calloutRows - 1) * cfg.tlKeyRowH + 24 : 8);
+    const axisY = plotTop + plotH;
+    const tickLabelY = axisY + cfg.tlAxisLabelGap;
 
     const nodeByIndex = new Array(count);
-    const meta = [];
-    for (let c = 0; c < columns.length; c++) {
-      const column = columns[c];
-      const x = cfg.margin + (c + 0.5) * colW;
-      meta.push({
-        year: column.year,
-        unknown: column.unknown,
-        x,
-        count: column.indexes.length,
-        left: cfg.margin + c * colW,
-        top: cfg.margin
+    const metaYears = [];
+    for (let yi = 0; yi < dataYears.length; yi++) {
+      const year = dataYears[yi];
+      const bucket = buckets.get(year);
+      const cx = yearX(year);
+      metaYears.push({
+        year,
+        x: cx,
+        left: cx - yearW / 2,
+        right: cx + yearW / 2,
+        count: bucket.length
       });
-      for (let r = 0; r < column.indexes.length; r++) {
-        const i = column.indexes[r];
+      for (let k = 0; k < bucket.length; k++) {
+        const i = bucket[k];
+        const row = Math.floor(k / slotCols);
+        const rowStart = row * slotCols;
+        const rowCount = Math.min(slotCols, bucket.length - rowStart);
+        const col = k - rowStart;
+        const x = cx + (col - (rowCount - 1) / 2) * slotColGap;
+        const y = axisY - cfg.tlBaselineGap - row * rowStep;
+        const isKey = keySet.has(i);
         nodeByIndex[i] = Object.assign({}, srcNodes[i], {
           source: srcNodes[i],
           id: srcNodes[i].id,
           x,
-          y: cfg.margin + (r + 0.5) * rowH,
+          y,
           vx: 0,
           vy: 0,
           pinned: false,
           fx: null,
           fy: null,
           hop: null,
-          tier: this.tierOf(simOf.get(srcNodes[i].id) || 0),
-          column: c,
-          row: r,
-          columnYear: column.year,
+          tier: seedMode && isSeedIndex(i) ? 0 : this.tierOf(simOfIndex(i)),
+          column: yi,
+          row,
+          columnYear: year,
+          yearUnknown: false,
+          slotCol: col,
+          key: isKey,
+          markRadius: isKey ? dotRKey : dotR,
           isolated: false,
           ringRadius: 0,
           angle: 0
@@ -454,19 +580,154 @@ var ZoteroGraphLayoutModes = {
       }
     }
 
+    // 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例
+    let unknown = null;
+    if (unknownIdx.length) {
+      const panelPad = cfg.tlUnknownPad;
+      const cols = Math.max(1, Math.min(cfg.tlUnknownMaxCols,
+        Math.floor((plotW - panelPad * 2) / slotColGap)));
+      const rows = Math.ceil(unknownIdx.length / cols);
+      const panelY = axisY + cfg.tlUnknownGap;
+      const titleY = panelY + panelPad + 10;
+      const titleX = plotLeft + panelPad;
+      const gridTop = panelY + panelPad + cfg.tlUnknownTitleH;
+      const firstRowY = gridTop + dotR + 2;
+      const panelH = (firstRowY + (rows - 1) * rowStep + dotR + panelPad) - panelY;
+      for (let k = 0; k < unknownIdx.length; k++) {
+        const i = unknownIdx[k];
+        const col = k % cols;
+        const row = Math.floor(k / cols);
+        const x = plotLeft + panelPad + dotR + col * slotColGap;
+        const y = firstRowY + row * rowStep;
+        const isKey = keySet.has(i);
+        nodeByIndex[i] = Object.assign({}, srcNodes[i], {
+          source: srcNodes[i],
+          id: srcNodes[i].id,
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          pinned: false,
+          fx: null,
+          fy: null,
+          hop: null,
+          tier: this.tierOf(simOfIndex(i)),
+          column: null,
+          row,
+          columnYear: null,
+          yearUnknown: true,
+          slotCol: col,
+          key: isKey,
+          markRadius: isKey ? dotRKey : dotR,
+          isolated: false,
+          ringRadius: 0,
+          angle: 0
+        });
+      }
+      unknown = {
+        x: plotLeft,
+        y: panelY,
+        width: plotW,
+        height: panelH,
+        cols,
+        rows,
+        count: unknownIdx.length,
+        titleX,
+        titleY,
+        firstRowY,
+        cell: slotColGap
+      };
+    }
+
+    // ---- 7. 刻度：每个年份都有刻度线；有数据/间隔够的位置加年份数字与网格线 ----
+    const ticks = [];
+    if (dataYears.length) {
+      const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
+      let step = steps[steps.length - 1];
+      for (const candidate of steps) {
+        if (candidate * yearW >= cfg.tlTickGapPx) { step = candidate; break; }
+      }
+      const labelSet = new Set();
+      let lastLabelX = -Infinity;
+      const consider = year => {
+        const x = yearX(year);
+        if (x - lastLabelX >= cfg.tlTickLabelGapPx) {
+          labelSet.add(year);
+          lastLabelX = x;
+        }
+      };
+      consider(minYear);
+      const start = Math.ceil(minYear / step) * step;
+      for (let y = start; y <= maxYear; y += step) consider(y);
+      consider(maxYear);
+      for (let y = minYear; y <= maxYear; y++) {
+        ticks.push({ year: y, x: yearX(y), labeled: labelSet.has(y) });
+      }
+    }
+
+    // ---- 8. 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 ----
+    const callouts = pendingCallouts.map(item => {
+      const node = nodeByIndex[item.index];
+      const baselineY = plotTop - 12 - item.row * cfg.tlKeyRowH;
+      return {
+        id: item.id,
+        label: item.label,
+        x: item.x,
+        y: baselineY,
+        width: item.width,
+        row: item.row,
+        leader: {
+          x1: item.x,
+          y1: baselineY + 4,
+          x2: node.x,
+          y2: node.y - node.markRadius - 1
+        }
+      };
+    });
+
+    const width = plotLeft + plotW + cfg.tlMarginX;
+    const height = unknown
+      ? unknown.y + unknown.height + cfg.tlMarginBottom
+      : tickLabelY + 14 + cfg.tlMarginBottom;
+
     return this.shell(spec, prep, {
       nodes: nodeByIndex,
+      edges: [],
       width,
       height,
       mode: 'timeline',
-      columns: meta,
-      rows: maxRows,
-      // 列宽/行高交给绘制层画列头与分隔线，绘制层不自己算尺寸
-      colW,
-      rowH,
-      // 列头画在 margin 里（y 从 margin 往上），必须算进内容范围，否则适应视图会把它裁掉
+      timeline: {
+        type: 'dot-timeline',
+        plot: { left: plotLeft, top: plotTop, right: plotRight, bottom: axisY, width: plotW, height: plotH },
+        axisY,
+        yearW,
+        dotRadius: dotR,
+        rowStep,
+        range: dataYears.length ? { minYear, maxYear, span } : null,
+        years: metaYears,
+        ticks,
+        callouts,
+        unknown
+      },
       contentBox: { minX: 0, minY: 0, maxX: width, maxY: height }
     });
+  },
+
+  /** 关键节点标签用的短标题：截断但不改数据（完整标题仍在 node.title 与悬停提示里） */
+  timelineLabel(node) {
+    const max = this.CONST.tlKeyChars;
+    const raw = String((node && node.title) || 'untitled').trim() || 'untitled';
+    if (raw.length <= max) return raw;
+    return raw.slice(0, max - 1) + '…';
+  },
+
+  /** 确定性字宽估算（只用于标签错行，不读 DOM）：CJK/全角按 1em，其余按 0.56em */
+  textWidth(text, fontSize) {
+    let width = 0;
+    for (const ch of String(text || '')) {
+      width += ch.codePointAt(0) >= 0x2e80 ? fontSize : fontSize * 0.56;
+    }
+    return width;
   },
 
   /** 年份判定：区间外的全算未知，返回 null；否则返回整数年份 */

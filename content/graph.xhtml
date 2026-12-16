@@ -103,7 +103,7 @@
       <!-- 操作说明默认收起成画布角上的一个入口，点开才占位置 -->
       <div class="zg-help-wrap">
         <div class="zg-help" id="helpPanel" hidden="hidden">
-          <div><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（按当前力参数实时重算）· 单击选中 · 双击打开/下载</div>
+          <div><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（力导向/放射状按当前力参数实时重算；时间轴图中拖拽为平移）· 单击选中 · 双击打开/下载</div>
           <div><b>键盘</b>：+ / − 缩放 · 0 重置 · F 适应 · 方向键平移 · Shift+方向键移动节点 · Tab 切换节点 · R 重新布局并解除固定</div>
         </div>
         <button id="helpToggle" type="button" aria-expanded="false" data-l10n-id="zg-help-toggle"></button>
@@ -138,6 +138,7 @@
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-swatch unfetched"></i><span data-l10n-id="zg-legend-unfetched"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><span data-l10n-id="zg-legend-size-degree"></span></span>
+          <span class="zg-legend-timeline" hidden="hidden"><span data-l10n-id="zg-legend-timeline"></span></span>
           <span class="zg-legend-seed">节点大小 ∝ 与种子关联度（越大越相关）</span>
         </div>
       </div>

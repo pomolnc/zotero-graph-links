@@ -4,7 +4,8 @@
   「有节点没有年份」和「有节点一条边都没有」。
   数据是 datasets.js 合成的 30 节点图，删掉 6 个节点的年份、再追加 3 个零边节点。
   用法：Edge headless 打开 ?mode=timeline 或 ?mode=radial 截屏；走的是窗口同一个
-  paintLayout 与同一份 content/style.css，所以看到的样式就是插件里的样式。
+  paintTimelineChart / paintLayout 与同一份 content/style.css，所以看到的样式就是插件里的样式。
+  0.6.0 时间轴改为年表散点图：缺年份节点进轴下方「年份未知」附录区块，不再是最左一列。
 -->
 <html data-theme="light">
 <head>
@@ -75,11 +76,17 @@
   const mode = new URLSearchParams(location.search).get('mode') || 'timeline';
   const out = await B.shootMode(graph, mode, 'light');
   const layout = window.ZoteroGraphUI.state.layout;
-  const years = (layout.columns || []).map(c => (c.unknown ? '未知' : c.year));
+  const tl = layout.timeline || null;
+  const info = tl
+    ? ' · 年表图 年份列 ' + tl.years.length
+      + ' · 年份范围 ' + (tl.range ? tl.range.minYear + '–' + tl.range.maxYear : '—')
+      + ' · 关键标注 ' + tl.callouts.length
+      + ' · 未知年份 ' + (tl.unknown ? tl.unknown.count + '（' + tl.unknown.cols + ' 列 × '
+        + tl.unknown.rows + ' 行）' : '0')
+    : '';
   document.getElementById('cap').textContent = '模式 ' + mode
     + ' · 节点 ' + graph.nodes.length + ' / 边 ' + graph.edges.length
-    + ' · 列数 ' + (layout.columns ? layout.columns.length : 0)
-    + ' · 列序 ' + JSON.stringify(years)
+    + info
     + ' · 孤立 ' + layout.nodes.filter(n => n.isolated).length
     + ' · 缩放 ' + out.zoom.toFixed(3);
 })();

@@ -231,10 +231,13 @@ window.ZoteroGraphBenchHarness = {
     UI.state.rawGraph = graph;
     UI.state.drag = null;
     UI.state.layoutMode = mode;
-    // bench 页没有 FTL：塞一个最小消息束，免得时间轴列头全变成「?」看不出是哪一列
+    // bench 页没有 FTL：塞一个最小消息束，免得时间轴图缺年份区标题变成 key
     UI.state.l10n = {
       formatMessagesSync: items => items.map(it => ({
-        value: it.id === 'zg-timeline-unknown' ? 'year unknown' : it.id
+        value: it.id === 'zg-timeline-unknown' ? 'year unknown'
+          : (it.id === 'zg-timeline-unknown-count'
+            ? 'Year unknown (' + ((it.args && it.args.count) || 0) + ')'
+            : it.id)
       }))
     };
     return UI;
@@ -282,12 +285,20 @@ window.ZoteroGraphBenchHarness = {
     UI.render(graph);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const layout = UI.state.layout;
+    const tl = layout.timeline || null;
     return {
       mode,
       theme,
       zoom: UI.state.view.k,
       world: { width: layout.width, height: layout.height },
-      columns: layout.columns ? layout.columns.length : 0,
+      columns: tl ? tl.years.length : 0,
+      timeline: tl ? {
+        years: tl.years.length,
+        range: tl.range,
+        callouts: tl.callouts.length,
+        unknown: tl.unknown ? tl.unknown.count : 0,
+        unknownRows: tl.unknown ? tl.unknown.rows : 0
+      } : null,
       isolated: layout.nodes ? layout.nodes.filter(n => n.isolated).length : 0,
       svg: this.serializeSvg(),
       rect: (() => {

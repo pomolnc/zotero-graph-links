@@ -209,51 +209,171 @@ test('放射状：全部节点都没有边时也不崩、不叠原点', () => {
   assert.ok(Math.hypot(p1.x - p2.x, p1.y - p2.y) > 1, '两个孤立节点重合');
 });
 
-test('时间轴：列按年份升序，缺年份单独一列且在最左', () => {
+test('时间轴：横向年份轴按年份升序、等距，空档年份保留在轴上', () => {
   const { Modes } = cached;
   const layout = Modes.timeline(mini());
-  const years = layout.columns.map(c => c.year);
-  // 跨 vm realm 的数组原型不同，deepEqual 会以「结构相同但非同一引用」失败，
-  // 统一按 JSON 比较（AGENTS.md 里踩过的坑）
-  assert.equal(JSON.stringify(years), JSON.stringify([null, 2015, 2018, 2019, 2020]));
-  assert.equal(layout.columns[0].unknown, true);
-  for (let i = 1; i < layout.columns.length; i++) {
-    assert.equal(layout.columns[i].unknown, false);
-    assert.ok(layout.columns[i].year > layout.columns[i - 1].year, '年份列没按升序排');
+  const tl = layout.timeline;
+  // 数据里的年份升序排列；节点 x 随年份严格递增
+  const dataYears = tl.years.map(y => y.year);
+  assert.equal(JSON.stringify(dataYears), JSON.stringify([2015, 2018, 2019, 2020]));
+  for (let i = 1; i < tl.years.length; i++) {
+    assert.ok(tl.years[i].x > tl.years[i - 1].x, '年份没有按升序排');
+  }
+  // 连续年份轴：2016/2017 没有节点，但刻度仍在轴上，且相邻年份等距
+  const tickYears = tl.ticks.map(t => t.year);
+  assert.equal(JSON.stringify(tickYears), JSON.stringify([2015, 2016, 2017, 2018, 2019, 2020]));
+  for (let i = 1; i < tl.ticks.length; i++) {
+    assert.ok(Math.abs((tl.ticks[i].x - tl.ticks[i - 1].x) - tl.yearW) < TOLERANCE,
+      '相邻年份的 x 间距应等于 yearW（空年份也占同等宽度）');
+  }
+  assert.equal(tl.range.minYear, 2015);
+  assert.equal(tl.range.maxYear, 2020);
+  assert.equal(tl.range.span, 6);
+  // 已知年份节点 x 与年份槽中心一致；不存在压缩空档的列
+  for (const node of layout.nodes.filter(n => !n.yearUnknown)) {
+    assert.equal(node.columnYear != null, true);
+    const yearMeta = tl.years.find(y => y.year === node.columnYear);
+    assert.ok(yearMeta, '节点所在年份不在年份表里：' + node.columnYear);
+    assert.ok(node.x >= yearMeta.left - 1e-6 && node.x <= yearMeta.right + 1e-6);
   }
 });
 
-test('时间轴：无年份的节点进未知列，没有被丢弃', () => {
+test('时间轴：缺年份节点进独立附录区，一个不少', () => {
   const { Modes } = cached;
   const layout = Modes.timeline(mini());
+  const tl = layout.timeline;
   assert.equal(layout.nodes.length, 5);
-  const unknownNodes = layout.nodes.filter(n => n.columnYear === null);
+  const unknownNodes = layout.nodes.filter(n => n.yearUnknown);
   assert.equal(unknownNodes.length, 1);
   assert.equal(unknownNodes[0].id, 'D');
-  assert.equal(unknownNodes[0].column, 0);
+  assert.equal(unknownNodes[0].columnYear, null);
+  assert.equal(unknownNodes[0].column, null);
+  assert.ok(tl.unknown, '存在缺年份节点时必须生成未知年份区块');
+  assert.equal(tl.unknown.count, 1);
+  // 未知区在时间轴下方，节点坐标落在区块内，不混进年份列
+  assert.ok(tl.unknown.y > tl.axisY, '未知年份区应在时间轴下方');
+  for (const node of unknownNodes) {
+    assert.ok(node.y >= tl.unknown.y && node.y <= tl.unknown.y + tl.unknown.height);
+    assert.ok(node.x >= tl.unknown.x && node.x <= tl.unknown.x + tl.unknown.width);
+  }
 });
 
-test('时间轴：没有任何缺年份节点时不凭空生成未知列', () => {
+test('时间轴：全部有年份时不凭空生成未知年份区', () => {
   const { Modes, Bench } = cached;
   const graph = Bench.makeGraph(60).nodes
     .map(node => Object.assign({}, node, { year: 2000 + (Number(node.id.length) % 20) }));
   const layout = Modes.timeline({ nodes: graph, edges: [] });
-  assert.equal(layout.columns.some(c => c.unknown), false);
+  assert.equal(layout.timeline.unknown, null);
+  assert.equal(layout.nodes.some(n => n.yearUnknown), false);
 });
 
-test('时间轴：同一列内 x 相同、y 随行号递增', () => {
+test('时间轴：未知年份节点按点阵横排，不堆成一根高柱', () => {
   const { Modes } = cached;
-  const layout = Modes.timeline(mini());
-  const col2018 = layout.columns.find(c => c.year === 2018);
-  const inColumn = layout.nodes.filter(n => n.columnYear === 2018);
-  assert.equal(inColumn.length, col2018.count);
-  for (const node of inColumn) {
-    assert.equal(node.x, col2018.x);
+  const nodes = [{ id: 'S', title: 'seed', year: 2020, relation: 'seed' }];
+  for (let i = 0; i < 60; i++) {
+    nodes.push({ id: 'U' + i, title: 'unknown year ' + i, year: null, relation: 'reference' });
   }
-  const sorted = inColumn.slice().sort((a, b) => a.row - b.row);
+  const layout = Modes.timeline({ nodes, edges: [] });
+  const tl = layout.timeline;
+  assert.equal(tl.unknown.count, 60);
+  assert.ok(tl.unknown.cols > 1, '未知区应是横向点阵而不是单列');
+  assert.ok(tl.unknown.rows <= 3, '60 个未知年份节点应压到 3 行内，实际 ' + tl.unknown.rows);
+  assert.ok(tl.unknown.height < layout.timeline.plot.height + 40,
+    '未知区高度不应压过主绘图区');
+});
+
+test('时间轴：同年节点在年份槽内自底向上堆叠，x 在槽范围内', () => {
+  const { Modes } = cached;
+  const nodes = [{ id: 'S', title: 'seed', year: 2018, relation: 'seed' }];
+  for (let i = 0; i < 11; i++) {
+    nodes.push({ id: 'N' + i, title: 'same year ' + i, year: 2018, relation: 'reference' });
+  }
+  const layout = Modes.timeline({ nodes, edges: [] });
+  const tl = layout.timeline;
+  const yearMeta = tl.years.find(y => y.year === 2018);
+  const same = layout.nodes.filter(n => n.columnYear === 2018);
+  assert.equal(same.length, 12);
+  for (const node of same) {
+    assert.ok(node.x >= yearMeta.left - 1e-6 && node.x <= yearMeta.right + 1e-6,
+      '节点 x 越出年份槽：' + node.x);
+  }
+  // 行号越大越靠上（自底向上堆叠），同一行内 y 相同
+  const sorted = same.slice().sort((a, b) => a.row - b.row);
   for (let i = 1; i < sorted.length; i++) {
-    assert.ok(sorted[i].y > sorted[i - 1].y);
+    if (sorted[i].row === sorted[i - 1].row) {
+      assert.ok(Math.abs(sorted[i].y - sorted[i - 1].y) < TOLERANCE);
+    }
+    else {
+      assert.ok(sorted[i].y < sorted[i - 1].y, '行号增加时点应更靠上');
+    }
   }
+  // 同一行内部由子列错开 x，不能全叠在一个点上
+  const row0 = same.filter(n => n.row === 0);
+  assert.ok(row0.length > 1);
+  assert.ok(new Set(row0.map(n => n.x.toFixed(3))).size === row0.length, '同行的点 x 重合');
+});
+
+test('时间轴：关键节点有限标注，标注不越界且同行不重叠', () => {
+  const { Modes } = cached;
+  const nodes = [{ id: 'S', title: '种子文献：Attention Is All You Need', year: 2017, relation: 'seed' }];
+  const edges = [];
+  for (let i = 0; i < 20; i++) {
+    const id = 'K' + i;
+    nodes.push({
+      id,
+      title: '关键文献标题很长需要截断的示例 ' + i,
+      year: 2010 + (i % 8),
+      relation: 'reference',
+      citationCount: 100 - i
+    });
+    edges.push({ source: 'S', target: id, sim: 0.9 - i * 0.01, kind: 'seed' });
+  }
+  nodes.push({ id: 'W', title: '弱关联节点', year: 2012, relation: 'reference' });
+  edges.push({ source: 'S', target: 'W', sim: 0.2, kind: 'seed' });
+  const layout = Modes.timeline({ nodes, edges });
+  const tl = layout.timeline;
+  assert.ok(tl.callouts.length > 0);
+  assert.ok(tl.callouts.length <= Modes.CONST.tlKeyMax, '关键标注数必须受限');
+  assert.ok(tl.callouts.some(c => c.id === 'S'), '种子必须被标注');
+  assert.equal(tl.callouts.some(c => c.id === 'W'), false, '弱关联节点不该抢标注');
+  const byId = new Map(layout.nodes.map(n => [n.id, n]));
+  for (const callout of tl.callouts) {
+    const node = byId.get(callout.id);
+    assert.ok(callout.label.length <= Modes.CONST.tlKeyChars, '标签没有截断：' + callout.label);
+    assert.ok(callout.x - callout.width / 2 >= 0
+      && callout.x + callout.width / 2 <= layout.width, '标注越出画布：' + callout.id);
+    assert.ok(callout.y < tl.plot.top, '标注应在绘图区上方');
+    assert.ok(Math.abs(callout.leader.x2 - node.x) < TOLERANCE);
+    assert.ok(Math.abs(callout.leader.y2 - (node.y - node.markRadius - 1)) < TOLERANCE);
+  }
+  // 同一行的标签区间不能相交（至少留 tlKeyGap）
+  const rows = new Map();
+  for (const callout of tl.callouts) {
+    if (!rows.has(callout.row)) rows.set(callout.row, []);
+    rows.get(callout.row).push(callout);
+  }
+  for (const list of rows.values()) {
+    list.sort((a, b) => a.x - b.x);
+    for (let i = 1; i < list.length; i++) {
+      const gap = (list[i].x - list[i].width / 2) - (list[i - 1].x + list[i - 1].width / 2);
+      assert.ok(gap >= Modes.CONST.tlKeyGap - 1e-6, '同行标签重叠：' + list[i - 1].id + ' / ' + list[i].id);
+    }
+  }
+});
+
+test('时间轴：总览无种子口径按连线数选关键节点，中心必标', () => {
+  const { Modes } = cached;
+  const nodes = [
+    { id: 'C', title: 'center', year: 2010, degree: 0, relation: 'matched' },
+    { id: 'H', title: 'hub paper', year: 2012, degree: 12, relation: 'matched' },
+    { id: 'M', title: 'mid paper', year: 2014, degree: 4, relation: 'matched' },
+    { id: 'Z', title: 'isolated paper', year: 2016, degree: 0, relation: 'matched' }
+  ];
+  const layout = Modes.timeline({ nodes, edges: [], center: 'C' });
+  const ids = layout.timeline.callouts.map(c => c.id);
+  assert.ok(ids.includes('C'), '显式中心必须在关键标注里');
+  assert.ok(ids.includes('H'), '高连线节点应被标注');
+  assert.equal(ids.includes('Z'), false, '零连线孤立节点不该被当成关键节点');
 });
 
 test('边界：空图不崩', () => {

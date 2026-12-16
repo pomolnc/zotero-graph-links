@@ -2,10 +2,49 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
-## [Unreleased]
+## [0.6.0] - 2026-12-16
 
-界面视觉重做（设计方向「书房纸感」，规则见 [`docs/specs/visual-language.md`](docs/specs/visual-language.md)）
-与随之落地的界面信息架构收拢（第一批，只动布局/文案/交互，不动构图、导出格式与数据口径）。
+时间轴模式重新设计为**年表散点图**（`dot-timeline`，采用 [ADR-0011](docs/adr/0011-timeline-dot-chart.md)），
+并收录同期的界面视觉重做（「书房纸感」，规则见 [`docs/specs/visual-language.md`](docs/specs/visual-language.md)）
+与界面信息架构收拢。构图算法、导出列格式与数据口径不变。
+
+### 改变（时间轴：年表散点图）
+
+- **图型**：`modules/layout-modes.js#timeline()` 从「按年份分列的节点列图」改为
+  **横向连续年份轴 + 年度点阵 + 关键节点错行标注 + 未知年份附录**；不画边（`edges: []`）。
+  旧版在真实库上因绝大多数条目无年份而压成最左一列（适应视图 8%，`overview-library-timeline-dark.png`），
+  列宽又被节点直径与标签挤占，看不出空档与年际距离。
+- **年份轴**：每年等宽（`yearW = plotW / span`，空档年份保留，`plotW` 夹在 520–1600），
+  `ticks` 每年一条刻度，年份标签按 52px 步长阈值（步长 1/2/5/10/20/25/50/100/200/250/500）与 34px 最小间隔挑选，首年必标；仅带标签的刻度画网格线。
+- **点阵**：同年节点在年份槽里按 `slotCols`（≤4，随槽宽）自底向上堆叠，点半径
+  `clamp(yearW×0.16, 3.2, 4.6)`、关键点 +1.4；保留原语义色（种子加粗描边、疑似虚线 `2 2`、选中焦点色），
+  **不再给每个点画标题文字**（完整标题在悬停提示、详情与 CSV）。槽内顺序：种子/中心 → 关键 → 其余，
+  再按 tier → 关联度/连线数 → 被引数 → 输入索引。
+- **关键节点**：种子视图 = 种子 + 强关联（`sim ≥ 0.60`）；总览（无种子）= `spec.center` + `degree > 0`；
+  排序后最多 12 个（种子/中心优先 → 关联度或连线数降序 → 被引数降序 → 索引）。标注按年份升序贪心错行
+  （同行间距 ≥8px、标签夹在绘图区内），标题截到 18 字，引线从标注下方连到点顶上方；字宽用确定性估算
+  （CJK 1em / 其余 0.56em），不读 DOM。
+- **未知年份**：`yearOf` 为空的节点不进年份轴，放轴下方圆角面板（`--zg-surface` + `--zg-border`），
+  标题「年份未知（N 篇）」（`zg-timeline-unknown-count`），点阵按行优先横排（≤36 列）——
+  不再压成一根竖列或堆成高柱；无缺年份节点时不画空面板。
+- **布局对象**：新增 `layout.timeline = {type:'dot-timeline', plot, axisY, yearW, dotRadius, rowStep,
+  range, years, ticks, callouts, unknown}`；节点新增 `markRadius / key / yearUnknown / column / row /
+  columnYear / slotCol`，`x/y` 仍为点中心、`r` 语义半径不动（CSV「节点半径」不变）；删除
+  `columns / rows / colW / rowH` 与 `.zg-column-*` 样式。
+- **绘制与交互**（`content/graph.js`）：新增 `paintTimelineChart(layout)` 绘制轴/网格/刻度/未知面板/标注；
+  `mode === 'timeline'` 时不建边层与箭头层（`state.painter = null`），`paintLayout` 改为只判断 `layout`
+  是否存在（修掉无 painter 时节点不写 `transform` 的隐患）；时间轴下**拖拽即平移**（不命中节点、
+  `moveNode` 直接返回、`Shift+方向` 跳过），单击选中同步高亮同 id 标注，缩放不反向缩放图表文字；
+  图例在时间轴下隐藏「种子」项、显示 `zg-legend-timeline`；导出 SVG 时仅在时间轴模式内联 `.zg-tl-*` 规则
+  （其余模式导出件不变）；`exportStyleSheet()` 回退色对齐纸感令牌。
+- **文案**：两份 FTL 新增 `zg-timeline-unknown-count`、`zg-legend-timeline`，更新
+  `zg-layout-status-timeline`；操作说明补充「时间轴图中拖拽为平移」。
+- **测试**：`tests/layout-modes.test.mjs` 替换为年表散点图 6 条用例（轴等距与空档、槽内堆叠、
+  缺年份附录、不堆高柱、关键标注有限/不越界/不重叠、总览关键口径），保留确定性/空图/单种子/500 节点边界；
+  `npm test` 197/197。`bench/harness.js`、`bench/run-modes.mjs`、`bench/edge-cases.html` 同步 `layout.timeline`
+  与日志口径；新增 `bench/results/modes-tl.json`（300 档：时间轴切换 9.8ms、世界 926×390、缩放 86%、
+  全图在视口内）与 `modes-tl-sizes.json`（60/150/300/500：时间轴 3.1/3.1/4.5/10.4ms）；重出
+  `bench/shots/modes-300-timeline-{light,dark}.png` 与 `modes-300-{timeline,radial}.svg`。
 
 ### 改变（视觉重做）
 
@@ -96,7 +135,8 @@
 
 ### 未改
 
-- 构图与布局算法、数据口径、CSV/SVG 导出内容与列数、单种子视图行为不变。
+- 构图算法与力导向/放射状布局算法、数据口径、CSV/SVG 导出列数与文件格式、单种子视图行为不变
+  （时间轴排法见上方 0.6.0 条目；`layout` 的公共字段与节点 `x/y/id` 不变）。
 - `content/preferences.xhtml` 沿用 Zotero 原生首选项外观。
 
 ## [0.5.0] - 2026-12-15

@@ -376,16 +376,6 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-forces-disabled button { cursor: not-allowed; }
 .zg-force-value-disabled { color: var(--zg-fg-muted) !important; text-decoration: line-through; }
 
-/* 时间轴列头。填充色/字号由 graph.js 在 applyView 里按 1/k 写入，这里只管静态部分 */
-.zg-column-label {
-  fill: var(--zg-fg-muted);
-  font-size: 11px;
-  font-family: var(--zg-font-ui);
-  pointer-events: none;
-}
-.zg-column-label.unknown { fill: var(--zg-fg); font-weight: 600; }
-.zg-column-tick { stroke: var(--zg-fg-muted); stroke-opacity: 0.35; stroke-width: 1; }
-
 /* 画布：最亮的一层纸，盖在外壳上 */
 .zg-main {
   grid-area: main;
@@ -552,6 +542,45 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-node.selected text { font-weight: 600; }
 /* 放射状的孤立节点（没有任何连线）。与「疑似」的 dasharray 用不同节奏，避免看混 */
 .zg-node.isolated circle { stroke-dasharray: 2 4; stroke-width: 2.5; }
+
+/* ---------- 时间轴图（年表散点图：年份轴 + 点阵 + 关键标注 + 未知年份附录） ---------- */
+/* 颜色全部取现有令牌：轴线/网格/刻度用次要墨色 + 透明度，未知区用纸面层级，不用新色 */
+.zg-tl-axis { stroke: var(--zg-fg-muted); stroke-opacity: 0.65; stroke-width: 1; pointer-events: none; }
+.zg-tl-grid { stroke: var(--zg-fg-muted); stroke-opacity: 0.16; stroke-width: 1; pointer-events: none; }
+.zg-tl-tick { stroke: var(--zg-fg-muted); stroke-opacity: 0.35; stroke-width: 1; pointer-events: none; }
+.zg-tl-tick.major { stroke-opacity: 0.55; }
+.zg-tl-tick-label {
+  fill: var(--zg-fg-muted);
+  font-family: var(--zg-font-ui);
+  font-size: 11px;
+  pointer-events: none;
+}
+.zg-tl-unknown-panel { fill: var(--zg-surface); stroke: var(--zg-border); stroke-width: 1; }
+.zg-tl-unknown-title {
+  fill: var(--zg-fg);
+  font-family: var(--zg-font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+/* 散点比力导向节点小：描边收细，否则 1.2px 的圆被 2px 描边糊成黑点 */
+.zg-tl-mark circle { stroke-width: 1.2; }
+.zg-tl-mark.ambiguous circle { stroke-dasharray: 2 2; }
+.zg-tl-mark.key circle { stroke-width: 1.6; }
+.zg-tl-mark.selected circle { stroke: var(--zg-focus); stroke-width: 2.6; }
+/* 关键节点标注：文字自带纸底描边，压在线/点上仍清楚；引线画到点上方 */
+.zg-tl-callout { pointer-events: none; }
+.zg-tl-label {
+  fill: var(--zg-fg);
+  font-family: var(--zg-font-ui);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--zg-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.zg-tl-callout.selected .zg-tl-label { fill: var(--zg-focus); font-weight: 600; }
+.zg-tl-leader { stroke: var(--zg-fg-muted); stroke-opacity: 0.5; stroke-width: 1; }
 
 /* ---------- 详情面板 ---------- */
 

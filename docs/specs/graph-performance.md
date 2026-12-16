@@ -318,3 +318,21 @@ Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5
 4. d3 升级需重跑 `npm run vendor:d3` 并重录黄金样本、bench 基线与许可证文本；产物是提交在仓库里的，审计时需确认与 `package.json` 固定版本一致。
 5. 总览切回力导向时，孤立节点会被 `overview.isolatedRing` 重新钉到固定环带（坐标可超出力导向世界盒，因 pinned 跳过边界夹取）；这是 0.4.0 既有规则，本次未改，但做「切布局连续性」时需知道这一差异。
 
+
+## 11. 时间轴重设计为年表散点图（0.6.0）
+
+决策与否决项见 [`../adr/0011-timeline-dot-chart.md`](../adr/0011-timeline-dot-chart.md)；规则与常数见
+[`layout-modes.md`](layout-modes.md) §3 与 [`../api/layout-modes.md`](../api/layout-modes.md)。放射状/力导向未改。
+
+- **口径不变**：`node bench/run-modes.mjs`（300 档带截图写 `modes-tl.json`，60/150/300/500 写 `modes-tl-sizes.json`）。判据「300 节点 < 200ms」。
+- **耗时**（Edg/159，切换中位）：60 3.1ms / 150 3.1ms / 300 **4.5ms**（带截图那次 9.8ms）/ 500 10.4ms。
+  与 0.5.0 同档（4.4 / 7.2 / 10.9 / 16.2ms）同量级，远低于判据；差异在机器负载量级。
+- **世界尺寸不再随节点数膨胀**：60→500 宽度恒 926，高度 324→401（旧版 1520×480 → 1744×2040）；
+  适应视图缩放恒 86%（旧版 53% → 29%）。元素数 279 / 549 / 999 / 1599。
+- **绘制分层**：时间轴不建边层/箭头层（比旧版少 6 个 path/arrow 组，300 档元素 999 对旧 1222），
+  `paintLayout` 只写节点 `transform` 与点大小；轴/网格/刻度/未知面板/标注由 `paintTimelineChart` 一次建好。
+- **确定性**：仍是闭式算术，无随机无迭代；新增的标注错行与字宽估算（`textWidth`）也是纯函数，
+  `tests/layout-modes.test.mjs` 的「同输入两次坐标逐点一致（1e-9）」继续通过。
+- **真实库**（Zotero 10.0.8，总览 154 节点/52 边）：切时间轴一次算完、不进 rAF，缩放 86%，
+  年份刻度 1998–2026 可见、12 条关键标注、缺年份进附录面板；证据 `docs/assets/verification/timeline-session.txt` 与
+  `timeline-real-library-*.png`。

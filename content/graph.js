@@ -24,8 +24,8 @@ var ZoteroGraphUI = {
     layoutModeTouched: false,
     // 切回 force 时要继承的坐标（确定性布局的当前落点）。null 表示重新生成
     layoutResume: null,
-    // 时间轴列头的 text 元素，applyView 里统一反向缩放
-    columnLabels: null,
+    // 时间轴图的关键标注元素（id → g），选中时同步高亮
+    timelineCallouts: null,
     // FTL 消息束（取不到文案时保持 key，便于诊断，不写死中英文）
     l10n: null,
     // 布局落位后是否还要自动适应视图（用户自己缩放/平移就作废）
@@ -1239,6 +1239,7 @@ var ZoteroGraphUI = {
     if (banner) banner.hidden = true;
     const svg = document.getElementById('graph');
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    this.state.timelineCallouts = null;
 
     // 统一 viewport：所有边/节点都挂在其下，缩放平移只改这一层
     this.state.viewport = svgEl('g', { class: 'zg-viewport' });
@@ -1281,81 +1282,93 @@ var ZoteroGraphUI = {
     }
     this.state.graph = graph;
     this.state.layout = layout;
-    this.state.columnLabels = null;
+    // 时间轴走独立的年表散点图绘制路径：不画边、不画箭头，轴/网格/关键标注由
+    // paintTimelineChart() 按 layout.timeline 的几何画
+    const chartMode = layout.mode === 'timeline';
+    const isOverview = this.state.scope === 'overview';
     // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
     this.state.pendingFit = true;
 
-    // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
-    // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
-    // 每帧只有 2–3 次 d 写入，配色/虚线/非缩放描边仍由同一批 CSS 类决定。
-    //
-    // 总览多了两种边：库内引用（有方向，暖色实线）与共被引（虚线）。耦合沿用原来的
-    // 相似边图层。种子视图的图层与配色一个不改。
-    const isOverview = this.state.scope === 'overview';
-    const seedEdges = layout.edges.filter(edge => edge.kind === 'seed');
-    const citeEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cite') : [];
-    const coEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cocitation') : [];
-    const simEdges = layout.edges.filter(edge => (isOverview
-      ? edge.kind === 'coupling'
-      : edge.kind !== 'seed'));
-    const edgeLayers = {
-      sim: svgEl('path', {
-        class: 'zg-edge',
-        fill: 'none',
-        stroke: this.themeVar('--zg-edge', '#b3aa97'),
-        'stroke-width': '1.5',
-        'stroke-opacity': '0.7'
-      }),
-      seed: svgEl('path', {
-        class: 'zg-edge seed',
-        fill: 'none',
-        stroke: this.themeVar('--zg-edge-seed', '#b5822b'),
-        'stroke-width': '2',
-        'stroke-opacity': '0.9'
-      }),
-      // 选中路径的高亮单独一层：原来的做法是给每条边加 .path 类，批量绘制后
-      // 用覆盖层画同一批线段，视觉与"每边加类"完全等价
-      highlight: svgEl('path', {
-        class: 'zg-edge path',
-        fill: 'none',
-        'stroke-width': '3',
-        'stroke-opacity': '1'
-      })
-    };
-    if (isOverview) {
-      edgeLayers.cite = svgEl('path', {
-        class: 'zg-edge cite',
-        fill: 'none',
-        stroke: this.themeVar('--zg-edge-cite', '#a94a26'),
-        'stroke-width': '2',
-        'stroke-opacity': '0.85'
-      });
-      edgeLayers.co = svgEl('path', {
-        class: 'zg-edge cocitation',
-        fill: 'none',
-        stroke: this.themeVar('--zg-edge-co', '#6f5b86'),
-        'stroke-width': '1.3',
-        'stroke-opacity': '0.55'
-      });
+    if (chartMode) {
+      // 时间轴图是年表散点图，不画边、不建箭头层
+      this.state.painter = null;
+      this.state.arrows = null;
     }
-    viewport.appendChild(edgeLayers.sim);
-    if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
-    viewport.appendChild(edgeLayers.seed);
-    if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
-    viewport.appendChild(edgeLayers.highlight);
-    this.state.painter = {
-      layers: edgeLayers,
-      simEdges,
-      seedEdges,
-      citeEdges,
-      coEdges,
-      pathEdges: []
-    };
+    else {
+      // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
+      // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
+      // 每帧只有 2–3 次 d 写入，配色/虚线/非缩放描边仍由同一批 CSS 类决定。
+      //
+      // 总览多了两种边：库内引用（有方向，暖色实线）与共被引（虚线）。耦合沿用原来的
+      // 相似边图层。种子视图的图层与配色一个不改。
+      const seedEdges = layout.edges.filter(edge => edge.kind === 'seed');
+      const citeEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cite') : [];
+      const coEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cocitation') : [];
+      const simEdges = layout.edges.filter(edge => (isOverview
+        ? edge.kind === 'coupling'
+        : edge.kind !== 'seed'));
+      const edgeLayers = {
+        sim: svgEl('path', {
+          class: 'zg-edge',
+          fill: 'none',
+          stroke: this.themeVar('--zg-edge', '#b3aa97'),
+          'stroke-width': '1.5',
+          'stroke-opacity': '0.7'
+        }),
+        seed: svgEl('path', {
+          class: 'zg-edge seed',
+          fill: 'none',
+          stroke: this.themeVar('--zg-edge-seed', '#b5822b'),
+          'stroke-width': '2',
+          'stroke-opacity': '0.9'
+        }),
+        // 选中路径的高亮单独一层：原来的做法是给每条边加 .path 类，批量绘制后
+        // 用覆盖层画同一批线段，视觉与"每边加类"完全等价
+        highlight: svgEl('path', {
+          class: 'zg-edge path',
+          fill: 'none',
+          'stroke-width': '3',
+          'stroke-opacity': '1'
+        })
+      };
+      if (isOverview) {
+        edgeLayers.cite = svgEl('path', {
+          class: 'zg-edge cite',
+          fill: 'none',
+          stroke: this.themeVar('--zg-edge-cite', '#a94a26'),
+          'stroke-width': '2',
+          'stroke-opacity': '0.85'
+        });
+        edgeLayers.co = svgEl('path', {
+          class: 'zg-edge cocitation',
+          fill: 'none',
+          stroke: this.themeVar('--zg-edge-co', '#6f5b86'),
+          'stroke-width': '1.3',
+          'stroke-opacity': '0.55'
+        });
+      }
+      viewport.appendChild(edgeLayers.sim);
+      if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
+      viewport.appendChild(edgeLayers.seed);
+      if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
+      viewport.appendChild(edgeLayers.highlight);
+      this.state.painter = {
+        layers: edgeLayers,
+        simEdges,
+        seedEdges,
+        citeEdges,
+        coEdges,
+        pathEdges: []
+      };
+    }
 
     const nodeElements = layout.nodes.map(node => {
       const level = node.local ? node.local.level : 'missing';
       const group = svgEl('g', {
-        class: 'zg-node ' + level + (node.relation === 'seed' ? ' seed' : '')
+        class: 'zg-node ' + level
+          + (chartMode ? ' zg-tl-mark' + (node.key ? ' key' : '')
+            + (node.yearUnknown ? ' year-unknown' : '') : '')
+          + (node.relation === 'seed' ? ' seed' : '')
           + (node.isolated ? ' isolated' : '')
           // 「从未抓取」在全库图里必须一眼可辨：灰环虚点，与孤立/疑似用不同节奏
           + (isOverview && node.fetched === false ? ' unfetched' : '')
@@ -1372,6 +1385,31 @@ var ZoteroGraphUI = {
       const style = this.nodeStyle(level);
       const r = this.nodeRadius(node);
       node.r = r;
+      if (chartMode) {
+        // 时间轴散点：点半径由布局给（关键节点略大），不再用关联度映射的 r；
+        // node.r 仍保留语义半径，CSV/详情里的「节点半径」口径不变
+        const markR = node.markRadius || r;
+        const circle = svgEl('circle', { r: String(markR), fill: style.fill, stroke: style.stroke });
+        if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '2 2');
+        const title = svgEl('title');
+        const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
+        const yearText = node.yearUnknown ? ' · 年份未知'
+          : (node.year != null ? ' · ' + node.year : '');
+        title.textContent = isOverview
+          ? (node.title || '') + ' · 连线数 ' + (node.degree || 0)
+            + (node.fetched === false ? ' · 无记录' : '') + yearText
+            + (node.key ? ' · 关键节点' : '')
+          : (node.title || '') + ' · 关联度 ' + (sim * 100).toFixed(1) + '%'
+            + yearText + (node.key ? ' · 关键节点' : '');
+        group.appendChild(circle);
+        group.appendChild(title);
+        viewport.appendChild(group);
+        node.element = group;
+        node.circle = circle;
+        node.groupID = node.id;
+        if (node.source) node.source.element = group;
+        return group;
+      }
       const circle = svgEl('circle', { r: String(r), fill: style.fill, stroke: style.stroke });
       if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '4 3');
 
@@ -1398,14 +1436,15 @@ var ZoteroGraphUI = {
       return group;
     });
 
-    // 方向箭头单独一层，挂在节点之后：只在选中某个节点时为它的边画。
-    // 全局给每条边画箭头 = 300 个图元 + 满屏尖角，方向信息反而看不清；
-    // 「顺着某篇看谁引了谁」才是需要方向的时刻。
-    this.state.arrows = svgEl('g', { class: 'zg-arrows' });
-    viewport.appendChild(this.state.arrows);
+    if (!chartMode) {
+      // 方向箭头单独一层，挂在节点之后：只在选中某个节点时为它的边画。
+      // 全局给每条边画箭头 = 300 个图元 + 满屏尖角，方向信息反而看不清；
+      // 「顺着某篇看谁引了谁」才是需要方向的时刻。
+      this.state.arrows = svgEl('g', { class: 'zg-arrows' });
+      viewport.appendChild(this.state.arrows);
+    }
 
-    // 时间轴列头：位置全部来自 layout.columns，这里只负责画
-    this.paintColumnHeaders(layout);
+    if (chartMode) this.paintTimelineChart(layout);
     this.applyLegend(layout);
 
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
@@ -1828,11 +1867,6 @@ var ZoteroGraphUI = {
         n.text.setAttribute('y', String((n.r || this.nodeRadius(n)) + fs + 3));
       }
     }
-    // 列头字号反向缩放但夹上限：不夹的话缩到 0.2 倍时字高 55px，会顶出画布
-    if (this.state.columnLabels) {
-      const fs = Math.max(11, Math.min(11 / v.k, 22)).toFixed(2);
-      for (const el of this.state.columnLabels) el.setAttribute('font-size', fs);
-    }
     this.refreshEdgeStyles();
   },
 
@@ -1925,7 +1959,8 @@ var ZoteroGraphUI = {
    */
   paintLayout(moved) {
     const layout = this.state.layout;
-    if (!layout || !this.state.painter) return;
+    // 时间轴图没有 painter（不画边），但同样要把点组写到各自坐标上
+    if (!layout) return;
     if (moved !== false) this.paintEdges();
     for (const node of layout.nodes) {
       const el = node.element;
@@ -1999,55 +2034,108 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 时间轴列头。位置、列宽、列序全部来自 layout.columns —— 这里不做任何列计算，
-   * 绘制层只负责把布局已经算好的东西画出来。
+   * 时间轴图（年表散点图）。几何全部来自 layout.timeline：
+   * - 背景层（轴、刻度、网格、未知年份附录）插到所有点之前；
+   * - 关键节点标注与引线挂最上层（点之上），选中时由 selectNode() 同步高亮。
    *
-   * 只标首列、末列和 5 的倍数年份：29 列全标的话字会叠成一片，等于没标。
-   * 字号在 applyView 里按 1/k 反向缩放并夹到 22 上限：不夹的话缩到 0.2 倍时
-   * 列头会向上顶出画布。
+   * 这里不做任何年份/坐标计算，也不做关键节点判定 —— 那些都在 layout-modes.timeline。
+   * 文字不反向缩放（图表字号随缩放走）：fitView 后仍是可读的图表字号，放大更清楚。
    */
-  paintColumnHeaders(layout) {
-    if (!layout || layout.mode !== 'timeline' || !layout.columns || !layout.columns.length) return;
+  paintTimelineChart(layout) {
+    const tl = layout && layout.timeline;
     const viewport = this.state.viewport;
-    if (!viewport) return;
-    const group = svgEl('g', { class: 'zg-columns' });
-    const labels = [];
-    const lastIndex = layout.columns.length - 1;
-    for (let i = 0; i <= lastIndex; i++) {
-      const column = layout.columns[i];
-      const isUnknown = !!column.unknown;
-      if (!isUnknown && i !== 0 && i !== lastIndex && column.year % 5 !== 0) continue;
-      const text = svgEl('text', {
-        x: String(column.x),
-        y: String(column.top - 14),
-        // 未知列往左写：右边紧邻第一列，往右会压到它的列头
-        'text-anchor': isUnknown ? 'end' : 'middle',
-        'font-size': '11',
-        class: 'zg-column-label' + (isUnknown ? ' unknown' : '')
-      });
-      const label = isUnknown ? this.text('zg-timeline-unknown') : String(column.year);
-      text.textContent = label || '?';
-      group.appendChild(text);
-      labels.push(text);
-      group.appendChild(svgEl('line', {
-        x1: String(column.x), y1: String(column.top - 9),
-        x2: String(column.x), y2: String(column.top - 3),
-        class: 'zg-column-tick' + (isUnknown ? ' unknown' : '')
+    if (!tl || !viewport) return;
+    const chart = svgEl('g', { class: 'zg-tl-chart' });
+
+    for (const tick of tl.ticks) {
+      if (tick.labeled) {
+        chart.appendChild(svgEl('line', {
+          class: 'zg-tl-grid',
+          x1: tick.x.toFixed(2), y1: tl.plot.top.toFixed(2),
+          x2: tick.x.toFixed(2), y2: tl.axisY.toFixed(2)
+        }));
+      }
+      chart.appendChild(svgEl('line', {
+        class: 'zg-tl-tick' + (tick.labeled ? ' major' : ''),
+        x1: tick.x.toFixed(2), y1: tl.axisY.toFixed(2),
+        x2: tick.x.toFixed(2), y2: (tl.axisY + (tick.labeled ? 5 : 3)).toFixed(2)
       }));
+      if (tick.labeled) {
+        const label = svgEl('text', {
+          class: 'zg-tl-tick-label',
+          x: tick.x.toFixed(2), y: (tl.axisY + 17).toFixed(2),
+          'text-anchor': 'middle'
+        });
+        label.textContent = String(tick.year);
+        chart.appendChild(label);
+      }
     }
-    // 垫在最底层：列头在顶部留白里，压在线条之上会显得脏
-    viewport.insertBefore(group, viewport.firstChild);
-    this.state.columnLabels = labels;
+    // 轴线盖在网格线之上，收住网格底端
+    chart.appendChild(svgEl('line', {
+      class: 'zg-tl-axis',
+      x1: tl.plot.left.toFixed(2), y1: tl.axisY.toFixed(2),
+      x2: tl.plot.right.toFixed(2), y2: tl.axisY.toFixed(2)
+    }));
+
+    if (tl.unknown) {
+      const u = tl.unknown;
+      chart.appendChild(svgEl('rect', {
+        class: 'zg-tl-unknown-panel',
+        x: u.x.toFixed(2), y: u.y.toFixed(2),
+        width: u.width.toFixed(2), height: u.height.toFixed(2), rx: '8'
+      }));
+      const title = svgEl('text', {
+        class: 'zg-tl-unknown-title',
+        x: u.titleX.toFixed(2), y: u.titleY.toFixed(2)
+      });
+      title.textContent = this.textf('zg-timeline-unknown-count', { count: u.count })
+        || ((this.text('zg-timeline-unknown') || '年份未知') + ' · ' + u.count);
+      chart.appendChild(title);
+    }
+    viewport.insertBefore(chart, viewport.firstChild);
+
+    const callouts = svgEl('g', { class: 'zg-tl-callouts' });
+    const map = new Map();
+    for (const callout of tl.callouts) {
+      const group = svgEl('g', { class: 'zg-tl-callout' });
+      group.appendChild(svgEl('line', {
+        class: 'zg-tl-leader',
+        x1: callout.leader.x1.toFixed(2), y1: callout.leader.y1.toFixed(2),
+        x2: callout.leader.x2.toFixed(2), y2: callout.leader.y2.toFixed(2)
+      }));
+      const label = svgEl('text', {
+        class: 'zg-tl-label',
+        x: callout.x.toFixed(2), y: callout.y.toFixed(2),
+        'text-anchor': 'middle'
+      });
+      label.textContent = callout.label;
+      group.appendChild(label);
+      callouts.appendChild(group);
+      map.set(callout.id, group);
+    }
+    viewport.appendChild(callouts);
+    this.state.timelineCallouts = map;
   },
 
-  /** 孤立点图例：放射状、以及全库总览里出现孤立节点时显示 —— 时间轴下「孤立」不是观察维度 */
+  /**
+   * 图例随布局模式切换：
+   * - 孤立项只在放射状/总览里出现孤立节点时显示（时间轴下「孤立」不是观察维度）；
+   * - 时间轴是散点图，不按关联度映射点大小：隐藏「节点大小 ∝ 关联度」，显示
+   *   「点 = 1 篇 + 关键节点标注」说明。
+   */
   applyLegend(layout) {
-    const item = document.querySelector('.zg-legend-isolated');
-    if (!item) return;
     const overview = this.state.scope === 'overview';
-    const show = !!(layout && layout.nodes && layout.nodes.some(n => n.isolated)
-      && (overview || layout.mode === 'radial'));
-    item.hidden = !show;
+    const timeline = !!(layout && layout.mode === 'timeline');
+    const item = document.querySelector('.zg-legend-isolated');
+    if (item) {
+      const show = !!(layout && layout.nodes && layout.nodes.some(n => n.isolated)
+        && (overview || layout.mode === 'radial'));
+      item.hidden = !show;
+    }
+    const seedLegend = document.querySelector('.zg-legend-seed');
+    if (seedLegend) seedLegend.hidden = overview || timeline;
+    const tlLegend = document.querySelector('.zg-legend-timeline');
+    if (tlLegend) tlLegend.hidden = !timeline;
   },
 
   /** 一批线段合成一条 path 的 d：两点坐标各保留 2 位小数（0.005px，肉眼不可见） */
@@ -2076,6 +2164,8 @@ var ZoteroGraphUI = {
   },
 
   moveNode(node, modelX, modelY) {
+    // 时间轴图不允许拖动节点：位置是年份编码，不能手动改
+    if (this.state.layout && this.state.layout.mode === 'timeline') return;
     // 模型空间随节点数放大，拖拽的墙也得跟着走，否则大图只能拖左上角一小块
     const width = this.state.layout ? this.state.layout.width : 800;
     const height = this.state.layout ? this.state.layout.height : 600;
@@ -2145,7 +2235,10 @@ var ZoteroGraphUI = {
       if (evt.button !== 0) return;
       UI.cancelAutoFit();
       const p = UI.svgPoint(evt);
-      const node = UI.nodeAtSvgPoint(p);
+      // 时间轴图是统计图：点的位置编码年份，拖点会破坏「横向=时间」；所以整张图
+      // （含点上）拖拽都当平移，单击仍走 click 选中，双击仍打开条目
+      const chart = !!(UI.state.layout && UI.state.layout.mode === 'timeline');
+      const node = chart ? null : UI.nodeAtSvgPoint(p);
       UI.state.drag = node
         ? { type: 'node', node, start: p, moved: false }
         : { type: 'pan', start: p, moved: false };
@@ -2223,7 +2316,8 @@ var ZoteroGraphUI = {
           ArrowLeft: [-step, 0], ArrowRight: [step, 0],
           ArrowUp: [0, -step], ArrowDown: [0, step]
         }[key];
-        if (evt.shiftKey && UI.state.selectedId && UI.state.layout) {
+        if (evt.shiftKey && UI.state.selectedId && UI.state.layout
+          && UI.state.layout.mode !== 'timeline') {
           const n = UI.state.layout.nodes.find(x => x.id === UI.state.selectedId);
           const v = UI.state.view;
           if (n) UI.moveNode(n, n.x + d[0] / v.k, n.y + d[1] / v.k);
@@ -2280,6 +2374,11 @@ var ZoteroGraphUI = {
 
     for (const item of graph.nodes) {
       item.element?.classList.toggle('selected', item.id === id);
+    }
+    if (this.state.timelineCallouts) {
+      for (const [cid, el] of this.state.timelineCallouts) {
+        el.classList.toggle('selected', cid === id);
+      }
     }
     // 箭头只跟选中节点走：换选中就重画，取消选中就清空
     this.paintArrows(id);
@@ -2557,11 +2656,12 @@ var ZoteroGraphUI = {
   exportStyleSheet() {
     const fg = this.themeVar('--zg-fg', '#26221c');
     const focus = this.themeVar('--zg-focus', '#2e6472');
-    return '.zg-edge{vector-effect:non-scaling-stroke}'
+    const font = '"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif';
+    const base = '.zg-edge{vector-effect:non-scaling-stroke}'
       + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
       + '.zg-node.seed circle{stroke-width:4}'
       + '.zg-node text{fill:' + fg
-      + ';font-family:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}'
+      + ';font-family:' + font + '}'
       + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4}'
       + '.zg-node.selected text{font-weight:600}'
       // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
@@ -2573,12 +2673,31 @@ var ZoteroGraphUI = {
       + ';stroke-dasharray:5 4}'
       + '.zg-node.unfetched circle{fill:none;stroke-opacity:0.9}'
       + '.zg-node.unfetched text{fill:' + this.themeVar('--zg-fg-muted', '#6f695d') + '}'
-      + '.zg-arrow{fill:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}'
-      // 时间轴列头：不在 .zg-node 下，颜色和字体要单独给，否则导出件上是黑字
-      + '.zg-column-label{fill:' + fg
-      + ';font-family:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}'
-      + '.zg-column-label.unknown{font-weight:600}'
-      + '.zg-column-tick{stroke:' + fg + ';stroke-opacity:0.35;stroke-width:1}';
+      + '.zg-arrow{fill:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}';
+    // 时间轴图（年表散点图）的轴/网格/未知区/关键标注都不在 base 里，导出件脱离
+    // style.css 后必须把颜色、字号、引线、选中态一并带上；只在时间轴图时追加，
+    // 免得放射状/力导向的导出件白背一段用不上的规则
+    if (!this.state.layout || this.state.layout.mode !== 'timeline') return base;
+    const muted = this.themeVar('--zg-fg-muted', '#6f695d');
+    const bg = this.themeVar('--zg-bg', '#fbf8f1');
+    const surface = this.themeVar('--zg-surface', '#efe9dc');
+    const border = this.themeVar('--zg-border', '#d9d0bd');
+    return base
+      + '.zg-tl-axis{stroke:' + muted + ';stroke-opacity:0.65;stroke-width:1}'
+      + '.zg-tl-grid{stroke:' + muted + ';stroke-opacity:0.16;stroke-width:1}'
+      + '.zg-tl-tick{stroke:' + muted + ';stroke-opacity:0.35;stroke-width:1}'
+      + '.zg-tl-tick.major{stroke-opacity:0.55}'
+      + '.zg-tl-tick-label{fill:' + muted + ';font-family:' + font + ';font-size:11px}'
+      + '.zg-tl-unknown-panel{fill:' + surface + ';stroke:' + border + ';stroke-width:1}'
+      + '.zg-tl-unknown-title{fill:' + fg + ';font-weight:600;font-size:12px;font-family:' + font + '}'
+      + '.zg-tl-mark circle{stroke-width:1.2}'
+      + '.zg-tl-mark.ambiguous circle{stroke-dasharray:2 2}'
+      + '.zg-tl-mark.key circle{stroke-width:1.6}'
+      + '.zg-tl-mark.selected circle{stroke:' + focus + ';stroke-width:2.6}'
+      + '.zg-tl-label{fill:' + fg + ';font-size:12px;paint-order:stroke;stroke:' + bg
+      + ';stroke-width:3px;stroke-linejoin:round;font-family:' + font + '}'
+      + '.zg-tl-callout.selected .zg-tl-label{fill:' + focus + ';font-weight:600}'
+      + '.zg-tl-leader{stroke:' + muted + ';stroke-opacity:0.5;stroke-width:1}';
   },
 
   /** 导出用的 SVG 文本：克隆 DOM + 内联样式 + 补背景，与 exportSVG 同一条路径（bench 也调它） */

@@ -31,7 +31,9 @@ zg-layout-timeline = Timeline
 zg-force-hint = Dragging a slider recomputes immediately and unpins fixed nodes; adjusted nodes rejoin the layout
 zg-force-disabled-hint = Radial and timeline are deterministic layouts with no physics, so force parameters have no effect here
 zg-timeline-unknown = Year unknown
+zg-timeline-unknown-count = Year unknown ({ $count } papers)
 zg-legend-toggle = Legend
+zg-legend-timeline = Dots = 1 paper; key papers are labelled above (seed/strong match or most linked), unknown years listed below
 zg-legend-toggle-collapse = Hide legend
 zg-help-toggle = Controls
 zg-help-toggle-collapse = Hide controls
@@ -39,7 +41,7 @@ zg-legend-isolated = Isolated (no links to other papers in this graph)
 zg-layout-status-force = Force-directed layout (continued from current positions)
 zg-layout-status-radial = Radial layout (seed at centre, rings by hop count and similarity)
 zg-layout-status-radial-overview = Radial layout (centre is the most linked paper, others ringed by hop count)
-zg-layout-status-timeline = Timeline layout (one column per year, unknown years leftmost)
+zg-layout-status-timeline = Timeline chart (horizontal year axis, key papers labelled, unknown years listed separately)
 
 # ---- Library / collection overview ----
 # Value messages, fetched by content/graph.js through the Localization API.

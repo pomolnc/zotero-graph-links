@@ -53,7 +53,7 @@
 | `modules/force-layout.js` | `ZoteroGraphForce`：力导向适配层（初始坐标/钉死/边界/按规模标定/手动 tick 调度/拖拽 alpha/碰撞参数），受力由 d3-force 提供，零 DOM | 绘制与交互 |
 | `modules/d3-force.bundle.js` | 第三方产物：d3-force@3.0.1 + d3-quadtree/d3-dispatch/d3-timer 打成经典 IIFE，全局 `ZoteroGraphD3Force`；许可证内嵌 banner 并另附 `d3-force.LICENSE.txt`；**勿手改**，用 `npm run vendor:d3` 重建 | 业务逻辑 |
 | `modules/d3-force.LICENSE.txt` | 上述四包 ISC 许可证全文，随 xpi 分发 | — |
-| `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状/时间轴两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
+| `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状 / 时间轴（年表散点图）两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
 | `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则、孤立环带），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目 | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
@@ -62,7 +62,7 @@
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
-| `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、环序/列序、孤立点与缺年份归置、无 DOM 可跑 | — |
+| `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、无 DOM 可跑 | — |
 | `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、孤立环带确定性、中心规则、耦合边只对双方都抓过的成立 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |

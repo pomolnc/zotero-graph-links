@@ -201,8 +201,12 @@ async function main() {
               fs.writeFileSync(svgFile, shot.svg, 'utf8');
               shots.push(path.relative(root, svgFile));
             }
-            console.log(`  出图 ${size}-${mode}-${theme}：列 ${shot.columns}`
-              + ` · 孤立 ${shot.isolated} · 缩放 ${(shot.zoom * 100).toFixed(0)}%`);
+            const tl = shot.timeline;
+            console.log(`  出图 ${size}-${mode}-${theme}：`
+              + (tl
+                ? `年表图 年份列 ${tl.years} · 关键标注 ${tl.callouts} · 未知 ${tl.unknown}（${tl.unknownRows} 行）`
+                : `列 ${shot.columns} · 孤立 ${shot.isolated}`)
+              + ` · 缩放 ${(shot.zoom * 100).toFixed(0)}%`);
           }
         }
       }

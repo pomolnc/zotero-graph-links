@@ -202,3 +202,36 @@ node bench/dump-golden.mjs                               # 重录黄金坐标
   `docs/assets/verification/d3-force-session.txt`。
 - d3-force 的 `forceCollide` 不乘 alpha，静态时仍每帧执行；当前由 `quietRounds` 与
   `alphaMin` 提前止停，未出现空转。
+
+## 0.6.0 时间轴重设计（年表散点图，ADR-0011）
+
+`layout-modes.js#timeline()` 从「按年份成列」改为横向年份轴 + 年度点阵 + 关键标注 + 未知年份附录；
+放射状与力导向未改。判据不变：300 节点切换 < 200ms。
+
+复跑：
+
+```sh
+node bench/run-modes.mjs --sizes=300 --label=modes-tl                        # 带浅深截图 + SVG + modes-tl.json
+node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes-tl-sizes --no-shots
+```
+
+| n | 模式 | 切换中位（3 次） | 世界尺寸 | 适应视图缩放 | 元素数 | 全图在视口内 |
+|---:|---|---:|---|---:|---:|---|
+| 60 | timeline | 3.1ms | 926×324 | 86% | 279 | ✓ |
+| 150 | timeline | 3.1ms | 926×346 | 86% | 549 | ✓ |
+| 300 | timeline | **4.5ms**（带截图那次 9.8ms） | 926×390 | **86%** | 999 | ✓ |
+| 500 | timeline | 10.4ms | 926×401 | 86% | 1599 | ✓ |
+| 300 | radial（对照） | 6.1ms（带截图那次 13.5ms） | 1424×1424 | 42% | 1205 | ✓ |
+
+- 旧版时间轴（0.5.0 及以前，`bench/results/modes-d3.json`）：60 档世界 1520×480 / 缩放 53%，
+  300 档 **1744×1336 / 缩放到 45%**，500 档 **1744×2040 / 缩放 29%**——世界宽高都随年份列与节点行数
+  持续增长。真实库总览更因绝大多数节点无年份压成最左侧一根竖线、缩放 8%。
+- 新版世界尺寸**基本不随节点数增长**（60→500 行高 324→401，宽度恒 926）：节点多只抬高年份槽内堆叠行数，
+  节省出的空间直接体现为缩放 86%（旧版 500 档 29%）。
+- 图内文字只保留年份刻度（11px，按间距跳标）与最多 12 条关键标注（12px，错行），
+  不再有几百条节点标题叠字；缩放不反向缩放这些文字（屏幕恒定字号）。
+- 导出 SVG：`bench/results/modes-300-timeline.svg` 内联 `.zg-tl-*` 规则（仅时间轴模式追加），
+  放射状导出件 `modes-300-radial.svg` 与 0.5.0 一致（本次同时修正了 `exportStyleSheet()` 的纸感回退色，
+  radial 的 bench 出图/导出色值随之对齐真实令牌）。
+- 真机验证（Zotero 10.0.8 真实库 4202 篇，总览 154 节点/52 边）见
+  `docs/assets/verification/timeline-real-library-*.png` 与 `timeline-session.txt`。
