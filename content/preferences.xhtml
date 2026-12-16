@@ -35,5 +35,8 @@
 
     <html:label for="zg-cache-days">Cache lifetime in days (default 14)</html:label>
     <html:input id="zg-cache-days" type="number" min="0" max="90" preference="extensions.zotero-graph.cacheDays"/>
+
+    <html:label for="zg-max-records">Max records saved per side, references / citations (default 300; excess is reported as truncated)</html:label>
+    <html:input id="zg-max-records" type="number" min="1" max="5000" preference="extensions.zotero-graph.maxRecordsPerType"/>
   </groupbox>
 </vbox>

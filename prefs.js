@@ -6,6 +6,8 @@ pref("extensions.zotero-graph.maxNodes", 300);
 pref("extensions.zotero-graph.minShared", 2);
 pref("extensions.zotero-graph.maxEdgesPerNode", 6);
 pref("extensions.zotero-graph.cacheDays", 14);
+// 单侧（引用 / 施引）最多保存多少条记录；超出部分不写入磁盘，并在条目面板明示截断数量
+pref("extensions.zotero-graph.maxRecordsPerType", 300);
 pref("extensions.zotero-graph.scope", "currentLibrary");
 // 总览图的上限：与单种子视图的 maxNodes 分开，避免几百篇的分类被 300 截断
 pref("extensions.zotero-graph.overviewMaxNodes", 600);

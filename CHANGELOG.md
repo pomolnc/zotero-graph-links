@@ -2,6 +2,41 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [Unreleased] - 2026-12-16
+
+数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
+无界面重构，原有功能与视觉风格不变。
+
+### 修复（P0）
+
+- **导入未收录条目前先查重**（`modules/identity.js`）：新增 `findExisting(paper, libraryID)`，
+  `importPaper()` 导入前先在目标库匹配；命中已有条目（`matched`）时确认后 `selectItem` 打开已有条目并返回它（`lastImport.reused = true`），不再新建重复条目；疑似（`ambiguous`）时在确认框附加警告，用户可取消；取消匹配分支返回 `null`。
+- **索引冲突不再随机覆盖**（`modules/identity.js`）：`buildIndex()` 的 `_put()` 把同一 DOI / Semantic Scholar / OpenAlex / PMID / arXiv 键的多条条目记入 `index.conflicts`，Map 主选固定为 itemID 最小者；`match(paper, index, opts?)` 支持 `opts.libraryID` **同库优先**并返回 `conflicts` 候选清单，`matchCache` 键带 `libraryID` 防止跨库串结果。
+- 调用点传入库偏好：`content/graph.js`（总览、种子节点匹配、`persistRelations` 按种子条目所在库）、`modules/item-pane.js#fetchRelations`（当前条目所在库）、`modules/overview.js#resolveRecord`（按记录所属节点库）。`importSelected` 复用已有条目时状态栏提示「库内已存在，已打开」。
+
+### 改变（P1）
+
+- **`relations.json` 磁盘格式 v2（内嵌元数据去重）**（`modules/relations.js`）：
+  - 磁盘改为 `{ version: 2, papers: { <paperId>: 元数据 }, items: { key: entry }, removed }`；
+    同一篇被引文献的 `title/year/authors/venue/doi/citationCount/url` 只存一份（多条记录冲突取 `updatedAt` 最新），
+    `items[key].records` 只存 `type/relation/direction/label/paperId/mutual/localLevel/localItemID/localLibraryID/localReason`。
+  - 内存视图始终展开回旧形状（`_expand` / `_compact`），总览、条目面板、图谱消费方零改动。
+  - **自动迁移**：读到 v1 文件照常读取；首次写盘覆盖前把原始文件备份到 `<ProfD>/zotero-graph-relations.json.v1.bak`，备份失败则中止写入；合并/删除/跨副本广播语义保持不变。
+  - `toRecord()` 新增 `localLibraryID`，记录命中条目所在库。
+- **截断不再静默**：单侧上限改由偏好 `extensions.zotero-graph.maxRecordsPerType` 控制（默认 300，范围 1–5000，设置面板新增「Max records saved per side」）；
+  `saveForItem()` 写入 `totals`（数据源返回总数）与 `truncated`（每侧丢弃数、总数、上限），条目面板底栏显示「数据源返回 引用 X · 施引 Y，每侧上限 N 条，已截断 M 条」。
+- **缓存并发安全**（`modules/cache.js`）：`save()` 接入挂在 `Zotero.__zoteroGraphCacheSync` 的跨副本共享写队列；
+  写前读盘按 `ts` 合并、写盘时清理过期条目；`get()` 取内存/磁盘较新一份避免误删；读盘非「文件缺失」错误中止写入；`wrap()` 以 `_pending` 对同 key 并发调用做在途去重，失败后清除可重试。
+
+### 测试与文档
+
+- 新增 `tests/identity-dedup.test.mjs`（9 条：冲突记录/主选稳定/同库优先/缓存隔离/findExisting/importPaper 复用·取消·新建·疑似警告）、
+  `tests/cache-concurrency.test.mjs`（7 条：双实例合并写/ts 合并/过期清理/优先读新/wrap 去重/失败重试/读盘异常不覆盖）、
+  `tests/item-pane-truncation.test.mjs`（2 条：面板底栏截断提示与未截断不提示）；`tests/relations-persist.test.mjs` 追加 6 条（v2 落盘展开、元数据去重取最新、空 paperId 保留、v1 备份迁移、截断 totals/truncated、localLibraryID）。
+- `npm test` **221/221** 通过。
+- 文档同步：`docs/api/identity.md`、`docs/api/relations.md`、`docs/api/cache.md`、`docs/api/overview.md`、
+  `docs/specs/library-overview.md`、`docs/configuration.md`、`docs/adr/0003-relations-json-storage.md`（v2 增补）、`AGENTS.md`（命令/目录/测试计数）、`docs/INDEX.md`。
+
 ## [0.6.0] - 2026-12-16
 
 时间轴模式重新设计为**年表散点图**（`dot-timeline`，采用 [ADR-0011](docs/adr/0011-timeline-dot-chart.md)），

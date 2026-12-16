@@ -2,14 +2,50 @@
 
 引用/施引的**长期持久化**（用户数据，不随缓存 TTL 删除）。与 `cache.js` 的分工见文末。
 
-## 存储
+## 存储（v2：元数据去重 + 记录局部化）
 
 - 文件：`<ProfD>/zotero-graph-relations.json`
 - 审计：`<ProfD>/zotero-graph-relations.log`，每次读盘/写盘各一行（超 32KB 截掉前半段）
 - 键：`"<libraryID>-<itemKey>"`（同一 key 在不同库不串数据；缺 `libraryID` 或 `key` 时 `saveForItem` 直接抛错，不再静默丢弃）
-- 结构：`{ version: 1, items: { "<lib>-<key>": entry }, removed: { "<lib>-<key>": 删除时间戳 } }`
-- `entry`：`{ seed, updatedAt, provider, counts, records[] }`
-- 单侧上限 `MAX_RECORDS_PER_TYPE = 300`
+- 内存视图与磁盘视图分开：**内存始终是旧形状**（`data.items[key].records` 带完整 `title/authors/year/...`），消费方（总览、条目面板、图谱）无需改动；磁盘 v2 只存一份元数据。
+
+磁盘结构：
+
+```json
+{
+  "version": 2,
+  "papers": {
+    "W2246023205": {
+      "title": "...", "year": 1983, "authors": ["..."], "venue": "...",
+      "doi": "...", "citationCount": 5502, "url": "..."
+    }
+  },
+  "items": {
+    "1-ABCD1234": {
+      "updatedAt": 1760000000000,
+      "provider": "openalex",
+      "seed": { "paperId": "...", "title": "...", "doi": "...", "year": 2020 },
+      "counts": { "references": 2, "citations": 1 },
+      "totals": { "references": 4, "citations": 3 },
+      "truncated": { "references": 2, "citations": 2, "total": 4, "limit": 2 },
+      "records": [
+        {
+          "type": "reference", "relation": "cites", "direction": "out", "label": "本文引用",
+          "paperId": "W2246023205",
+          "localLevel": "matched", "localItemID": 1910, "localLibraryID": 1, "localReason": "DOI"
+        }
+      ]
+    }
+  },
+  "removed": { "1-OLDKEY00": 1760000000000 }
+}
+```
+
+- `papers`：按 `paperId` 去重；同一篇被引文献被多个条目的记录引用时只存一份。多条记录元数据不一致时取 `updatedAt` 最新条目里的那一份。没有 `paperId` 的记录无法进表，整条保留元数据（兼容旧/异常数据）。
+- `items[key].records`：只存 `RECORD_FIELDS = ['type','relation','direction','label','paperId','mutual','localLevel','localItemID','localLibraryID','localReason']`，不再重复存标题/作者/期刊/URL。
+- 读取时 `_expand(parsed)` 用 `papers[record.paperId]` 把记录补回完整旧形状；写入时 `_compact(merged)` 反向压缩，`save()` 仍按 `updatedAt` 合并、`removed` 删除时间戳语义不变。
+- **v1 迁移**：读到 `version: 1`（或没有 `papers` 的旧文件）时完整保留旧记录；首次写盘覆盖前自动把原始 v1 文本备份到 `zotero-graph-relations.json.v1.bak`（备份失败则中止写入、不覆盖旧文件）。迁移后旧记录仍可按原字段读取。
+- 单侧上限：`maxPerType()` 读取偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 **300**，允许 1–5000，非数字/非法值回落默认）；`saveForItem` 截断时写入 `counts`（实际保存数）、`totals`（数据源返回总数）、`truncated`（每侧丢弃数与 `limit`），不再静默截断。
 
 ## 接口
 
@@ -22,14 +58,37 @@
 | `has(item)` | 是否已有记录 |
 | `stats(entry)` | `{ references, citations, total }` |
 | `ageDays(entry)` | 距 `updatedAt` 的天数，用于"数据陈旧"提示 |
-| `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果） |
-| `saveForItem(item, payload)` | 写 entry 并按 `MAX_RECORDS_PER_TYPE` 截断，合并落盘；返回值带 `persisted`（见下） |
+| `maxPerType()` | 当前单侧记录上限（pref `extensions.zotero-graph.maxRecordsPerType`，默认 300） |
+| `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果；`localLibraryID` 记录命中条目所在库） |
+| `saveForItem(item, payload)` | 写 entry 并按 `maxPerType()` 截断，写入 `totals`/`truncated` 并合并落盘；返回值带 `persisted`（见下） |
 | `removeForItem(item)` | 删 entry 并写入 `removed` 时间戳（防止旧副本复活） |
-| `save()` | 合并写盘，返回 `Promise<boolean>`；失败原因在 `lastError` |
+| `save()` | 合并写盘（读盘 → `_merge` → `_compact`），返回 `Promise<boolean>`；失败原因在 `lastError` |
 | `lastError` | 最近一次写盘/校验失败的原因，成功后置 `null` |
 | `findByPaperId(paperId)` | 跨条目反查：哪些条目存过这篇文献 |
 
 `saveForItem` 返回值上的 `persisted` 是**不可枚举**属性（不会写进 JSON）：写完回读文件确认该 key 真的在盘上才为 `true`。界面据此决定显示"已保存到本地"还是"写入本地存储失败，重启后会丢失"。
+
+### 典型使用示例
+
+```js
+// 1) 生成记录：按条目所在库偏好解析冲突 DOI
+const opts = { libraryID: item.libraryID };
+const matchFn = paper => ZoteroGraphIdentity.match(paper, index, opts);
+const references = rawRefs.map(p => ZoteroGraphRelations.toRecord(p, 'reference', matchFn));
+const citations = rawCits.map(p => ZoteroGraphRelations.toRecord(p, 'citation', matchFn));
+
+// 2) 保存：超限自动截断并可在返回值中检查
+const entry = await ZoteroGraphRelations.saveForItem(item, {
+  provider: 'openalex', seed, references, citations
+});
+if (entry.persisted === false) console.warn(ZoteroGraphRelations.lastError);
+if (entry.truncated && entry.truncated.total > 0) {
+  // 例如：数据源返回 引用 420 / 施引 30，每侧上限 300，已截断 120 条
+  console.log(entry.totals, entry.truncated);
+}
+```
+
+配置方式：设置 → Zotero Graph Links →「Max records saved per side」；或直接改偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 300，范围 1–5000）。调大后需要重新「获取引用数据」才会保存更多记录。条目面板底栏会在 `truncated.total > 0` 时显示「数据源返回 引用 X · 施引 Y，每侧上限 N 条，已截断 M 条」。
 
 ## 多副本：为什么写入必须合并
 
@@ -45,6 +104,8 @@
 
 ## 记录形状
 
+内存中（`get(item)` / `data.items[key].records`）是展开后的完整形状，与旧版兼容并多一个 `localLibraryID`：
+
 ```json
 {
   "type": "reference",        // reference | citation
@@ -56,10 +117,13 @@
   "doi": "...", "citationCount": 5502, "url": "...",
   "localLevel": "matched",    // matched | ambiguous | missing
   "localItemID": 1910,
+  "localLibraryID": 1,        // 命中条目所在库，供快照校验库归属
   "localReason": "title+author/year",
   "mutual": false
 }
 ```
+
+磁盘上仅保留 `type/relation/direction/label/paperId/mutual/localLevel/localItemID/localLibraryID/localReason`，其余元数据从 `papers[paperId]` 展开。
 
 方向映射是**固定**的，不要在两个入口各写一份：
 

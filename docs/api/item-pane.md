@@ -9,7 +9,7 @@
 | `ensureStyle(doc)` | 注入整段 `.zgp-*` CSS（只注一次，带 `id` 守卫） |
 | `mountReferences(container, item, opts)` | 建"引用与施引"骨架：工具条 + 状态行 + 两个分组容器；`opts.setSectionSummary` 用于折叠摘要 |
 | `fillReferences(ctx)` | 异步读 `Relations.get(item)` → `paintReferences` |
-| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态 |
+| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏在 `entry.truncated.total > 0` 时显示数据源返回数、每侧上限、截断条数与调大提示 |
 | `mountNetwork(container, item, opts)` | 建"关系图谱"骨架（SVG 容器） |
 | `fillNetwork(ctx)` / `paintNetwork(ctx, entry, notice)` | 同上，画 SVG；空态带「重新读取本地数据」 |
 | `reloadNetwork(ctx, btn)` | 空态里强制重读磁盘（`Relations.reload()`），不联网 |
@@ -17,7 +17,7 @@
 | `notifyRelationsChanged(item)` | 优先 `ZoteroGraph.refreshSection('zotero-graph-network')`，失败时 DOM 兜底重挂 |
 | `remountNetwork(item)` | 兜底：按 `data-pane` 找活着的 body 重挂图谱栏 |
 | `setSummaryText(ctx, text)` / `applySummary(ctx, entry)` | 折叠摘要；两栏文案相同（`引用 N · 施引 M`），数字不一致即不同步 |
-| `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match` 逐条匹配 |
+| `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match(paper, index, { libraryID: item.libraryID })` 逐条匹配 |
 | `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
 | `renderRow(doc, rec, index)` | 单行：行首方向 `→/←` + 标题/年份/venue + 行尾 `↗ 打开`；`role="button"` 支持 Enter/空格 |
 | `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |

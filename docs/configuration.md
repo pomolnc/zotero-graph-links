@@ -15,6 +15,7 @@
 | `minShared` | 2 | 建立相似度边所需的最少共享引用/施引数 |
 | `maxEdgesPerNode` | 6 | 每节点保留的最强边数 |
 | `cacheDays` | 14 | 邻域缓存有效期（天） |
+| `maxRecordsPerType` | 300 | 每个条目单侧（引用 / 施引）最多保存的记录数，范围 1–5000；超出部分不写入磁盘，条目面板底栏会显示返回数、上限与截断条数 |
 | `overviewMaxNodes` | 600 | **总览图**节点上限，与单种子视图的 `maxNodes` 分开（见 §6） |
 | `overviewForceBudgetMs` | 3000 | 总览力导向的墙钟预算（毫秒），0 表示不设预算跑到收敛（见 §6） |
 | `layoutFrameBudgetMs` | 8 | 每帧力导向步进的时间预算（毫秒）。每帧迭代轮数另有 2–5 上限；超预算只把本帧拆成多帧，总步进序列不变，收敛结果仍是确定的（见 `specs/graph-performance.md` 0.5.0） |
@@ -85,10 +86,16 @@ collide      半径 + 6px    // 不随规模变；半径本身已按度数/关�
 
 | 文件 | 位置 | 内容 |
 |---|---|---|
-| `zotero-graph-relations.json` | `<ProfD>/` | 引用/施引记录，按 `"<libraryID>-<itemKey>"` 分桶 |
-| 邻域缓存 | `<ProfD>/`（由 `cache.js` 管理） | 原始邻域 JSON，`oa:raw:v2:<seedId>` 等 key，按 `cacheDays` 失效 |
+| `zotero-graph-relations.json` | `<ProfD>/` | 引用/施引记录（v2：`papers` 元数据表按 `paperId` 去重 + `items` 按 `"<libraryID>-<itemKey>"` 分桶只存局部记录字段），超限条目不落盘并在条目记录 `totals`/`truncated` |
+| `zotero-graph-relations.json.v1.bak` | `<ProfD>/` | 首次从 v1 迁移写盘前自动生成的原始文件备份；确认迁移无误后可删除 |
+| `zotero-graph-relations.log` | `<ProfD>/` | 关系文件读写审计日志（最近 32KB） |
+| `zotero-graph-cache.json` | `<ProfD>/` | 邻域缓存 JSON，`oa:raw:v2:<seedId>` 等 key，按 `cacheDays` 失效；写盘时自动清理过期条目 |
 
-`<ProfD>` 是 Zotero profile 目录（本机为 `C:\Users\<user>\AppData\Roaming\Zotero\Zotero\Profiles\<id>.default`）。删除这两个文件等同于"清空已抓取数据"，不影响 Zotero 库本身。
+`<ProfD>` 是 Zotero profile 目录（本机为 `C:\Users\<user>\AppData\Roaming\Zotero\Zotero\Profiles\<id>.default`）。删除这两个数据文件等同于"清空已抓取数据"，不影响 Zotero 库本身。
+
+`maxRecordsPerType` 的配置入口：Zotero 设置 → Zotero Graph Links → 「Max records saved per side」。修改后对之后新抓取的条目生效；已有记录保持原样，重新点「获取引用数据」会按新上限重写。若某条记录显示截断数量 `N`，说明数据源返回总数大于每侧上限，可按需调大后重新获取。
+
+示例：希望保存单侧最多 500 条引用/施引记录，可在设置面板把该值改为 `500`（或 `about:config` 设置 `extensions.zotero-graph.maxRecordsPerType = 500`）。
 
 ## 6. 总览图的两个专用参数
 

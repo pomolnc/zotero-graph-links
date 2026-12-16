@@ -4,6 +4,23 @@ var ZoteroGraphCache = {
   path: null,
   ttlMs: 14 * 24 * 60 * 60 * 1000,
   _initPromise: null,
+  _pending: new Map(),
+
+  /**
+   * 同进程内跨副本共享的写队列（与 relations.js 同一手法）。
+   *
+   * 条目面板和图谱窗口各自持有模块引用，set() 后 fire-and-forget 落盘；
+   * 旧实现每个副本直接 putContentsAsync(this.disk) 整文件覆盖，
+   * 两个副本交错写就会用各自的旧快照互相抹掉 key。挂在 Zotero 单例上，
+   * 让所有副本的「读盘 → 合并 → 写盘」串成一条队列。
+   */
+  _sync() {
+    const root = (typeof Zotero !== 'undefined' && Zotero) ? Zotero : globalThis;
+    if (!root.__zoteroGraphCacheSync) {
+      root.__zoteroGraphCacheSync = { queue: Promise.resolve() };
+    }
+    return root.__zoteroGraphCacheSync;
+  },
 
   /**
    * 读一次盘即可。
@@ -45,11 +62,16 @@ var ZoteroGraphCache = {
   },
 
   get(key) {
-    const entry = this.memory.get(key) || this.disk[key];
+    const mem = this.memory.get(key);
+    const onDisk = this.disk ? this.disk[key] : null;
+    // 写前合并可能把另一副本更新的条目并入 this.disk，内存里仍是旧 ts；
+    // 取较新的一份判断，避免把磁盘上更新的条目当过期删掉
+    let entry = mem;
+    if (onDisk && (!entry || onDisk.ts > entry.ts)) entry = onDisk;
     if (!entry || typeof entry.ts !== 'number') return null;
     if (Date.now() - entry.ts > this.ttlMs) {
       this.memory.delete(key);
-      delete this.disk[key];
+      if (this.disk) delete this.disk[key];
       return null;
     }
     return entry.value;
@@ -63,21 +85,79 @@ var ZoteroGraphCache = {
     return value;
   },
 
-  async save() {
+  /** 按 ts 合并两份缓存视图，较新者胜 */
+  _merge(disk, local) {
+    const out = {};
+    for (const src of [disk, local]) {
+      if (!src || typeof src !== 'object') continue;
+      for (const key of Object.keys(src)) {
+        const entry = src[key];
+        if (!entry || typeof entry.ts !== 'number') continue;
+        const cur = out[key];
+        if (!cur || entry.ts >= cur.ts) out[key] = entry;
+      }
+    }
+    return out;
+  },
+
+  save() {
+    if (!this.path) return Promise.resolve();
+    const sync = this._sync();
+    const run = () => this._write();
+    const task = sync.queue.then(run, run);
+    sync.queue = task.then(() => {}, () => {});
+    this._queue = sync.queue;
+    return task.catch(e => {
+      Zotero.debug('Zotero Graph Links: cache save failed: ' + e);
+    });
+  },
+
+  async _write() {
     if (!this.path) return;
+    let disk = {};
     try {
-      await Zotero.File.putContentsAsync(this.path, JSON.stringify(this.disk));
+      const text = await Zotero.File.getContentsAsync(this.path);
+      if (text) {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) disk = parsed;
+      }
     }
     catch (e) {
-      Zotero.debug('Zotero Graph Links: cache save failed: ' + e);
+      const missing = e && (e.name === 'NS_ERROR_FILE_NOT_FOUND'
+        || /FILE_NOT_FOUND|does not exist|could not be found/i.test(String(e)));
+      if (!missing) throw e;
+      disk = {};
     }
+
+    const merged = this._merge(disk, this.disk);
+    const now = Date.now();
+    for (const key of Object.keys(merged)) {
+      const entry = merged[key];
+      if (!entry || typeof entry.ts !== 'number' || now - entry.ts > this.ttlMs) {
+        delete merged[key];
+      }
+    }
+    await Zotero.File.putContentsAsync(this.path, JSON.stringify(merged));
+    this.disk = merged;
   },
 
   async wrap(key, fn) {
     const hit = this.get(key);
     if (hit) return hit;
-    const value = await fn();
-    this.set(key, value);
-    return value;
+    if (!this._pending) this._pending = new Map();
+    // 同一 key 的并发请求共享一次在途执行，避免同时打两遍外部 API
+    if (this._pending.has(key)) return this._pending.get(key);
+    const task = (async () => {
+      try {
+        const value = await fn();
+        this.set(key, value);
+        return value;
+      }
+      finally {
+        this._pending.delete(key);
+      }
+    })();
+    this._pending.set(key, task);
+    return task;
   }
 };

@@ -100,12 +100,13 @@ var ZoteroGraphOverview = {
     let live = null;
     if (typeof ctx.match === 'function') {
       try {
+        const matchOpts = Number.isInteger(ctx.libraryID) ? { libraryID: ctx.libraryID } : undefined;
         live = ctx.match({
           paperId: ref.paperId,
           title: ref.title,
           year: ref.year,
           externalIds: ref.doi ? { DOI: ref.doi } : {}
-        });
+        }, matchOpts);
       }
       catch (e) {
         live = null;
@@ -227,7 +228,11 @@ var ZoteroGraphOverview = {
       if (!entry || !Array.isArray(entry.records)) continue;
       for (const record of entry.records) {
         const ref = this.recordRef(record);
-        const hit = this.resolveRecord(record, ctx);
+        const hit = this.resolveRecord(record, {
+          itemByID: ctx.itemByID,
+          match: ctx.match,
+          libraryID: node.libraryID
+        });
         if (hit.evidence === 'snapshot') coverage.snapshotReused++;
         else if (hit.evidence === 'revalidated') coverage.revalidated++;
         else if (hit.evidence === 'recovered') coverage.recovered++;

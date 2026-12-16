@@ -113,6 +113,79 @@ var ZoteroGraphIdentity = {
     return ids.length ? ids : [Zotero.Libraries.userLibraryID];
   },
 
+  _itemTitle(item) {
+    try { return String(item.getField('title') || ''); }
+    catch (e) { return ''; }
+  },
+
+  /**
+   * 向索引 Map 写入一个键值，同时记录多值冲突。
+   *
+   * 同一 DOI / 外部 ID 可能在一份主库里对应多条条目（真实库存在重复录入）。
+   * 旧实现直接 Map.set 让后遍历到的覆盖先到的，索引结果随库返回顺序漂移；
+   * 这里保底取 itemID 较小者为主选，所有候选进 index.conflicts，
+   * match() 再按调用方 libraryID 做同库优先。
+   */
+  _put(index, mapName, key, item) {
+    if (!key || !item) return;
+    const map = index[mapName];
+    if (!map) return;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, item);
+      return;
+    }
+    if (existing === item) return;
+    const conflictKey = mapName + '\u0000' + key;
+    if (!index.conflicts) index.conflicts = new Map();
+    let list = index.conflicts.get(conflictKey);
+    if (!list) {
+      list = [existing];
+      index.conflicts.set(conflictKey, list);
+    }
+    if (!list.includes(item)) list.push(item);
+    const existingID = Number.isInteger(existing.id) ? existing.id : Infinity;
+    const itemID = Number.isInteger(item.id) ? item.id : Infinity;
+    if (itemID < existingID) map.set(key, item);
+    list.sort((a, b) => {
+      const ai = a && Number.isInteger(a.id) ? a.id : Infinity;
+      const bi = b && Number.isInteger(b.id) ? b.id : Infinity;
+      return ai - bi;
+    });
+  },
+
+  /** 冲突键按调用方所在库优先，其余回落到主选（itemID 最小者） */
+  _pick(index, mapName, key, opts) {
+    const map = index[mapName];
+    if (!map || !map.has(key)) return null;
+    const list = index.conflicts && index.conflicts.get(mapName + '\u0000' + key);
+    if (!list || list.length <= 1) return map.get(key);
+    if (opts && Number.isInteger(opts.libraryID)) {
+      for (const item of list) {
+        if (item && item.libraryID === opts.libraryID) return item;
+      }
+    }
+    return map.get(key);
+  },
+
+  _conflictList(index, mapName, key) {
+    const list = index.conflicts && index.conflicts.get(mapName + '\u0000' + key);
+    if (!list || list.length <= 1) return null;
+    return list.map(item => ({
+      id: item && Number.isInteger(item.id) ? item.id : null,
+      libraryID: item && Number.isInteger(item.libraryID) ? item.libraryID : null,
+      key: (item && item.key) || '',
+      title: this._itemTitle(item)
+    }));
+  },
+
+  _exactResult(item, reason, index, mapName, key) {
+    const result = { level: 'matched', item, reason, score: 1 };
+    const conflicts = this._conflictList(index, mapName, key);
+    if (conflicts) result.conflicts = conflicts;
+    return result;
+  },
+
   async buildIndex(libraryIDs) {
     const index = {
       byDOI: new Map(),
@@ -120,6 +193,7 @@ var ZoteroGraphIdentity = {
       byOpenAlex: new Map(),
       byPMID: new Map(),
       byArxiv: new Map(),
+      conflicts: new Map(),
       items: [],
       titleEntries: [],
       matchCache: new Map()
@@ -175,13 +249,13 @@ var ZoteroGraphIdentity = {
       if (libraryIDs && !libraryIDs.includes(item.libraryID)) continue;
 
       const doi = this.normalizeDOI(item.getField('DOI'));
-      if (doi) index.byDOI.set(doi, item);
+      if (doi) this._put(index, 'byDOI', doi, item);
 
       const extra = this.parseExtra(item.getField('extra'));
-      for (const id of extra.s2) index.byS2.set(id, item);
-      for (const id of extra.openAlex) index.byOpenAlex.set(id.toLowerCase(), item);
-      for (const id of extra.pmid) index.byPMID.set(id, item);
-      for (const id of extra.arxiv) index.byArxiv.set(id.toLowerCase(), item);
+      for (const id of extra.s2) this._put(index, 'byS2', id, item);
+      for (const id of extra.openAlex) this._put(index, 'byOpenAlex', id.toLowerCase(), item);
+      for (const id of extra.pmid) this._put(index, 'byPMID', id, item);
+      for (const id of extra.arxiv) this._put(index, 'byArxiv', id.toLowerCase(), item);
 
       index.items.push(item);
 
@@ -203,40 +277,50 @@ var ZoteroGraphIdentity = {
     return index;
   },
 
-  match(paper, index) {
+  match(paper, index, opts) {
     if (!paper || !index) return { level: 'missing' };
     // 同一次构图里同一条候选会被问两遍：先给图节点定级，再写引用/施引记录。
-    // 结果只取决于 paper + index，缓存住即可，省掉一半扫描。
+    // 结果只取决于 paper + index + opts.libraryID（冲突键的同库优先会影响选谁），
+    // 缓存键必须带上 libraryID，否则跨库调用会拿到先算的那一份。
+    const libKey = opts && Number.isInteger(opts.libraryID) ? opts.libraryID : '';
     const key = (paper.paperId || '') + '\u0000' + (paper.title || '')
-      + '\u0000' + (paper.year || '');
+      + '\u0000' + (paper.year || '') + '\u0000' + libKey;
     if (index.matchCache) {
       const hit = index.matchCache.get(key);
       if (hit) return hit;
     }
-    const result = this._matchUncached(paper, index);
+    const result = this._matchUncached(paper, index, opts);
     if (index.matchCache) index.matchCache.set(key, result);
     return result;
   },
 
-  _matchUncached(paper, index) {
+  _matchUncached(paper, index, opts) {
     const doi = this.normalizeDOI(paper.externalIds && paper.externalIds.DOI);
-    if (doi && index.byDOI.has(doi)) {
-      return { level: 'matched', item: index.byDOI.get(doi), reason: 'DOI', score: 1 };
+    if (doi) {
+      const hit = this._pick(index, 'byDOI', doi, opts);
+      if (hit) return this._exactResult(hit, 'DOI', index, 'byDOI', doi);
     }
 
-    if (paper.paperId && index.byS2.has(paper.paperId)) {
-      return { level: 'matched', item: index.byS2.get(paper.paperId), reason: 'Semantic Scholar ID', score: 1 };
+    if (paper.paperId) {
+      const hit = this._pick(index, 'byS2', paper.paperId, opts);
+      if (hit) return this._exactResult(hit, 'Semantic Scholar ID', index, 'byS2', paper.paperId);
     }
 
     const ext = paper.externalIds || {};
-    if (ext.OpenAlexID && index.byOpenAlex.has(String(ext.OpenAlexID).toLowerCase())) {
-      return { level: 'matched', item: index.byOpenAlex.get(String(ext.OpenAlexID).toLowerCase()), reason: 'OpenAlex ID', score: 1 };
+    if (ext.OpenAlexID) {
+      const key = String(ext.OpenAlexID).toLowerCase();
+      const hit = this._pick(index, 'byOpenAlex', key, opts);
+      if (hit) return this._exactResult(hit, 'OpenAlex ID', index, 'byOpenAlex', key);
     }
-    if (ext.PMID && index.byPMID.has(String(ext.PMID))) {
-      return { level: 'matched', item: index.byPMID.get(String(ext.PMID)), reason: 'PMID', score: 1 };
+    if (ext.PMID) {
+      const key = String(ext.PMID);
+      const hit = this._pick(index, 'byPMID', key, opts);
+      if (hit) return this._exactResult(hit, 'PMID', index, 'byPMID', key);
     }
-    if (ext.ArXiv && index.byArxiv.has(String(ext.ArXiv).toLowerCase())) {
-      return { level: 'matched', item: index.byArxiv.get(String(ext.ArXiv).toLowerCase()), reason: 'arXiv ID', score: 1 };
+    if (ext.ArXiv) {
+      const key = String(ext.ArXiv).toLowerCase();
+      const hit = this._pick(index, 'byArxiv', key, opts);
+      if (hit) return this._exactResult(hit, 'arXiv ID', index, 'byArxiv', key);
     }
 
     const pTitle = this.normalizeTitle(paper.title);
@@ -280,19 +364,85 @@ var ZoteroGraphIdentity = {
     return { level: 'missing' };
   },
 
+  /**
+   * 在目标库里查重：给 importPaper 用，也可单独调用做“导入前预览”。
+   * 返回 match() 的结果（level: matched | ambiguous | missing），带 item / reason / conflicts。
+   */
+  async findExisting(paper, libraryID) {
+    if (!paper) return { level: 'missing' };
+    let lib = Number.isInteger(libraryID) ? libraryID : null;
+    if (lib === null) {
+      try {
+        const ids = await this.getScopeLibraryIDs();
+        if (Array.isArray(ids) && ids.length === 1 && Number.isInteger(ids[0])) lib = ids[0];
+      }
+      catch (e) { /* 回落全库索引 */ }
+    }
+    const index = await this.buildIndex(lib !== null ? [lib] : undefined);
+    const opts = lib !== null ? { libraryID: lib } : undefined;
+    const hit = this.match(paper, index, opts) || { level: 'missing' };
+    const out = {
+      level: hit.level || 'missing',
+      item: hit.item || null,
+      reason: hit.reason || '',
+      score: hit.score
+    };
+    if (hit.conflicts) out.conflicts = hit.conflicts;
+    return out;
+  },
+
+  lastImport: null,
+
   async importPaper(paper, window) {
     const win = window || Zotero.getMainWindow();
     const title = (paper && paper.title) || '(untitled)';
-    if (!Services.prompt.confirm(win, '导入文献', '将向当前 Zotero 库写入：\n' + title + '\n\n导入后请核对元数据。继续？')) {
-      return null;
-    }
+    this.lastImport = null;
 
     let libraryID = Zotero.Libraries.userLibraryID;
     try {
-      const ids = win.ZoteroPane.getSelectedLibraryIDs ? win.ZoteroPane.getSelectedLibraryIDs() : [];
-      if (ids.length) libraryID = ids[0];
+      const ids = win && win.ZoteroPane && win.ZoteroPane.getSelectedLibraryIDs
+        ? win.ZoteroPane.getSelectedLibraryIDs() || []
+        : [];
+      if (ids.length && Number.isInteger(ids[0])) libraryID = ids[0];
     }
     catch (e) {}
+
+    // 导入前先在目标库查重：同一篇文献不该因为重复点「导入」而在库里多出多份
+    let existing = null;
+    try {
+      existing = await this.findExisting(paper, libraryID);
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph Links: import dedup check failed: ' + e);
+    }
+
+    if (existing && existing.level === 'matched' && existing.item) {
+      const existingTitle = this._itemTitle(existing.item) || title;
+      const open = Services.prompt.confirm(win, '库内已收录',
+        '库中已有这篇文献：\n' + existingTitle
+        + '\n\n是否直接打开已有条目？（选「取消」将放弃导入，不新建重复条目）');
+      if (!open) return null;
+      try {
+        if (win && win.ZoteroPane && typeof win.ZoteroPane.selectItem === 'function') {
+          await win.ZoteroPane.selectItem(existing.item.id);
+        }
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph Links: select existing item failed: ' + e);
+      }
+      this.lastImport = { item: existing.item, reused: true, reason: existing.reason || '' };
+      return existing.item;
+    }
+
+    let warning = '';
+    if (existing && existing.level === 'ambiguous' && existing.item) {
+      warning = '\n\n注意：库中可能有相同文献《' + this._itemTitle(existing.item)
+        + '》（疑似匹配：' + (existing.reason || 'fuzzy title') + '）。';
+    }
+    if (!Services.prompt.confirm(win, '导入文献',
+      '将向当前 Zotero 库写入：\n' + title + warning + '\n\n导入后请核对元数据。继续？')) {
+      return null;
+    }
 
     const item = new Zotero.Item('journalArticle', libraryID);
     item.setField('title', title);
@@ -316,6 +466,7 @@ var ZoteroGraphIdentity = {
 
     item.addTag('zotero-graph-import');
     await item.saveTx();
+    this.lastImport = { item, reused: false, reason: '' };
     return item;
   }
 };

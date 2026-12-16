@@ -243,7 +243,10 @@ var ZoteroGraphItemPane = {
 
     progress('匹配本地库…');
     const index = await this.getIndex(true);
-    const matchFn = paper => (index ? ZoteroGraphIdentity.match(paper, index) : { level: 'missing' });
+    const matchOpts = Number.isInteger(item.libraryID) ? { libraryID: item.libraryID } : undefined;
+    const matchFn = paper => (index
+      ? ZoteroGraphIdentity.match(paper, index, matchOpts)
+      : { level: 'missing' });
 
     const references = rel.references
       .map(p => ZoteroGraphRelations.toRecord(p, 'reference', matchFn));
@@ -376,8 +379,19 @@ var ZoteroGraphItemPane = {
 
     body.appendChild(this.renderGroup(doc, entry, 'reference'));
     body.appendChild(this.renderGroup(doc, entry, 'citation'));
+    const totals = entry.totals || counts;
+    const truncated = entry.truncated && Number(entry.truncated.total) > 0
+      ? entry.truncated
+      : null;
+    const truncatedNote = truncated
+      ? ' · 数据源返回 引用 ' + (totals.references || counts.references)
+        + ' · 施引 ' + (totals.citations || counts.citations)
+        + '，每侧上限 ' + (truncated.limit || '—') + ' 条，已截断 '
+        + truncated.total + ' 条（可在设置 → Zotero Graph Links 调大「每侧记录上限」）'
+      : '';
     body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' },
       '数据源 OpenAlex · 更新于 ' + this.fmtTime(entry.updatedAt)
+      + truncatedNote
       + (entry.persisted === false
         // 写盘失败必须说清楚：重启/重读后这条就没了，不能继续显示"已保存"
         ? ' · 写入本地存储失败，重启后会丢失'

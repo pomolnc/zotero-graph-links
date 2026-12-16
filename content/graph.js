@@ -512,7 +512,7 @@ var ZoteroGraphUI = {
         items,
         relations: ZoteroGraphRelations.data,
         itemByID,
-        match: paper => ZoteroGraphIdentity.match(paper, index),
+        match: (paper, opts) => ZoteroGraphIdentity.match(paper, index, opts),
         similarity: typeof ZoteroGraphSimilarity !== 'undefined' ? ZoteroGraphSimilarity : null,
         options: {
           maxNodes: prefNum('extensions.zotero-graph.overviewMaxNodes', 600),
@@ -863,13 +863,22 @@ var ZoteroGraphUI = {
           }
         }
       }
+      const seedLibraries = new Set();
+      for (const entry of seeds) {
+        if (entry.item && Number.isInteger(entry.item.libraryID)) {
+          seedLibraries.add(entry.item.libraryID);
+        }
+      }
+      const seedMatchOpts = seedLibraries.size === 1
+        ? { libraryID: [...seedLibraries][0] }
+        : undefined;
       for (const node of graph.nodes) {
         const owner = this.state.seedItemByPaper.get(node.paperId);
         if (owner) {
           node.local = { level: 'matched', item: owner, reason: 'seed item', score: 1 };
         }
         else {
-          node.local = ZoteroGraphIdentity.match(node, index);
+          node.local = ZoteroGraphIdentity.match(node, index, seedMatchOpts);
         }
       }
 
@@ -1026,11 +1035,15 @@ var ZoteroGraphUI = {
 
   /** 写入本地持久化：每个种子条目一份引用/施引记录 */
   async persistRelations(seeds, index, provider) {
-    const matchFn = paper => (index
-      ? ZoteroGraphIdentity.match(paper, index)
-      : { level: 'missing' });
     for (const entry of seeds) {
       if (!entry.item || !entry.item.key) continue;
+      // 每篇种子按自己所在库偏好解析冲突 DOI，避免把群组库条目错认成个人库副本
+      const matchOpts = Number.isInteger(entry.item.libraryID)
+        ? { libraryID: entry.item.libraryID }
+        : undefined;
+      const matchFn = paper => (index
+        ? ZoteroGraphIdentity.match(paper, index, matchOpts)
+        : { level: 'missing' });
       const references = (entry.raw.references || [])
         .map(p => ZoteroGraphRelations.toRecord(p, 'reference', matchFn));
       const citations = (entry.raw.citations || [])
@@ -2610,9 +2623,13 @@ var ZoteroGraphUI = {
     try {
       const item = await ZoteroGraphIdentity.importPaper(node, window);
       if (!item) { this.setStatus('已取消导入'); return; }
-      node.local = { level: 'matched', item, reason: 'just imported', score: 1 };
+      const reused = !!(ZoteroGraphIdentity.lastImport && ZoteroGraphIdentity.lastImport.reused);
+      node.local = {
+        level: 'matched', item,
+        reason: reused ? 'existing in library' : 'just imported', score: 1
+      };
       this.render(this.state.graph);
-      this.setStatus('已导入：' + item.getField('title'));
+      this.setStatus((reused ? '库内已存在，已打开：' : '已导入：') + item.getField('title'));
     }
     catch (e) {
       this.setStatus('导入失败：' + e.message);

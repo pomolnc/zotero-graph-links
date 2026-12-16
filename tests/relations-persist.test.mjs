@@ -296,3 +296,179 @@ test('条目无法定位 libraryID/key 时明确报错，不再静默丢弃', as
   await a.init();
   await assert.rejects(() => a.saveForItem({ key: 'ONLYKEY' }, payload(1)), /标识/);
 });
+
+/* ---------------- 7. v2 存储：元数据去重 + 读取展开 ---------------- */
+
+test('v2 磁盘结构：元数据进 papers 表，记录只存局部字段，读取时展开回旧形状', async () => {
+  const proc = makeProcess();
+  const a = loadRelations(proc);
+  await a.init();
+  const entry = await a.saveForItem(item('V2AAAA01'), payload(2));
+  assert.equal(entry.records[0].title, 'ref 0', '内存视图仍是展开后的完整记录');
+
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(raw.version, 2);
+  assert.ok(raw.papers && raw.papers.W0, '元数据必须进 papers 表');
+  for (const field of ['title', 'year', 'authors', 'venue', 'doi', 'citationCount', 'url']) {
+    assert.notEqual(raw.papers.W0[field], undefined, 'papers 缺字段：' + field);
+  }
+  const stored = raw.items['1-V2AAAA01'].records[0];
+  assert.equal(stored.paperId, 'W0');
+  assert.equal(stored.type, 'reference');
+  assert.equal(stored.direction, 'out');
+  assert.equal(stored.title, undefined, '记录里不再重复存标题');
+  assert.equal(stored.authors, undefined, '记录里不再重复存作者');
+  assert.equal(stored.url, undefined, '记录里不再重复存 URL');
+  assert.equal(raw.items['1-V2AAAA01'].counts.references, 2);
+
+  const b = loadRelations(proc);
+  await b.init();
+  const got = b.get(item('V2AAAA01'));
+  assert.equal(got.records.length, 2);
+  assert.equal(got.records[0].title, 'ref 0');
+  assert.equal(got.records[0].year, 2020);
+  assert.ok(Array.isArray(got.records[0].authors));
+  assert.equal(got.records[0].url, '');
+  assert.equal(got.counts.references, 2);
+});
+
+test('同一 paperId 被多条记录引用时 papers 只存一份且取 updatedAt 最新元数据', async () => {
+  const proc = makeProcess();
+  const a = loadRelations(proc);
+  await a.init();
+
+  const first = payload(1);
+  first.references[0].paperId = 'W-SHARED';
+  first.references[0].title = 'Old title';
+  await a.saveForItem(item('SHAREDA1'), first);
+
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const second = payload(1);
+  second.references[0].paperId = 'W-SHARED';
+  second.references[0].title = 'New title';
+  await a.saveForItem(item('SHAREDB1'), second);
+
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(Object.keys(raw.papers).length, 1, '同一篇文献只保留一份元数据');
+  assert.equal(raw.papers['W-SHARED'].title, 'New title', '取 updatedAt 最新的一份');
+
+  const b = loadRelations(proc);
+  await b.init();
+  assert.equal(b.get(item('SHAREDA1')).records[0].title, 'New title');
+  assert.equal(b.get(item('SHAREDB1')).records[0].title, 'New title');
+});
+
+test('没有 paperId 的记录整条保留元数据，展开后不丢标题', async () => {
+  const proc = makeProcess();
+  const a = loadRelations(proc);
+  await a.init();
+  const p = payload(1);
+  p.references[0].paperId = '';
+  p.references[0].title = 'No id paper';
+  await a.saveForItem(item('NOID0001'), p);
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(raw.papers[''], undefined, '空 paperId 不能进 papers 表');
+  assert.equal(raw.items['1-NOID0001'].records[0].title, 'No id paper');
+  const b = loadRelations(proc);
+  await b.init();
+  assert.equal(b.get(item('NOID0001')).records[0].title, 'No id paper');
+});
+
+test('v1 旧文件首次写盘前备份 .v1.bak，迁移后旧记录仍可读', async () => {
+  const proc = makeProcess();
+  const legacy = {
+    version: 1,
+    removed: {},
+    items: {
+      '1-OLD00001': {
+        updatedAt: 100,
+        provider: 'openalex',
+        seed: { paperId: 'S', title: 'Seed' },
+        counts: { references: 1, citations: 0 },
+        records: [{
+          type: 'reference', relation: 'cites', direction: 'out', label: '本文引用',
+          paperId: 'W-OLD', title: 'Legacy title', year: 1999, authors: ['Smith'],
+          venue: 'Old Journal', doi: '10.1/old', citationCount: 7, url: 'https://x',
+          localLevel: 'matched', localItemID: 42, localReason: 'DOI'
+        }]
+      }
+    }
+  };
+  proc.disk.set(FILE, JSON.stringify(legacy));
+  const a = loadRelations(proc);
+  await a.init();
+  assert.equal(a.get(item('OLD00001')).records[0].title, 'Legacy title');
+  assert.equal(a.data.version, 2, '内存视图统一为 v2 版本号');
+
+  await a.saveForItem(item('NEW00001'), payload(1));
+  const backup = proc.disk.get(FILE + '.v1.bak');
+  assert.ok(backup, '首次覆盖 v1 前必须写 .v1.bak');
+  assert.deepEqual(JSON.parse(backup), legacy, '备份必须是原始 v1 文件内容');
+
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(raw.version, 2);
+  assert.ok(raw.items['1-OLD00001']);
+  assert.ok(raw.items['1-NEW00001']);
+  assert.equal(raw.papers['W-OLD'].title, 'Legacy title');
+
+  const b = loadRelations(proc);
+  await b.init();
+  const old = b.get(item('OLD00001'));
+  assert.equal(old.records[0].title, 'Legacy title');
+  assert.equal(old.records[0].localItemID, 42);
+  assert.equal(old.records[0].localReason, 'DOI');
+});
+
+/* ---------------- 8. 截断不再静默 ---------------- */
+
+test('超过 maxRecordsPerType 时截断并记录 totals / truncated，偏好可覆盖上限', async () => {
+  const proc = makeProcess();
+  proc.Zotero.Prefs = {
+    get: key => (key === 'extensions.zotero-graph.maxRecordsPerType' ? 2 : undefined)
+  };
+  const a = loadRelations(proc);
+  await a.init();
+
+  const big = payload(4);
+  big.citations = Array.from({ length: 3 }, (_, i) => ({
+    type: 'citation', relation: 'citedBy', direction: 'in', label: '引用本文',
+    paperId: 'C' + i, title: 'cit ' + i, year: 2021, authors: [], venue: '',
+    doi: '', citationCount: 0, url: ''
+  }));
+  const entry = await a.saveForItem(item('TRUNC001'), big);
+  assert.equal(entry.counts.references, 2);
+  assert.equal(entry.counts.citations, 2);
+  assert.equal(entry.records.length, 4);
+  assert.equal(entry.totals.references, 4);
+  assert.equal(entry.totals.citations, 3);
+  assert.equal(entry.truncated.references, 2);
+  assert.equal(entry.truncated.citations, 1);
+  assert.equal(entry.truncated.total, 3);
+  assert.equal(entry.truncated.limit, 2);
+
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(raw.items['1-TRUNC001'].totals.references, 4);
+  assert.equal(raw.items['1-TRUNC001'].truncated.total, 3);
+  assert.equal(raw.items['1-TRUNC001'].records.length, 4, '磁盘上也只存截断后的记录');
+
+  // 不超上限时也要有明确的 0 截断，界面据此不显示提示
+  const small = await a.saveForItem(item('SMALL001'), payload(1));
+  assert.equal(small.truncated.total, 0);
+  assert.equal(small.totals.references, 1);
+});
+
+test('toRecord 记录 localLibraryID，供总览快照校验库归属', () => {
+  const proc = makeProcess();
+  const Relations = loadRelations(proc);
+  const rec = Relations.toRecord({ paperId: 'W', title: 'T' }, 'reference',
+    () => ({ level: 'matched', item: { id: 7, libraryID: 3 }, reason: 'DOI' }));
+  assert.equal(rec.localLevel, 'matched');
+  assert.equal(rec.localItemID, 7);
+  assert.equal(rec.localLibraryID, 3);
+
+  const miss = Relations.toRecord({ paperId: 'W2', title: 'T2' }, 'citation',
+    () => ({ level: 'missing' }));
+  assert.equal(miss.localLevel, 'missing');
+  assert.equal(miss.localItemID, null);
+  assert.equal(miss.localLibraryID, null);
+});

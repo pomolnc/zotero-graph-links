@@ -7,7 +7,10 @@
  *
  * 存储位置：<profile>/zotero-graph-relations.json
  * 键：<libraryID>-<itemKey>，保证同一条目在不同库中不串数据。
- * 值：{ updatedAt, provider, seed, counts, records[] }
+ * 磁盘 v2：{ version: 2, papers: { <paperId>: <元数据> }, items: { key: <条目> }, removed: {} }
+ *   同一篇被引文献出现在多个条目的记录里时，元数据只在 papers 表存一份；
+ *   items[key].records 只存局部字段（类型/方向/paperId/本地匹配结果）。
+ *   内存中始终展开成旧形状（records 带完整 title/authors/year...），消费方无感。
  *
  * records[] 每条都显式标注方向：
  *   type='reference'  relation='cites'    direction='out'  label='本文引用'
@@ -23,8 +26,11 @@
  *   同进程内所有副本共用挂在 Zotero 单例上的一个写队列，写完广播变更让其它副本失效重读。
  */
 var ZoteroGraphRelations = {
-  VERSION: 1,
+  VERSION: 2,
   MAX_RECORDS_PER_TYPE: 300,
+  PAPER_FIELDS: ['title', 'year', 'authors', 'venue', 'doi', 'citationCount', 'url'],
+  RECORD_FIELDS: ['type', 'relation', 'direction', 'label', 'paperId', 'mutual',
+    'localLevel', 'localItemID', 'localLibraryID', 'localReason'],
   FILE_NAME: 'zotero-graph-relations.json',
   AUDIT_FILE: 'zotero-graph-relations.log',
   AUDIT_MAX_BYTES: 32768,
@@ -57,6 +63,19 @@ var ZoteroGraphRelations = {
 
   _empty() {
     return { version: this.VERSION, items: {}, removed: {} };
+  },
+
+  /** 单侧记录上限：默认 300，可由 extensions.zotero-graph.maxRecordsPerType 覆盖 */
+  maxPerType() {
+    try {
+      const value = (typeof Zotero !== 'undefined' && Zotero.Prefs && Zotero.Prefs.get)
+        ? Zotero.Prefs.get('extensions.zotero-graph.maxRecordsPerType', true)
+        : null;
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 1) return Math.min(5000, Math.floor(n));
+    }
+    catch (e) { /* 旧宿主没有 Prefs 时走默认 */ }
+    return this.MAX_RECORDS_PER_TYPE;
   },
 
   async init() {
@@ -121,7 +140,124 @@ var ZoteroGraphRelations = {
       throw new Error('unexpected file shape');
     }
     if (!parsed.removed || typeof parsed.removed !== 'object') parsed.removed = {};
-    return parsed;
+    if (Number(parsed.version) >= 2 || parsed.papers) {
+      return this._expand(parsed);
+    }
+    // v1：records 自带完整元数据。记下原始文本，首次写盘前备份 .v1.bak
+    const legacy = { version: this.VERSION, items: parsed.items, removed: parsed.removed };
+    try {
+      Object.defineProperty(legacy, '__v1Raw', {
+        value: text, enumerable: false, configurable: true
+      });
+    }
+    catch (e) { /* 冻结对象等极端情况：至少不阻断读 */ }
+    return legacy;
+  },
+
+  /** 磁盘 v2 → 内存旧形状：records 补回 papers 表里的元数据 */
+  _expand(parsed) {
+    const papers = parsed && parsed.papers && typeof parsed.papers === 'object'
+      ? parsed.papers
+      : {};
+    const srcItems = (parsed && parsed.items) || {};
+    const items = {};
+    for (const key of Object.keys(srcItems)) {
+      const entry = srcItems[key];
+      if (!entry || typeof entry !== 'object') continue;
+      const copy = Object.assign({}, entry);
+      copy.records = Array.isArray(entry.records)
+        ? entry.records.map(record => this._expandRecord(record, papers))
+        : [];
+      items[key] = copy;
+    }
+    return {
+      version: this.VERSION,
+      items,
+      removed: (parsed && parsed.removed) || {}
+    };
+  },
+
+  _expandRecord(record, papers) {
+    const r = record || {};
+    const paperId = String(r.paperId || '');
+    const meta = (paperId && papers[paperId]) || {};
+    const pick = (field, fallback) => {
+      if (r[field] !== undefined) return r[field];
+      if (meta[field] !== undefined) return meta[field];
+      return fallback;
+    };
+    const authors = pick('authors', []);
+    const out = {
+      type: r.type,
+      relation: r.relation,
+      direction: r.direction,
+      label: r.label,
+      paperId,
+      title: String(pick('title', '(untitled)') || '(untitled)'),
+      year: pick('year', null),
+      authors: Array.isArray(authors) ? authors : [],
+      venue: String(pick('venue', '') || ''),
+      doi: String(pick('doi', '') || ''),
+      citationCount: Number(pick('citationCount', 0) || 0),
+      url: String(pick('url', '') || '')
+    };
+    for (const field of ['localLevel', 'localItemID', 'localLibraryID', 'localReason']) {
+      if (r[field] !== undefined) out[field] = r[field];
+    }
+    if (r.mutual !== undefined) out.mutual = r.mutual;
+    return out;
+  },
+
+  /** 内存旧形状 → 磁盘 v2：元数据按 paperId 去重进 papers 表，取 updatedAt 最新的一份 */
+  _compact(data) {
+    const srcItems = (data && data.items) || {};
+    const items = {};
+    const papers = {};
+    const paperTs = {};
+    for (const key of Object.keys(srcItems)) {
+      const entry = srcItems[key];
+      if (!entry || typeof entry !== 'object') continue;
+      const ts = Number(entry.updatedAt) || 0;
+      const records = (Array.isArray(entry.records) ? entry.records : []).map(r => {
+        const rec = r || {};
+        const paperId = String(rec.paperId || '');
+        const compact = {};
+        for (const field of this.RECORD_FIELDS) {
+          if (rec[field] !== undefined) compact[field] = rec[field];
+        }
+        compact.paperId = paperId;
+        if (!paperId) {
+          // 没有 paperId 无法进 papers 表，只能整条保留，避免丢标题等元数据
+          for (const field of this.PAPER_FIELDS) {
+            if (rec[field] !== undefined) compact[field] = rec[field];
+          }
+          return compact;
+        }
+        if (papers[paperId] === undefined || ts >= (paperTs[paperId] || 0)) {
+          const meta = {};
+          for (const field of this.PAPER_FIELDS) meta[field] = rec[field];
+          papers[paperId] = meta;
+          paperTs[paperId] = ts;
+        }
+        return compact;
+      });
+      const outEntry = {
+        updatedAt: entry.updatedAt,
+        provider: entry.provider,
+        seed: entry.seed,
+        counts: entry.counts
+      };
+      if (entry.totals !== undefined) outEntry.totals = entry.totals;
+      if (entry.truncated !== undefined) outEntry.truncated = entry.truncated;
+      outEntry.records = records;
+      items[key] = outEntry;
+    }
+    return {
+      version: this.VERSION,
+      papers,
+      items,
+      removed: (data && data.removed) || {}
+    };
   },
 
   /**
@@ -214,6 +350,9 @@ var ZoteroGraphRelations = {
         const local = matchFn(paper) || {};
         record.localLevel = local.level || 'missing';
         record.localItemID = local.item ? local.item.id : null;
+        record.localLibraryID = (local.item && Number.isInteger(local.item.libraryID))
+          ? local.item.libraryID
+          : null;
         record.localReason = local.reason || '';
       }
       catch (e) {
@@ -239,10 +378,11 @@ var ZoteroGraphRelations = {
     }
     await this.init();
 
-    const references = (payload.references || [])
-      .slice(0, this.MAX_RECORDS_PER_TYPE);
-    const citations = (payload.citations || [])
-      .slice(0, this.MAX_RECORDS_PER_TYPE);
+    const allReferences = payload.references || [];
+    const allCitations = payload.citations || [];
+    const limit = this.maxPerType();
+    const references = allReferences.slice(0, limit);
+    const citations = allCitations.slice(0, limit);
     const records = [...references, ...citations];
 
     // 同 paperId 同时出现在引用与施引两侧时，保留两条并加互引标记
@@ -251,11 +391,21 @@ var ZoteroGraphRelations = {
       if (refIds.has(r.paperId)) r.mutual = true;
     }
 
+    const droppedReferences = Math.max(0, allReferences.length - references.length);
+    const droppedCitations = Math.max(0, allCitations.length - citations.length);
     const entry = {
       updatedAt: Date.now(),
       provider: payload.provider || 'openalex',
       seed: payload.seed || null,
       counts: { references: references.length, citations: citations.length },
+      // totals 保留数据源实际返回数，truncated 明示截掉了多少——不再静默截断
+      totals: { references: allReferences.length, citations: allCitations.length },
+      truncated: {
+        references: droppedReferences,
+        citations: droppedCitations,
+        total: droppedReferences + droppedCitations,
+        limit
+      },
       records
     };
     // updatedAt 必须严格大于此前该 key 的时间戳，否则合并时会被旧数据顶掉
@@ -338,12 +488,25 @@ var ZoteroGraphRelations = {
       disk = null;
     }
 
+    // v1 → v2 首次覆盖前先留原始文件，迁移失败还能从 .v1.bak 人工恢复
+    if (disk && disk.__v1Raw) {
+      try {
+        await Zotero.File.putContentsAsync(this.path + '.v1.bak', disk.__v1Raw);
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph Relations: v1 backup failed: ' + e);
+        throw new Error('迁移前备份 .v1.bak 失败，已中止写入：' + ((e && e.message) || e));
+      }
+    }
+
     const merged = this._merge(disk, local);
-    await Zotero.File.putContentsAsync(this.path, JSON.stringify(merged));
+    const payload = this._compact(merged);
+    await Zotero.File.putContentsAsync(this.path, JSON.stringify(payload));
     this.data = merged;
     this.loaded = true;
     this.lastError = null;
-    this._audit('save ok items=' + Object.keys(merged.items || {}).length);
+    this._audit('save ok items=' + Object.keys(merged.items || {}).length
+      + ' papers=' + Object.keys(payload.papers || {}).length);
     this._notify();
     return true;
   },

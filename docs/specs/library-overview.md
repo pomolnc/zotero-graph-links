@@ -85,6 +85,8 @@
   4. 只匹配到疑似 → `ambiguous`，不画边。
 - 陈旧匹配**不做「读到就用」**：每次打开总览都重算一次（成本 100ms 级，见 `specs/graph-performance.md` §9），
   口径与理由见 [ADR-0009](../adr/0009-overview-identity-and-staleness.md)。
+- 冲突 DOI / 外部 ID：重算调用 `match(paper, { libraryID: 记录所属节点所在库 })`，同一 ID 在个人库与群组库重复时优先归并到同库条目；主选规则见 [`api/identity.md`](../api/identity.md#冲突键与同库优先p0)。
+- 导入未收录条目时先查重：目标库已有匹配条目（`matched`）则确认后打开已有条目，不新建重复条目。
 - 总览**不回写** `relations.json`：只读是它敢在几百篇上随手打开的前提。
 
 ## 6. 布局

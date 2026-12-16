@@ -13,9 +13,11 @@
 | `paperFirstAuthor(paper)` / `itemFirstAuthor(item)` | 取第一作者姓名字符串 |
 | `itemYear(item)` | 条目年份（`date` 解析，失败回退 `0`） |
 | `getScopeLibraryIDs()` | 按 `scope` pref 返回 `[libraryID]` 或全部库 ID |
-| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, byTitle[], total}` |
-| `match(paper, index)` | 返回 `{level, item?, reason, score}` |
-| `importPaper(paper, window)` | 用户确认后创建条目，打 `zotero-graph-import` 标签 |
+| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, conflicts, items, titleEntries, matchCache}` |
+| `match(paper, index, opts?)` | 返回 `{level, item?, reason, score, conflicts?}`；`opts.libraryID` 指定同库优先，冲突键的 `conflicts` 列出全部候选 |
+| `findExisting(paper, libraryID?)` | 导入前查重：在目标库（缺省按 `scope`）建索引并 `match`，返回 `{level, item, reason, score, conflicts?}` |
+| `importPaper(paper, window)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签 |
+| `lastImport` | 最近一次 `importPaper` 结果：`{item, reused, reason}`（`reused=true` 表示打开已有条目） |
 
 ## 匹配优先级
 
@@ -31,10 +33,30 @@
 
 返回的 `level` 只有三种值：`matched` / `ambiguous` / `missing`，界面文案映射为"库内 / 疑似库内 / 未收录"。
 
+## 冲突键与同库优先（P0）
+
+真实库里同一 DOI / 外部 ID 可能对应多条条目（重复录入），同一篇文献也可能同时存在于个人库与群组库：
+
+- `buildIndex` 写入每个 Map 时经 `_put()` 记录多值冲突：候选进入 `index.conflicts`（键为 `mapName + '\0' + key`，按 itemID 升序），Map 主选固定为 **itemID 较小者**，不再随库返回顺序漂移。
+- `match(paper, index, { libraryID })` 对冲突键**同库优先**（多候选同库时取 itemID 最小者），返回值附 `conflicts: [{id, libraryID, key, title}]`；`matchCache` 键包含 `opts.libraryID`，同一索引跨库查询不会串结果。
+- 调用方按语境传 `libraryID`：条目面板/持久化按当前条目所在库，图谱种子节点按种子条目所在库，总览按记录所属节点库。不传时行为与旧版一致（取主选）。
+- 单独查重示例：
+
+```js
+const hit = await ZoteroGraphIdentity.findExisting({ paperId: 'W1', title: '...', externalIds: { DOI: '10.1/x' } }, 1);
+if (hit.level === 'matched') { /* hit.item 即目标库已有条目 */ }
+```
+
+`importPaper` 的行为：
+
+1. **matched**：弹出原生确认框「库内已收录」，确认后 `ZoteroPane.selectItem(已有条目.id)` 并返回该条目（`lastImport.reused = true`），**不新建重复条目**；取消则放弃导入返回 `null`。
+2. **ambiguous**：在导入确认框中附加「可能有相同文献《…》（疑似匹配）」警告，用户确认才新建，取消返回 `null`。
+3. **missing**：与旧版一致，确认后创建 `journalArticle` 并写入标题/DOI/年份/期刊/摘要/作者/URL。
+
 ## 约定
 
 - 索引按库构建：`Zotero.Items.getAll(libraryID, true, false, true)`，**第 4 参 `asIDs=true`** 只取 ID，避免把全库条目读进内存。
 - 只索引常规条目（排除笔记/附件），`isRegular()` 判据与 `item-pane.js` 一致。
 - `ambiguous` **不视为已收录**，不会自动合并、不会自动改条目。
-- `importPaper` 只有用户显式确认才调用；群组库写入受成员权限限制。
+- `importPaper` 只有用户显式确认才调用；群组库写入受成员权限限制。命中已有条目时默认复用并打开，不新建重复条目。
 - 导入未接入 Zotero 撤销栈（未传 `saveTx({undoAction})`），需要时先注册 FTL 消息 ID。

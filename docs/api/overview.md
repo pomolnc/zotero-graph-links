@@ -23,7 +23,8 @@ ZoteroGraphOverview.build({
   items,        // 口径内条目（isRegularItem 已过滤）
   relations,    // { items: { '<lib>-<key>': { records: [...] } } } 或 relations.data
   itemByID,     // Map<itemID, item>，用来把快照 localItemID 翻成条目
-  match,        // (paper) => { level, item, reason, score }，一般为 identity.match
+  match,        // (paper, opts?) => { level, item, reason, score, conflicts? }，一般为 identity.match
+                // 调用时按记录所属节点的 libraryID 传入 opts.libraryID 做冲突同库优先
   similarity,   // ZoteroGraphSimilarity
   options: { maxNodes, maxEdgesPerNode, minShared }
 })
@@ -53,7 +54,8 @@ _refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
 ## `resolveRecord(record, ctx)`
 
 单条记录 → `{ item, evidence }`，`evidence ∈ snapshot | revalidated | recovered | broken | ambiguous | missing`。
-纯函数（只读 `ctx.itemByID` 与 `ctx.match`），是「陈旧快照怎么算」的唯一实现点（ADR-0009）。
+纯函数（只读 `ctx.itemByID`、`ctx.match`、可选的 `ctx.libraryID`），是「陈旧快照怎么算」的唯一实现点（ADR-0009）。
+`ctx.match(paper, { libraryID: ctx.libraryID })` 在冲突 DOI 场景下优先返回同一库的条目。
 
 ## `pickCenter(nodes, edges)`
 
