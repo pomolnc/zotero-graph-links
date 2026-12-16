@@ -64,6 +64,8 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `timeline-real-library-dark.png` | 0.6.0 同上深色主题（导出前画面）：深底纸感令牌下轴/点/标注/选中态可读，无节点标题糊团 |
 | `timeline-real-library-export.svg` / `timeline-real-library-export.csv` | 0.6.0 真机导出原件：SVG 52,365 bytes（154 圆点、12 标注（1 选中）、32 文本、73 线、深底），内联 `.zg-tl-*` 且无 `.zg-column-*`；CSV 24,821 bytes = 155 行 × 12 列（与 0.5.0 同表头/同列数） |
 | `timeline-session.txt` | 0.6.0 真机会话摘录：部署 SHA-256、11 模块 missing=[]、d3-force@3.0.1、时间轴 `layout.timeline` 数字（years 24 / range 1987–2026 / ticks 40 / labeled 20 / callouts 12 / unknown null）、DOM 核对（154 mark、12 callout、0 边、transform 已写）、缩放不改图表字号（11px/12px）、真鼠标拖拽 = 平移（view ±42.8/21.4，节点坐标不变、无 pinned）、导出件结构、环境备注 |
+| `persist-v2-overview.png` | P0/P1 持久化加固真机：部署重启后全库总览 154 / 4207 篇（有记录 12 · 无记录 4195 · 孤立 120 · 1097ms），52 条边成簇、120 个孤立点在外环，已截断 4053 条有横幅明示；读取的是迁移后的 relations v2 |
+| `persist-session.txt` | P0/P1 真机会话摘录：xpi SHA-256 与部署一致、11 模块 missing=[]、`relations.VERSION=2`、`findExisting`/`buildIndex`/`_sync` 可用、v1→v2 迁移（263,077 → 252,413 bytes，papers=481/items=12/records=538，`.v1.bak` 原样保留，审计 `save ok items=12 papers=481`）、总览 JS 口径数字、条目面板 46 行与页脚、临时文件清理 |
 | `bench/shots/modes-300-timeline-{light,dark}.png`、`bench/results/modes-300-timeline.svg` | 0.6.0 重出：300 节点合成数据时间轴年表图（世界 926×390、缩放 86%、元素 999、全图在视口内、12 条标注） |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。

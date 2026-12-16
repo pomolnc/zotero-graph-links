@@ -1,0 +1,54 @@
+数据持久化加固（P0/P1）真机部署与重启验证
+==========================================
+环境：Zotero 10.0.8 / Windows 11 / 真实库 4207 篇（D:\Zotero，profile b2k3w59x.default）
+日期：2026-12-16
+
+## 部署与加载
+- 包体：build/zotero-graph-0.6.0.xpi，149,631 bytes，SHA-256
+  a8e56f16ac6b6c1810dc65038bde4cf3359952015a6e8afad8340352ba3a6cd9
+- 先优雅退出 Zotero 主窗与已打开的图谱窗口（2 个独立窗口都要关，进程才退出），
+  再执行 sh scripts/deploy.sh：覆盖 extensions/zotero-graph@example.com.xpi
+  （部署后 xpi 哈希与 build 产物一致；报告「插件已注册并启用」）。
+- 以「C:\Program Files\Zotero\zotero.exe -purgecaches」完全重启（新主进程 16528）。
+- 「执行 JavaScript」读 Zotero.__zoteroGraph 与模块（Zotero 10.0.8）：
+  modules = cache, force, identity, itemPane, layout, layoutModes, openalex,
+            overview, relations, semanticScholar, similarity（11 个，missing = []）
+  relations.VERSION = 2；identity.findExisting = function；identity.buildIndex = function
+  relations.maxPerType() = 300（pref extensions.zotero-graph.maxRecordsPerType = 300）
+  cache._sync() 返回 Zotero.__zoteroGraphCacheSync 同一对象（cacheSyncShared = true）
+  relations.lastError = null
+
+## v1 → v2 迁移（真实 profile）
+- 迁移前：zotero-graph-relations.json 263,077 bytes（v1）。
+- 在 Zotero 的「执行 JavaScript」里 await relations.init() 后调用 relations.save()：
+  lastError = null，save() 返回 true。
+- 迁移后磁盘：version = 2，keys = [version, papers, items, removed]，
+  items = 12，papers = 481，records = 538，removed = 0，252,413 bytes。
+  记录形如 {type, relation, direction, label, paperId, localLevel, localItemID, localReason}，
+  元数据收进 papers 表；展开后 noTitle = 0、无 localLevel 记录 = 0（538 条全部可读）。
+- 备份：zotero-graph-relations.json.v1.bak 存在，263,077 bytes（与迁移前原件一致）。
+- 审计日志：2026-12-16T15:52:15.687Z save ok items=12 papers=481。
+- 内存旧形状兼容：单测里的 v2 展开路径与真机 538 条无缺字段互相印证。
+
+## 全库总览（从「查看 → 全库总览图谱…」打开，真实库）
+- 状态栏：总览：154 / 4207 篇 · 有记录 12 · 孤立 120 · 1097ms
+- 覆盖条：显示 154 / 4207 篇 · 有记录 12 · 无记录 4195 · 孤立 120
+  已截断：另有 4053 篇未显示（有记录 0 · 无记录 4053）
+- JS 读 state.rawGraph / state.overview：
+  scope = overview, layoutMode = radial, nodes = 154, edges = 52
+  kept = 154, items = 4207, fetched = 12, unfetched = 4195, isolated = 120
+  edgesCov = {cite: 39, coupling: 13, cocitation: 0}
+  truncated = {total: 4207, dropped: 4053, droppedFetched: 0, droppedUnfetched: 4053}
+  recordsUnresolved = 494, broken = 0, outside = 0, ambiguous = 0
+  snapshotReused = 44, recovered = 0, revalidated = 0
+- 截图：persist-v2-overview.png（154 点、52 条边，外圈 120 个孤立点环，无错误横幅）。
+
+## 条目面板（选中种子条目，读取迁移后的 v2 数据）
+- 条目：itemID 129，标题 "Pseudo-admittance Bilateral Telemanipulation with Guidance Virtual Fixtures"。
+- 面板渲染 .zgp-row = 46 条；页脚「数据源 OpenAlex · 更新于 2026-12-12 18:00 · 已保存到本地」。
+- 迁移后的 relations.data 直接供条目面板与总览使用，无需任何调用方改动。
+
+## 清理
+- 验证用的临时 profile 文件 zg-verify.json / zg-overview.json / zg-pane.json 已删除。
+- 测试中打开的图谱窗口与 Run JavaScript 对话框已关闭，Zotero 主窗恢复非置顶。
+- 真实 profile 保留：v2 relations 文件、.v1.bak、审计日志；未改任何偏好设置。

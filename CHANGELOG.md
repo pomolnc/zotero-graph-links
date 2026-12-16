@@ -36,6 +36,13 @@
 - `npm test` **221/221** 通过。
 - 文档同步：`docs/api/identity.md`、`docs/api/relations.md`、`docs/api/cache.md`、`docs/api/overview.md`、
   `docs/specs/library-overview.md`、`docs/configuration.md`、`docs/adr/0003-relations-json-storage.md`（v2 增补）、`AGENTS.md`（命令/目录/测试计数）、`docs/INDEX.md`。
+- 真机验证（Zotero 10.0.8 / 真实库 4207 篇）：`sh scripts/deploy.sh` + `-purgecaches` 完全重启；
+  11 个模块加载 `missing=[]`，`relations.VERSION=2`；真实 v1 文件自动迁移为 v2
+  （263,077 → 252,413 bytes，papers=481 / items=12 / records=538，`.v1.bak` 保留，
+  日志 `save ok items=12 papers=481`）；全库总览 154 节点 / 52 边 / 孤立 120，
+  条目面板选中种子渲染 46 行并显示「已保存到本地」。证据见
+  [`docs/assets/verification/persist-session.txt`](docs/assets/verification/persist-session.txt)
+  与 `persist-v2-overview.png`。
 
 ## [0.6.0] - 2026-12-16
 
