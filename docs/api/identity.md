@@ -6,7 +6,7 @@
 
 | 方法 | 说明 |
 |---|---|
-| `normalizeDOI(v)` | 去 `https://doi.org/`、`doi:` 前缀，小写、trim |
+| `normalizeDOI(v)` | 去 `https://doi.org/`、`doi:` 前缀，小写、trim；过滤 `undefined/null/none/n/a/nan` 占位串（返回 `''`，不参与索引与匹配） |
 | `parseExtra(extra)` | 从条目 Extra 字段抽 `Semantic Scholar:`、`OpenAlex:`、`PMID:`、`arXiv:` 等 ID |
 | `normalizeTitle(t)` | 小写、去标点/空白，用于模糊匹配 |
 | `bigrams(text)` / `dice(a, b)` | 标题相似度（Dice 系数，基于 bigram） |
@@ -39,6 +39,7 @@
 
 - `buildIndex` 写入每个 Map 时经 `_put()` 记录多值冲突：候选进入 `index.conflicts`（键为 `mapName + '\0' + key`，按 itemID 升序），Map 主选固定为 **itemID 较小者**，不再随库返回顺序漂移。
 - `match(paper, index, { libraryID })` 对冲突键**同库优先**（多候选同库时取 itemID 最小者），返回值附 `conflicts: [{id, libraryID, key, title}]`；`matchCache` 键包含 `opts.libraryID`，同一索引跨库查询不会串结果。
+- **占位 DOI 不入索引**：`normalizeDOI()` 把 `undefined` / `null` / `none` / `n/a` / `nan` 等占位串归一化为 `''`（真实主库存在 `DOI='undefined'` 的脏数据）。否则这些条目全被塞进同一个 `byDOI` 键，匹配必然张冠李戴；过滤后它们只能走标题模糊匹配。
 - 调用方按语境传 `libraryID`：条目面板/持久化按当前条目所在库，图谱种子节点按种子条目所在库，总览按记录所属节点库。不传时行为与旧版一致（取主选）。
 - 单独查重示例：
 

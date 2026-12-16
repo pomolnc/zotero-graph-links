@@ -44,6 +44,14 @@
   [`docs/assets/verification/persist-session.txt`](docs/assets/verification/persist-session.txt)
   与 `persist-v2-overview.png`。
 
+### 加固（P2，2026-12-17）
+
+- **快照校验**（`modules/overview.js`）：复用 `localItemID` 前先过 `snapshotStillValid(record, item)`——`localLibraryID` 必须与条目所在库一致；记录与条目都带 DOI 时归一化后必须相等；旧记录缺字段跳过对应校验。失配则放弃快照、走活索引 `match()` 重算（仍命中记 `revalidated`，找不到记 `recordsUnresolved` 而非 `broken`），不再拿过期快照错画边。
+- **占位 DOI 过滤**（`modules/identity.js#normalizeDOI`）：`undefined/null/none/n/a/nan` 等占位串归一化为空，不进入 `byDOI` 索引；真实主库 4 条 `DOI='undefined'` 不再互相命中。
+- **冲突可见**：`relations.toRecord()` 增 `localConflicts`（命中时的重复候选数，>1 才显示；关系 v2 局部字段落盘/展开保留）；总览 `coverage.conflictRecords` 在警示行显示「身份冲突：N 条记录命中重复的本地条目…」；条目面板行内追加「重复候选 ×N」警告徽标（悬停说明同库优先、itemID 最小者取主选）。
+- 测试追加：`tests/overview.test.mjs` 6 条（快照库归属/DOI 两种失配、旧记录兼容、冲突计数）、`tests/identity-dedup.test.mjs` 1 条（占位 DOI）、`tests/relations-persist.test.mjs` 1 条（`localConflicts` 落盘/展开）、新增 `tests/conflict-visible.test.mjs` 2 条（面板徽标与不误报）；`npm test` **231/231** 通过。
+- 文档同步：`docs/api/{identity,relations,overview,item-pane}.md`、`docs/specs/{library-overview,item-pane-sections}.md`、`docs/adr/0009-overview-identity-and-staleness.md`、`docs/INDEX.md`、`AGENTS.md`。
+
 ## [0.6.0] - 2026-12-16
 
 时间轴模式重新设计为**年表散点图**（`dot-timeline`，采用 [ADR-0011](docs/adr/0011-timeline-dot-chart.md)），

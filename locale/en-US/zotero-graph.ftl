@@ -56,6 +56,7 @@ zg-overview-details-collapse = Hide details
 zg-overview-edges = Edge evidence: in-library citations { $cite } (mutual { $mutual } · one-sided { $oneSided }) · bibliographic coupling { $coupling } · co-citation { $cocitation }
 zg-overview-truncated = Truncated: { $dropped } more papers not shown ({ $droppedFetched } with records · { $droppedUnfetched } without)
 zg-overview-truncated-rule = Truncation rule: kept { $kept }, connected papers by link count, isolated papers have their own quota
+zg-overview-conflicts = Identity conflicts: { $count } records matched duplicate local items (one DOI or external ID maps to several items); the same-library, smallest itemID pick was used
 zg-overview-records = Record side: { $outside } point outside the scope · { $ambiguous } matched only tentatively · { $broken } snapshots point at deleted items · { $unresolved } unrecognised
 zg-overview-revalidated = Identity recheck: { $recovered } records previously unmatched are identified now, { $revalidated } re-confirmed, { $snapshot } reused their snapshot (item still present)
 zg-overview-readonly = Overview does not go online: it draws saved records only, so a missing line does not mean no relationship

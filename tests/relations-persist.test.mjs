@@ -472,3 +472,36 @@ test('toRecord 记录 localLibraryID，供总览快照校验库归属', () => {
   assert.equal(miss.localItemID, null);
   assert.equal(miss.localLibraryID, null);
 });
+
+test('toRecord 记录 localConflicts，并在 v2 落盘/展开时保留', async () => {
+  const proc = makeProcess();
+  const a = loadRelations(proc);
+  const rec = a.toRecord({ paperId: 'W1', title: 'T' }, 'reference', () => ({
+    level: 'matched', item: { id: 7, libraryID: 1 }, reason: 'DOI',
+    conflicts: [{ id: 7 }, { id: 8 }]
+  }));
+  assert.equal(rec.localConflicts, 2);
+
+  const plain = a.toRecord({ paperId: 'W2', title: 'T2' }, 'reference', () => ({
+    level: 'matched', item: { id: 7, libraryID: 1 }, reason: 'DOI'
+  }));
+  assert.equal(plain.localConflicts, 0);
+
+  await a.init();
+  await a.saveForItem(item('CONF0001'), {
+    provider: 'openalex',
+    seed: { paperId: 'S', title: 'seed' },
+    references: [rec, plain],
+    citations: []
+  });
+
+  const raw = JSON.parse(proc.disk.get(FILE));
+  assert.equal(raw.items['1-CONF0001'].records[0].localConflicts, 2);
+  assert.equal(raw.items['1-CONF0001'].records[1].localConflicts, 0);
+
+  const b = loadRelations(proc);
+  await b.init();
+  const entry = b.get(item('CONF0001'));
+  assert.equal(entry.records[0].localConflicts, 2, '展开后保留冲突候选数');
+  assert.equal(entry.records[1].localConflicts, 0);
+});

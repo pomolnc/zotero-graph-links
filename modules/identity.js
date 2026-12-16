@@ -1,12 +1,16 @@
 var ZoteroGraphIdentity = {
   normalizeDOI(value) {
     if (!value) return '';
-    return String(value)
+    const doi = String(value)
       .trim()
       .toLowerCase()
       .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
       .replace(/^doi:\s*/i, '')
       .replace(/\s+/g, '');
+    // 同步/导入偶尔把字段写成占位串（真实主库实测有 4 条 DOI='undefined'）。
+    // 不过滤会把它们全聚成同一个键，匹配时张冠李戴。
+    if (!doi || /^(undefined|null|none|n\/?a|nan)$/i.test(doi)) return '';
+    return doi;
   },
 
   parseExtra(extra) {

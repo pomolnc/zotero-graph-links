@@ -597,6 +597,11 @@ var ZoteroGraphUI = {
         droppedUnfetched: coverage.truncated.droppedUnfetched
       }), 'zg-overview-warn');
     }
+    if (coverage.conflictRecords > 0) {
+      add(lines, this.textf('zg-overview-conflicts', {
+        count: coverage.conflictRecords
+      }), 'zg-overview-warn');
+    }
     if (typeof ZoteroGraphOverview !== 'undefined'
       && ZoteroGraphOverview.centerIsFallback(result)) {
       add(lines, this.text('zg-overview-no-center'), 'zg-overview-warn');

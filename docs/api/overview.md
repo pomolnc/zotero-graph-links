@@ -53,9 +53,17 @@ _refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
 
 ## `resolveRecord(record, ctx)`
 
-单条记录 → `{ item, evidence }`，`evidence ∈ snapshot | revalidated | recovered | broken | ambiguous | missing`。
+单条记录 → `{ item, evidence, conflicts? }`，`evidence ∈ snapshot | revalidated | recovered | broken | ambiguous | missing`。
 纯函数（只读 `ctx.itemByID`、`ctx.match`、可选的 `ctx.libraryID`），是「陈旧快照怎么算」的唯一实现点（ADR-0009）。
 `ctx.match(paper, { libraryID: ctx.libraryID })` 在冲突 DOI 场景下优先返回同一库的条目。
+
+快照只有通过 `snapshotStillValid(record, item)` 才复用：
+
+- `record.localLibraryID` 与 `item.libraryID` 都已知时必须一致（旧记录缺字段则跳过该维校验）；
+- 记录与条目都带 DOI 时，`normalizeDOI` 后必须相等（`undefined/null/none/n/a` 等占位串视为空）；
+- 任一维失配即不复用快照，继续落到活索引 `match()` 重算。快照复用与活索引两条路径都会把命中的重复候选数带回为 `conflicts`（`>1` 表示同一 DOI/外部 ID 对应多个本地条目），`build()` 汇总到 `coverage.conflictRecords`。
+
+`recordRef(record)` 归一化字段：`paperId/doi/title/year/isCitation/localLevel/localItemID/localLibraryID/localConflicts`。
 
 ## `pickCenter(nodes, edges)`
 

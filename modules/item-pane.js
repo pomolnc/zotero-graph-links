@@ -583,7 +583,14 @@ var ZoteroGraphItemPane = {
     else {
       tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录'));
     }
-    if (tags.childNodes.length) main.appendChild(tags);
+    if (Number(rec.localConflicts) > 1) {
+      tags.appendChild(this.el(doc, 'span', {
+        class: 'zgp-badge zgp-badge-warn',
+        title: '库内有 ' + rec.localConflicts
+          + ' 个条目共享同一 DOI / 外部 ID；已按同库优先、itemID 最小者取主选'
+      }, '重复候选 ×' + rec.localConflicts));
+    }
+    if (tags.children.length) main.appendChild(tags);
 
     row.appendChild(main);
     // 整行可点，但行尾给出可见的「↗ 打开」，让人知道这里能点

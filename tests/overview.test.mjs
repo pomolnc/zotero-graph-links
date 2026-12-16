@@ -319,3 +319,159 @@ test('耦合边只在双方都抓过时成立，且计入 coverage', () => {
   assert.equal(cov.length, 0);
   assert.equal(result.coverage.unfetched, 1);
 });
+
+/* ---------------- P2：快照校验与冲突可见 ---------------- */
+
+test('快照库归属与 DOI 都一致时才复用（DOI 采用归一化比较）', () => {
+  const a = makeItem({ id: 65, key: 'SRC00065', title: 'Source Paper' });
+  const b = makeItem({ id: 66, key: 'TGT00066', title: 'Target Paper', doi: '10.2/same' });
+  const store = {
+    '1-SRC00065': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Target Paper', doi: 'https://doi.org/10.2/Same',
+        localLevel: 'matched', localItemID: 66, localLibraryID: 1, localReason: 'DOI'
+      })]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.coverage.snapshotReused, 1);
+  assert.equal(result.coverage.revalidated, 0);
+  assert.equal(result.edges.length, 1);
+  assert.equal(
+    Overview.snapshotStillValid({ doi: 'https://doi.org/10.2/Same', localLibraryID: 1 }, b),
+    true
+  );
+});
+
+test('条目 DOI 被改写后快照失效：不复用旧匹配，改由活索引重算', () => {
+  const a = makeItem({ id: 61, key: 'SRC00061', title: 'Source Paper' });
+  const b = makeItem({ id: 62, key: 'TGT00062', title: 'Target Paper', doi: '10.2/new' });
+  const store = {
+    '1-SRC00061': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Target Paper', doi: '10.2/old',
+        localLevel: 'matched', localItemID: 62, localLibraryID: 1, localReason: 'DOI'
+      })]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.coverage.snapshotReused, 0, 'DOI 已不一致，快照不能复用');
+  assert.equal(result.coverage.revalidated, 1, '活索引按标题仍认出同一篇，记 revalidated');
+  assert.equal(result.edges.length, 1);
+  assert.equal(result.edges[0].recovered, false);
+});
+
+test('快照失效且活索引也找不到时不画边，计 recordsUnresolved 而非 broken', () => {
+  const a = makeItem({ id: 63, key: 'SRC00063', title: 'Source Paper' });
+  const b = makeItem({ id: 64, key: 'TGT00064', title: 'Renamed Target', doi: '10.2/new' });
+  const store = {
+    '1-SRC00063': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Old Target', doi: '10.2/old',
+        localLevel: 'matched', localItemID: 64, localLibraryID: 1, localReason: 'DOI'
+      })]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.coverage.snapshotReused, 0);
+  assert.equal(result.edges.length, 0, '不能拿失效快照错画边');
+  assert.equal(result.coverage.recordsResolved, 0);
+  assert.equal(result.coverage.recordsUnresolved, 1);
+  assert.equal(result.coverage.broken, 0, '条目还在，只是不再是同一篇');
+});
+
+test('快照库归属不符时落到活索引重算并计入 revalidated', () => {
+  const a = makeItem({ id: 63, key: 'SRC00063', title: 'Source Paper' });
+  const b = makeItem({ id: 64, key: 'TGT00064', title: 'Target Paper', doi: '10.2/ok' });
+  const store = {
+    '1-SRC00063': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Target Paper', doi: '10.2/ok',
+        localLevel: 'matched', localItemID: 64, localLibraryID: 2, localReason: 'DOI'
+      })]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.coverage.snapshotReused, 0, '库归属不符，不能直接复用');
+  assert.equal(result.edges.length, 1, '重算按 DOI 仍能确认同一目标');
+  assert.equal(result.coverage.revalidated, 1);
+  assert.equal(result.edges[0].recovered, false, '原本 matched，重算后记 revalidated 而非 recovered');
+});
+
+test('旧记录缺 localLibraryID / DOI 时跳过对应校验，不倒退成全部不可复用', () => {
+  const a = makeItem({ id: 67, key: 'SRC00067', title: 'Source Paper' });
+  const b = makeItem({ id: 68, key: 'TGT00068', title: 'Target Paper', doi: '10.2/legacy' });
+  const store = {
+    '1-SRC00067': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Target Paper', doi: '',
+        localLevel: 'matched', localItemID: 68, localReason: 'title+author/year'
+      })]
+    }
+  };
+  const result = build([a, b], store);
+  assert.equal(result.coverage.snapshotReused, 1);
+  assert.equal(result.edges.length, 1);
+});
+
+test('重复候选记录计入 coverage.conflictRecords（快照与活索引两路）', () => {
+  const a = makeItem({ id: 71, key: 'SRC00071', title: 'Source Paper' });
+  const b = makeItem({ id: 72, key: 'DUP00072', title: 'Duplicate Paper', doi: '10.1/dup' });
+  const c = makeItem({ id: 73, key: 'DUP00073', title: 'Duplicate Paper', doi: '10.1/dup' });
+
+  // 快照路径：记录里带着上次匹配时的冲突候选数
+  const viaSnapshot = build([a, b], {
+    '1-SRC00071': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Duplicate Paper', doi: '10.1/dup',
+        localLevel: 'matched', localItemID: 72, localLibraryID: 1, localConflicts: 2
+      })]
+    }
+  });
+  assert.equal(viaSnapshot.coverage.snapshotReused, 1);
+  assert.equal(viaSnapshot.coverage.conflictRecords, 1);
+
+  // 活索引路径：快照失效后重算，match 返回 conflicts 候选
+  const viaLive = Overview.build({
+    items: [a, b, c],
+    relations: {
+      items: {
+        '1-SRC00071': {
+          updatedAt: 1,
+          records: [record({
+            paperId: 'P', title: 'Duplicate Paper', doi: '10.1/dup',
+            localLevel: 'matched', localItemID: null, localReason: 'DOI'
+          })]
+        }
+      }
+    },
+    itemByID: new Map([[71, a], [72, b], [73, c]]),
+    match: () => ({
+      level: 'matched', item: b, reason: 'DOI', score: 1,
+      conflicts: [{ id: 72, libraryID: 1 }, { id: 73, libraryID: 1 }]
+    }),
+    similarity: Similarity
+  });
+  assert.equal(viaLive.coverage.revalidated, 1);
+  assert.equal(viaLive.coverage.conflictRecords, 1);
+  assert.equal(viaLive.edges.length, 1);
+
+  // 无冲突记录不计
+  assert.equal(viaSnapshot.coverage.conflictRecords + 0, 1);
+  const plain = build([a, b], {
+    '1-SRC00071': {
+      updatedAt: 1,
+      records: [record({
+        paperId: 'P', title: 'Duplicate Paper', doi: '10.1/dup',
+        localLevel: 'matched', localItemID: 72, localLibraryID: 1
+      })]
+    }
+  });
+  assert.equal(plain.coverage.conflictRecords, 0);
+});

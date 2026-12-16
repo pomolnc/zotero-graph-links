@@ -67,6 +67,7 @@ var ZoteroGraphOverview = {
   /** 记录归一化：只取构图要用的字段，避免把整条记录塞进节点 */
   recordRef(record) {
     const isCitation = record.type === 'citation';
+    const conflicts = Number(record.localConflicts) > 1 ? Number(record.localConflicts) : 0;
     return {
       paperId: String(record.paperId || ''),
       doi: String(record.doi || ''),
@@ -74,27 +75,66 @@ var ZoteroGraphOverview = {
       year: Number(record.year) || 0,
       isCitation,
       localLevel: String(record.localLevel || 'missing'),
-      localItemID: Number.isInteger(record.localItemID) ? record.localItemID : null
+      localItemID: Number.isInteger(record.localItemID) ? record.localItemID : null,
+      localLibraryID: Number.isInteger(record.localLibraryID) ? record.localLibraryID : null,
+      localConflicts: conflicts
     };
+  },
+
+  /** 与 identity.normalizeDOI 同口径（本模块零依赖，不反向引用 identity） */
+  normalizeDOI(value) {
+    if (!value) return '';
+    const doi = String(value)
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
+      .replace(/^doi:\s*/i, '')
+      .replace(/\s+/g, '');
+    if (!doi || /^(undefined|null|none|n\/?a|nan)$/i.test(doi)) return '';
+    return doi;
+  },
+
+  /**
+   * 快照除了「条目 id 还在」还要「还是同一篇」才敢复用：
+   *  - `localLibraryID` 与条目所在库一致（防同 id 跨库/迁移后的旧记录）；
+   *  - 记录与条目都带 DOI 时必须一致（条目 DOI 被改成另一篇文献、或条目被
+   *    换掉后，localItemID 没变但指的不再是同一篇）。
+   * 旧记录缺 `localLibraryID` / `doi` 时按缺失跳过该维校验，不倒退成全部不可复用。
+   */
+  snapshotStillValid(record, item) {
+    if (!record || !item) return false;
+    if (Number.isInteger(record.localLibraryID) && Number.isInteger(item.libraryID)
+      && record.localLibraryID !== item.libraryID) {
+      return false;
+    }
+    const recDOI = this.normalizeDOI(record.doi);
+    const itemDOI = this.normalizeDOI(this.field(item, 'DOI'));
+    if (recDOI && itemDOI && recDOI !== itemDOI) return false;
+    return true;
   },
 
   /**
    * 把一条记录指向的本地条目找出来。
    *
-   * 快照优先但**要校验**：`localItemID` 是条目主键，只要索引里还有这个 id 就直接用
-   * （比重新模糊匹配快两个量级）。索引里没有这个 id，说明条目被删了 —— 快照失效，
-   * 不能拿它当边。快照本身是 missing/ambiguous 的，才走 match() 重算：这正是
-   * 「先存记录、后补条目」能被认出来的那条路。
+   * 快照优先但**要校验**：`localItemID` 是条目主键，只要索引里还有这个 id、
+   * 且 `snapshotStillValid` 确认库归属与 DOI 没变就直接用（比重新模糊匹配快
+   * 两个量级）。校验失配或索引里没有这个 id，快照失效，不能拿它当边，改用
+   * 当前索引 `match()` 重算：这正是「先存记录、后补条目」能被认出来的那条路。
    *
-   * @returns {{item: object|null, evidence: string}}
+   * @returns {{item: object|null, evidence: string, conflicts?: number}}
    *   evidence: 'snapshot' | 'revalidated' | 'recovered' | 'broken' | 'ambiguous' | 'missing'
+   *   conflicts: 该记录命中的重复本地条目数（>1 表示身份冲突，界面据此提示）
    */
   resolveRecord(record, ctx) {
     const ref = this.recordRef(record);
     const byID = ctx.itemByID;
 
     if (ref.localItemID && byID.has(ref.localItemID)) {
-      return { item: byID.get(ref.localItemID), evidence: 'snapshot' };
+      const snap = byID.get(ref.localItemID);
+      if (this.snapshotStillValid(record, snap)) {
+        return { item: snap, evidence: 'snapshot', conflicts: ref.localConflicts };
+      }
+      // 快照失效（库不符 / 条目 DOI 已变 / 条目被替换）：不复用，继续走活索引重算
     }
 
     let live = null;
@@ -117,7 +157,14 @@ var ZoteroGraphOverview = {
       // 快照说「未收录 / 疑似」，现在能匹配上 —— 库里后来补了这个条目，
       // 或者当年 DOI 还没补。这类边要单独计数，别让它悄悄混进正常边里
       const wasMissing = ref.localLevel !== 'matched';
-      return { item: live.item, evidence: wasMissing ? 'recovered' : 'revalidated' };
+      const conflicts = Array.isArray(live.conflicts) && live.conflicts.length > 1
+        ? live.conflicts.length
+        : 0;
+      return {
+        item: live.item,
+        evidence: wasMissing ? 'recovered' : 'revalidated',
+        conflicts
+      };
     }
     if (live && live.level === 'ambiguous') return { item: null, evidence: 'ambiguous' };
     if (ref.localItemID && !byID.has(ref.localItemID)) return { item: null, evidence: 'broken' };
@@ -155,6 +202,8 @@ var ZoteroGraphOverview = {
       recordsOutside: 0,
       recordsAmbiguous: 0,
       recordsUnresolved: 0,
+      // 记录命中的本地条目有多个候选（同一 DOI/外部 ID 重复录入）的条数
+      conflictRecords: 0,
       snapshotReused: 0,
       revalidated: 0,
       recovered: 0,
@@ -239,6 +288,7 @@ var ZoteroGraphOverview = {
         else if (hit.evidence === 'broken') coverage.broken++;
         else if (hit.evidence === 'ambiguous') coverage.recordsAmbiguous++;
         else coverage.recordsUnresolved++;
+        if (Number(hit.conflicts) > 1) coverage.conflictRecords++;
 
         if (!hit.item) continue;
         const targetKey = this.itemKey(hit.item);

@@ -32,7 +32,7 @@
         {
           "type": "reference", "relation": "cites", "direction": "out", "label": "本文引用",
           "paperId": "W2246023205",
-          "localLevel": "matched", "localItemID": 1910, "localLibraryID": 1, "localReason": "DOI"
+          "localLevel": "matched", "localItemID": 1910, "localLibraryID": 1, "localConflicts": 0, "localReason": "DOI"
         }
       ]
     }
@@ -42,7 +42,7 @@
 ```
 
 - `papers`：按 `paperId` 去重；同一篇被引文献被多个条目的记录引用时只存一份。多条记录元数据不一致时取 `updatedAt` 最新条目里的那一份。没有 `paperId` 的记录无法进表，整条保留元数据（兼容旧/异常数据）。
-- `items[key].records`：只存 `RECORD_FIELDS = ['type','relation','direction','label','paperId','mutual','localLevel','localItemID','localLibraryID','localReason']`，不再重复存标题/作者/期刊/URL。
+- `items[key].records`：只存 `RECORD_FIELDS = ['type','relation','direction','label','paperId','mutual','localLevel','localItemID','localLibraryID','localConflicts','localReason']`，不再重复存标题/作者/期刊/URL。
 - 读取时 `_expand(parsed)` 用 `papers[record.paperId]` 把记录补回完整旧形状；写入时 `_compact(merged)` 反向压缩，`save()` 仍按 `updatedAt` 合并、`removed` 删除时间戳语义不变。
 - **v1 迁移**：读到 `version: 1`（或没有 `papers` 的旧文件）时完整保留旧记录；首次写盘覆盖前自动把原始 v1 文本备份到 `zotero-graph-relations.json.v1.bak`（备份失败则中止写入、不覆盖旧文件）。迁移后旧记录仍可按原字段读取。
 - 单侧上限：`maxPerType()` 读取偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 **300**，允许 1–5000，非数字/非法值回落默认）；`saveForItem` 截断时写入 `counts`（实际保存数）、`totals`（数据源返回总数）、`truncated`（每侧丢弃数与 `limit`），不再静默截断。
@@ -59,7 +59,7 @@
 | `stats(entry)` | `{ references, citations, total }` |
 | `ageDays(entry)` | 距 `updatedAt` 的天数，用于"数据陈旧"提示 |
 | `maxPerType()` | 当前单侧记录上限（pref `extensions.zotero-graph.maxRecordsPerType`，默认 300） |
-| `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果；`localLibraryID` 记录命中条目所在库） |
+| `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果；`localLibraryID` 记录命中条目所在库，`localConflicts` 记录命中时的重复候选数，>1 表示身份冲突） |
 | `saveForItem(item, payload)` | 写 entry 并按 `maxPerType()` 截断，写入 `totals`/`truncated` 并合并落盘；返回值带 `persisted`（见下） |
 | `removeForItem(item)` | 删 entry 并写入 `removed` 时间戳（防止旧副本复活） |
 | `save()` | 合并写盘（读盘 → `_merge` → `_compact`），返回 `Promise<boolean>`；失败原因在 `lastError` |
@@ -118,12 +118,13 @@ if (entry.truncated && entry.truncated.total > 0) {
   "localLevel": "matched",    // matched | ambiguous | missing
   "localItemID": 1910,
   "localLibraryID": 1,        // 命中条目所在库，供快照校验库归属
+  "localConflicts": 2,        // 命中时的重复候选数，>1 时条目面板显示「重复候选 ×N」
   "localReason": "title+author/year",
   "mutual": false
 }
 ```
 
-磁盘上仅保留 `type/relation/direction/label/paperId/mutual/localLevel/localItemID/localLibraryID/localReason`，其余元数据从 `papers[paperId]` 展开。
+磁盘上仅保留 `type/relation/direction/label/paperId/mutual/localLevel/localItemID/localLibraryID/localConflicts/localReason`，其余元数据从 `papers[paperId]` 展开。
 
 方向映射是**固定**的，不要在两个入口各写一份：
 

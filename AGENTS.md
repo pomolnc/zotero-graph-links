@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 221/221） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 231/231） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -63,13 +63,14 @@
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、无 DOM 可跑 | — |
-| `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、孤立环带确定性、中心规则、耦合边只对双方都抓过的成立 | — |
+| `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、孤立环带确定性、中心规则、耦合边只对双方都抓过的成立、快照库归属/DOI 校验与旧记录兼容、冲突计数 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |
 | `tests/identity-match.test.mjs` | 匹配回归：预计算索引与逐条现取结果逐条一致、读字段次数不随「记录数 × 条目数」增长、同候选只算一次、剪枝不漏模糊命中（0.3.1 全图卡死的护栏） | — |
-| `tests/identity-dedup.test.mjs` | 导入去重与索引冲突：多值 DOI/外部 ID 进 `index.conflicts`、默认主选 itemID 最小者、`match` 按 `opts.libraryID` 同库优先且缓存隔离、`importPaper` 命中复用/取消/疑似警告 | — |
+| `tests/identity-dedup.test.mjs` | 导入去重与索引冲突：多值 DOI/外部 ID 进 `index.conflicts`、默认主选 itemID 最小者、`match` 按 `opts.libraryID` 同库优先且缓存隔离、`importPaper` 命中复用/取消/疑似警告、占位 DOI 过滤 | — |
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
 | `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：显示数据源返回数、每侧上限、截断条数；未截断不显示提示 | — |
+| `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |

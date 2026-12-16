@@ -36,7 +36,7 @@
 ## 2026-12 增补：磁盘升级 v2（元数据去重）
 
 - 背景：同一篇被引文献常出现在多个条目的引用/施引记录里，v1 每条记录都内嵌完整标题/作者/期刊/URL，大量重复；且超过单侧上限时静默截断，用户无从得知。
-- 决策：磁盘格式升为 `version: 2`：新增 `papers` 表按 `paperId` 存一份元数据（多份冲突取 `updatedAt` 最新），`items[key].records` 只存局部字段（`type/relation/direction/label/paperId/mutual` 与本地匹配结果，含 `localLibraryID`）。内存视图仍展开为旧形状，消费方零改动。
+- 决策：磁盘格式升为 `version: 2`：新增 `papers` 表按 `paperId` 存一份元数据（多份冲突取 `updatedAt` 最新），`items[key].records` 只存局部字段（`type/relation/direction/label/paperId/mutual` 与本地匹配结果，含 `localLibraryID`、`localConflicts`）。内存视图仍展开为旧形状，消费方零改动。
 - 迁移：读到 v1 文件照常读取；首次写盘覆盖前把原始文本备份到 `zotero-graph-relations.json.v1.bak`，备份失败则中止写入；合并/删除/多副本广播的语义不变。
 - 截断：单侧上限可由 `extensions.zotero-graph.maxRecordsPerType` 配置（默认 300），条目记录 `totals`（返回总数）与 `truncated`（每侧丢弃数/上限），条目面板底栏显式提示。
 - 兼容性：不支持旧版插件直接无缝降级读取 v2 文件；需要回退时用 `.v1.bak` 覆盖还原。

@@ -55,6 +55,7 @@ zg-overview-details-collapse = 收起详情
 zg-overview-edges = 边的证据：库内引用 { $cite }（双向互引 { $mutual } · 单向 { $oneSided }）· 文献耦合 { $coupling } · 共被引 { $cocitation }
 zg-overview-truncated = 已截断：另有 { $dropped } 篇未显示（有记录 { $droppedFetched } · 无记录 { $droppedUnfetched }）
 zg-overview-truncated-rule = 截断规则：保留 { $kept } 篇，有连线的按连线数从多到少取，孤立条目另有配额
+zg-overview-conflicts = 身份冲突：{ $count } 条记录命中重复的本地条目（同一 DOI 或外部 ID 对应多个条目），已按同库优先、itemID 最小者取主选
 zg-overview-records = 记录侧：指向库外 { $outside } 条 · 只匹配到疑似库内 { $ambiguous } 条 · 快照指向已删条目 { $broken } 条 · 未能识别 { $unresolved } 条
 zg-overview-revalidated = 身份重算：本次认出 { $recovered } 条当年未收录的记录、{ $revalidated } 条重新确认，{ $snapshot } 条沿用快照（条目仍在库）
 zg-overview-readonly = 总览不联网：只画已保存的引用记录，无线条不等于没有关系

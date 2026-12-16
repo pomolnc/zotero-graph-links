@@ -75,3 +75,9 @@ localItemID 命中活索引         → snapshot（复用，零成本）
 - 代价：每次打开总览都要重算匹配，几百篇分类约 200ms 级；上千篇的分类会明显变慢，
   届时应该把匹配结果做成「按 (记录 updatedAt, 索引 revision) 失效」的内存缓存，而不是退回信快照。
 - 覆盖面板必须同时报 `recovered` / `revalidated` 两个数，否则用户无法判断「这次看到的边」有多少来自重算。
+
+## 增补（2026-12-17，P2）
+
+- **快照复用前多校验两维**：`localLibraryID` 必须等于条目所在库；记录与条目都带 DOI 时归一化后必须相等（占位串按空处理）。条目 DOI 被改写 / 条目被替换时，即使 `localItemID` 还在也不再直接复用，改走活索引重算；重算找不到记 `recordsUnresolved`（不是 `broken`）。旧记录缺这两项时跳过对应校验，保持兼容。
+- **冲突可见**：匹配命中的重复本地条目数写进记录 `localConflicts`（关系落盘 v2 的局部字段），总览 `coverage.conflictRecords` 与条目面板「重复候选 ×N」徽标据此提示。主选规则仍是同库优先、itemID 最小者（[`api/identity.md#冲突键与同库优先p0`](../api/identity.md#冲突键与同库优先p0)）。
+- 相关测试：`tests/overview.test.mjs`（快照库归属/DOI/旧记录/冲突计数）、`tests/conflict-visible.test.mjs`（面板徽标）、`tests/identity-dedup.test.mjs`（占位 DOI 过滤）。

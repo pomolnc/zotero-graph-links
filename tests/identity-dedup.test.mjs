@@ -244,3 +244,25 @@ test('importPaper warns on an ambiguous existing item and honors cancel', async 
   assert.match(accepted.confirms[0].text, /疑似/);
   assert.equal(accepted.Identity.lastImport.reused, false);
 });
+
+test('placeholder DOI values are filtered out instead of colliding', async () => {
+  const a = makeItem(1, 1, { title: 'Paper A', DOI: 'undefined', key: 'UNDEF1' });
+  const b = makeItem(2, 1, { title: 'Paper B', DOI: 'N/A', key: 'NA00001' });
+  const real = makeItem(3, 1, { title: 'Paper C', DOI: 'https://doi.org/10.1/Real', key: 'REAL001' });
+  const { Identity } = makeEnv([a, b, real]);
+
+  assert.equal(Identity.normalizeDOI('undefined'), '');
+  assert.equal(Identity.normalizeDOI('DOI: NULL'), '');
+  assert.equal(Identity.normalizeDOI(' n/a '), '');
+  assert.equal(Identity.normalizeDOI('https://doi.org/10.1/Real'), '10.1/real');
+
+  const index = await Identity.buildIndex([1]);
+  assert.equal(index.byDOI.has('undefined'), false, '占位串不能进 byDOI');
+  assert.equal(index.byDOI.has('n/a'), false);
+  assert.equal(index.byDOI.get('10.1/real').id, 3, '真实 DOI 照常归一化入库');
+
+  const hit = Identity.match({
+    paperId: 'p', title: 'No such title', externalIds: { DOI: 'undefined' }
+  }, index);
+  assert.equal(hit.level, 'missing', '占位 DOI 不能被当成库内命中');
+});

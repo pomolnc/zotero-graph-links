@@ -30,7 +30,7 @@ var ZoteroGraphRelations = {
   MAX_RECORDS_PER_TYPE: 300,
   PAPER_FIELDS: ['title', 'year', 'authors', 'venue', 'doi', 'citationCount', 'url'],
   RECORD_FIELDS: ['type', 'relation', 'direction', 'label', 'paperId', 'mutual',
-    'localLevel', 'localItemID', 'localLibraryID', 'localReason'],
+    'localLevel', 'localItemID', 'localLibraryID', 'localConflicts', 'localReason'],
   FILE_NAME: 'zotero-graph-relations.json',
   AUDIT_FILE: 'zotero-graph-relations.log',
   AUDIT_MAX_BYTES: 32768,
@@ -201,7 +201,7 @@ var ZoteroGraphRelations = {
       citationCount: Number(pick('citationCount', 0) || 0),
       url: String(pick('url', '') || '')
     };
-    for (const field of ['localLevel', 'localItemID', 'localLibraryID', 'localReason']) {
+    for (const field of ['localLevel', 'localItemID', 'localLibraryID', 'localConflicts', 'localReason']) {
       if (r[field] !== undefined) out[field] = r[field];
     }
     if (r.mutual !== undefined) out.mutual = r.mutual;
@@ -353,6 +353,9 @@ var ZoteroGraphRelations = {
         record.localLibraryID = (local.item && Number.isInteger(local.item.libraryID))
           ? local.item.libraryID
           : null;
+        record.localConflicts = (Array.isArray(local.conflicts) && local.conflicts.length > 1)
+          ? local.conflicts.length
+          : 0;
         record.localReason = local.reason || '';
       }
       catch (e) {
