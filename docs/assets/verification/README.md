@@ -72,6 +72,11 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `p2-session.txt` | P2 真机会话摘录：0.6.0 xpi SHA-256 与部署一致、11 模块、relations.VERSION=2、maxPerType=300；占位 DOI 6 串→空串与真实库 4 条 `DOI='undefined'` 不再入索引；32 个冲突键；44 条快照候选校验（42 沿用 / 2 条 DOI 失配：1 条重算命中记 revalidated、1 条记 missing，unresolved 494→495）；`toRecord` 重复簇返回 `localConflicts=2`；冲突警示行/徽标注入演练与还原；relations.json 前后哈希一致且无 save 日志；临时文件清理 |
 | `bench/shots/modes-300-timeline-{light,dark}.png`、`bench/results/modes-300-timeline.svg` | 0.6.0 重出：300 节点合成数据时间轴年表图（世界 926×390、缩放 86%、元素 999、全图在视口内、12 条标注） |
 
+| `mine-overview.png` | 全库扫描/批量引用挖掘后真机：新 xpi（含匹配快速路径）打开全库总览 5840ms，`显示 600 / 4207 篇 · 有记录 660 · 无记录 3547 · 孤立 123`，截断行 `另有 3607 篇未显示（有记录 222 · 无记录 3385）`，冲突行 `37 条记录命中重复的本地条目`，600 节点稠密引用网 |
+| `mine-item-pane-list.png` | 同上：选中挖掘写入的条目「Perfect static balancing using Cardan-gear spring mechanisms」（1-L6LA8AEU），「引用与施引」头部 `本文引用的文献 — 引用 (50 条)`，行内「库内」/「未收录」徽标与打开按钮 |
+| `mine-item-pane-footer.png` | 同上：该条目底栏显示新 `truncated.limits` 文案「数据源返回 引用 50 · 施引 26，上限 引用 200 条 · 施引 20 条，已截断 6 条」，关系图谱 16 节点 / 32 条邻居关联边 / 15 条引用被引边 |
+| `mine-session.txt` | 批量挖掘真机会话摘录：0.6.0 xpi SHA-256 9506fe2b… 与部署一致、重启日志 `init items=663`、relations.json 17,578,959 bytes（items 663 / papers 27111 / records 38874）、总览与面板逐项数字、237/237 测试 |
+
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
 采集脚本见 `scripts/move.py`（按标题摆窗口，把窗口收进屏幕可见区）、`scripts/drive_overview.py`（用「工具 → 开发者 → 执行 JavaScript」驱动总览窗口切布局/范围/筛选/导出，再截图）、`scripts/grab_main.py`（PrintWindow 抓主窗）、`scripts/grab_screen.py`（整屏，抓弹窗/菜单）、`scripts/dt.py`（前台/点击/滚轮/按键/截屏，图谱窗口交互用）、`scripts/raise.py`（把窗口强行顶到最前）。新增截图请沿用"验证点"命名并在上表登记。

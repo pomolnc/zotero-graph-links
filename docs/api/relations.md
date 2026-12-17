@@ -27,7 +27,7 @@
       "seed": { "paperId": "...", "title": "...", "doi": "...", "year": 2020 },
       "counts": { "references": 2, "citations": 1 },
       "totals": { "references": 4, "citations": 3 },
-      "truncated": { "references": 2, "citations": 2, "total": 4, "limit": 2 },
+      "truncated": { "references": 2, "citations": 2, "total": 4, "limit": 2, "limits": { "references": 2, "citations": 2 } },
       "records": [
         {
           "type": "reference", "relation": "cites", "direction": "out", "label": "本文引用",
@@ -46,6 +46,7 @@
 - 读取时 `_expand(parsed)` 用 `papers[record.paperId]` 把记录补回完整旧形状；写入时 `_compact(merged)` 反向压缩，`save()` 仍按 `updatedAt` 合并、`removed` 删除时间戳语义不变。
 - **v1 迁移**：读到 `version: 1`（或没有 `papers` 的旧文件）时完整保留旧记录；首次写盘覆盖前自动把原始 v1 文本备份到 `zotero-graph-relations.json.v1.bak`（备份失败则中止写入、不覆盖旧文件）。迁移后旧记录仍可按原字段读取。
 - 单侧上限：`maxPerType()` 读取偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 **300**，允许 1–5000，非数字/非法值回落默认）；`saveForItem` 截断时写入 `counts`（实际保存数）、`totals`（数据源返回总数）、`truncated`（每侧丢弃数与 `limit`），不再静默截断。
+- 可选 `truncated.limits = { references, citations }`：批量挖掘脚本可分别设置两侧上限（默认 200/20），条目面板优先按 `limits` 分别显示；旧条目只有 `limit` 时沿用「每侧上限 N 条」。该字段随 `truncated` 原样透传 `_expand`/`_compact`。
 
 ## 接口
 
@@ -88,7 +89,7 @@ if (entry.truncated && entry.truncated.total > 0) {
 }
 ```
 
-配置方式：设置 → Zotero Graph Links →「Max records saved per side」；或直接改偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 300，范围 1–5000）。调大后需要重新「获取引用数据」才会保存更多记录。条目面板底栏会在 `truncated.total > 0` 时显示「数据源返回 引用 X · 施引 Y，每侧上限 N 条，已截断 M 条」。
+配置方式：设置 → Zotero Graph Links →「Max records saved per side」；或直接改偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 300，范围 1–5000）。调大后需要重新「获取引用数据」才会保存更多记录。条目面板底栏会在 `truncated.total > 0` 时显示「数据源返回 引用 X · 施引 Y，每侧上限 N 条，已截断 M 条」；带 `truncated.limits` 时显示「上限 引用 A 条 · 施引 B 条」。
 
 ## 多副本：为什么写入必须合并
 

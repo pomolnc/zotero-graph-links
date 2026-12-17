@@ -383,10 +383,18 @@ var ZoteroGraphItemPane = {
     const truncated = entry.truncated && Number(entry.truncated.total) > 0
       ? entry.truncated
       : null;
+    const limits = truncated && truncated.limits && typeof truncated.limits === 'object'
+      ? truncated.limits
+      : null;
+    const limitNote = limits
+      // 批量挖掘脚本引用/施引两侧上限可分别设置（默认 200/20），分别报出
+      ? '，上限 引用 ' + (limits.references != null ? limits.references : '—')
+        + ' 条 · 施引 ' + (limits.citations != null ? limits.citations : '—') + ' 条'
+      : '，每侧上限 ' + (truncated && truncated.limit || '—') + ' 条';
     const truncatedNote = truncated
       ? ' · 数据源返回 引用 ' + (totals.references || counts.references)
         + ' · 施引 ' + (totals.citations || counts.citations)
-        + '，每侧上限 ' + (truncated.limit || '—') + ' 条，已截断 '
+        + limitNote + '，已截断 '
         + truncated.total + ' 条（可在设置 → Zotero Graph Links 调大「每侧记录上限」）'
       : '';
     body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' },

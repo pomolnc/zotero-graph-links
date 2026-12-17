@@ -53,6 +53,40 @@
 - 文档同步：`docs/api/{identity,relations,overview,item-pane}.md`、`docs/specs/{library-overview,item-pane-sections}.md`、`docs/adr/0009-overview-identity-and-staleness.md`、`docs/INDEX.md`、`AGENTS.md`。
 - 真机验证（Zotero 10.0.8 / 真实库 4207 篇）：`sh scripts/deploy.sh` 部署 0.6.0 xpi（150,990 bytes，SHA-256 `e299df96…`）后 `-purgecaches` 完全重启；11 模块登记、`relations.VERSION=2`、`maxPerType()=300`。真实库 4 条 `DOI='undefined'` 归一为空、索引无 `undefined`/`nan` 键；索引 32 个冲突键、538 条记录中 44 条快照候选校验后 42 沿用 / 2 条 DOI 失配走活索引（1 条 `revalidated` 命中、1 条 `missing`），`recordsUnresolved` 494→495、`broken=0`；总览 154 节点 / 52 边且警示行只显示截断（`conflictRecords=0`）。冲突警示行与「重复候选 ×2」徽标以内存注入 `localConflicts=2` 演练截图（磁盘 relations.json 哈希前后一致、审计无 save）。证据见 [`docs/assets/verification/p2-session.txt`](docs/assets/verification/p2-session.txt) 与同目录 `p2-*.png`。
 
+### 新增：全库扫描与批量引用挖掘脚本（2026-12-17）
+
+- 新增 `scripts/mine_citations.py`（Python 标准库，只读 `zotero.sqlite`，不写 Zotero 条目）：
+  - `scan`：按类型白名单识别学术文献与书籍（`journalArticle/preprint/conferencePaper/thesis/book/bookSection`），
+    排除研报 `report`、专利 `patent`、网页、文档/白皮书、独立附件等；输出 `build/library-scan.json` 与逐条 CSV 分类清单。
+  - `mine`：对学术条目批量解析 OpenAlex（DOI 批量 50/次；无 DOI 时从 URL/extra 提取 DOI 或由 arXiv 链接推导
+    `10.48550/arxiv.<id>`，再回退到严格的标题检索），抓取参考文献（`openalex_id` 元数据批量 100/次）与施引文献
+    （`cites:` 分页），按 `modules/identity.js` 同一套规则计算 `localLevel/localItemID/localLibraryID/localConflicts/localReason`，
+    以 v2 schema 合并写入 `<ProfD>/zotero-graph-relations.json`（按 `paperId` 去重 `papers`，写前合并磁盘变更、
+    首次备份 `.mine.bak`、原子替换、追加审计日志）。
+  - 请求缓存/断点续跑：`build/mine-cache/cache.sqlite` 缓存 DOI 解析、work 元数据、施引列表、标题检索与条目状态；
+    读取 OpenAlex `X-RateLimit-*` 响应头，每日预算耗尽时干净停止并输出 `build/mine-report.json`
+    （已写/无法解析/待继续、未解析原因 Top、请求数与剩余预算）；支持 `--api-key` / `OPENALEX_API_KEY`、`--max-requests`、
+    `--resolve-only`、`--dry-run`、`--refresh`、`--retry-unresolved`、`--only-doi`、`--limit`、`--keys`、
+    `--max-refs`（默认 200）、`--max-citations`（默认 20）、`--workers`、`--batch-size`。
+- 条目面板截断提示支持 `truncated.limits = {references, citations}`：批量挖掘两侧上限不同时底栏分别显示
+  「上限 引用 200 条 · 施引 20 条」；无该字段的旧条目继续显示「每侧上限 N 条」。`relations.js` 的 `_expand/_compact`
+  随 `truncated` 原样透传。新增 `tests/item-pane-truncation.test.mjs` 1 条。
+- **修复批量数据引发的总览构图性能回归**（`modules/identity.js`）：写入 3.8 万条库外记录后，
+  真实机上打开「全库总览」主线程卡约 58 秒（每条未收录记录都对全库 4 千条目做标题正则归一化 + Dice）。
+  `buildIndex()` 新增按年份与首作者的标题倒排表 `titleByYear/titleByAuthor` 与排序 bigram 码表
+  （`_bigramCodes/_sortedDice`），`match()` 只扫「年份 ±1 ∪ 同首作者」桶并内联数值化 Dice；
+  候选集合、长度剪枝、0.88/0.97 阈值、平分取舍顺序与旧全表扫描逐字段等价。真实数据抽样 3197 条
+  记录差分 **0 处差异**，基准耗时 57.7s → 约 3.7s（Node 同域）。新增
+  `tests/identity-index-match.test.mjs` 5 条（建表、与旧扫描差分、随机标题差分、分数同口径、桶外不参与）。
+- 真机验证（Zotero 10.0.8 / 真实库 4403 顶层条目）：首轮挖掘写入 **651** 条新条目（存储共 663 条）、
+  **38,336** 条记录、去重文献元数据 **27,111** 篇；原有 12 条记录校验完好；待办池 3866 中已写 652、
+  无法解析 222（221 `DOI not in OpenAlex`、1 `author mismatch`）、待继续 2992（当日无 key 预算用尽）。
+  部署新 xpi（含面板 `limits` 与匹配快速路径）后在总览与条目面板复验新数据可读，证据见
+  [`docs/assets/verification/mine-session.txt`](docs/assets/verification/mine-session.txt)。
+- `npm test` **237/237** 通过。
+- 文档：新增 [`docs/mine-citations.md`](docs/mine-citations.md)，同步 `docs/INDEX.md`、`README.md`、`AGENTS.md`、
+  `docs/api/relations.md`、`docs/api/item-pane.md`、`docs/api/identity.md`。
+
 ## [0.6.0] - 2026-12-16
 
 时间轴模式重新设计为**年表散点图**（`dot-timeline`，采用 [ADR-0011](docs/adr/0011-timeline-dot-chart.md)），

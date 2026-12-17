@@ -9,7 +9,7 @@
 | `ensureStyle(doc)` | 注入整段 `.zgp-*` CSS（只注一次，带 `id` 守卫） |
 | `mountReferences(container, item, opts)` | 建"引用与施引"骨架：工具条 + 状态行 + 两个分组容器；`opts.setSectionSummary` 用于折叠摘要 |
 | `fillReferences(ctx)` | 异步读 `Relations.get(item)` → `paintReferences` |
-| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏在 `entry.truncated.total > 0` 时显示数据源返回数、每侧上限、截断条数与调大提示 |
+| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏在 `entry.truncated.total > 0` 时显示数据源返回数、上限、截断条数与调大提示（有 `truncated.limits` 时分别显示引用/施引上限） |
 | `mountNetwork(container, item, opts)` | 建"关系图谱"骨架（SVG 容器） |
 | `fillNetwork(ctx)` / `paintNetwork(ctx, entry, notice)` | 同上，画 SVG；空态带「重新读取本地数据」 |
 | `reloadNetwork(ctx, btn)` | 空态里强制重读磁盘（`Relations.reload()`），不联网 |

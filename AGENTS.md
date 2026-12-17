@@ -19,10 +19,11 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 231/231） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 237/237） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
+| 扫描库内学术文献/书籍并批量挖引用关系 | `python scripts/mine_citations.py scan` / `mine`（缓存与报告在 `build/`，口径见 `docs/mine-citations.md`） |
 | 打包 | `npm run build` → `build/zotero-graph-<version>.xpi`（即 `python scripts/build.py`） |
 | 打包并部署到本机 profile | `sh scripts/deploy.sh` |
 | 单文件语法检查 | `node --check main.js`（`modules/*.js`、`content/graph.js` 同理） |
@@ -68,11 +69,12 @@
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |
 | `tests/identity-match.test.mjs` | 匹配回归：预计算索引与逐条现取结果逐条一致、读字段次数不随「记录数 × 条目数」增长、同候选只算一次、剪枝不漏模糊命中（0.3.1 全图卡死的护栏） | — |
 | `tests/identity-dedup.test.mjs` | 导入去重与索引冲突：多值 DOI/外部 ID 进 `index.conflicts`、默认主选 itemID 最小者、`match` 按 `opts.libraryID` 同库优先且缓存隔离、`importPaper` 命中复用/取消/疑似警告、占位 DOI 过滤 | — |
+| `tests/identity-index-match.test.mjs` | 标题模糊匹配的倒排快速路径（年份±1/首作者桶 + 排序 bigram 码表）：建表、与旧全表扫描逐字段差分一致（含平局/阈值/作者年份剪枝）、随机标题差分、`_sortedDice` 与 `dice` 同分 | — |
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
 | `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：显示数据源返回数、每侧上限、截断条数；未截断不显示提示 | — |
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
-| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证 | 运行时代码 |
+| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
 

@@ -55,6 +55,7 @@ sh scripts/deploy.sh   # 打包并覆盖本机 profile 里的 xpi（profile 自�
 | 改代码前必读的约定与禁忌 | [`AGENTS.md`](AGENTS.md) |
 | 协作流程（分支、提交、PR、发布） | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 版本记录 | [`CHANGELOG.md`](CHANGELOG.md) |
+| 全库扫描与批量引用挖掘脚本 | [`docs/mine-citations.md`](docs/mine-citations.md) |
 | 架构、两条数据流、模块依赖 | [`docs/architecture.md`](docs/architecture.md) |
 | 首选项、阈值含义、力参数怎么调 | [`docs/configuration.md`](docs/configuration.md) |
 | Zotero 10 适配矩阵与权限 | [`docs/compatibility.md`](docs/compatibility.md) |

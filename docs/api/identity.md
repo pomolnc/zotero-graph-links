@@ -13,7 +13,7 @@
 | `paperFirstAuthor(paper)` / `itemFirstAuthor(item)` | 取第一作者姓名字符串 |
 | `itemYear(item)` | 条目年份（`date` 解析，失败回退 `0`） |
 | `getScopeLibraryIDs()` | 按 `scope` pref 返回 `[libraryID]` 或全部库 ID |
-| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, conflicts, items, titleEntries, matchCache}` |
+| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, conflicts, items, titleEntries, titleByYear, titleByAuthor, matchCache}` |
 | `match(paper, index, opts?)` | 返回 `{level, item?, reason, score, conflicts?}`；`opts.libraryID` 指定同库优先，冲突键的 `conflicts` 列出全部候选 |
 | `findExisting(paper, libraryID?)` | 导入前查重：在目标库（缺省按 `scope`）建索引并 `match`，返回 `{level, item, reason, score, conflicts?}` |
 | `importPaper(paper, window)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签 |
@@ -53,6 +53,23 @@ if (hit.level === 'matched') { /* hit.item 即目标库已有条目 */ }
 1. **matched**：弹出原生确认框「库内已收录」，确认后 `ZoteroPane.selectItem(已有条目.id)` 并返回该条目（`lastImport.reused = true`），**不新建重复条目**；取消则放弃导入返回 `null`。
 2. **ambiguous**：在导入确认框中附加「可能有相同文献《…》（疑似匹配）」警告，用户确认才新建，取消返回 `null`。
 3. **missing**：与旧版一致，确认后创建 `journalArticle` 并写入标题/DOI/年份/期刊/摘要/作者/URL。
+
+## 标题模糊匹配的快速路径
+
+`match()` 的标题兜底不再扫描全部 `titleEntries`：
+
+- `buildIndex()` 为每个标题条目预计算 `order`（原始下标）与排序后的 bigram 码表 `codes`
+  （UTF-16 两字符编码成一个 `uint32`，与 `bigrams()` 的多重集同构），并建两张倒排表：
+  `titleByYear`（`itemYear` 为有限数的条目）与 `titleByAuthor`（首作者非空的条目）。
+- 修剪条件本来就是「同首作者或年份 ±1」，所以候选集合恰好是
+  `titleByYear[pYear-1..pYear+1] ∪ titleByAuthor[pAuthor]` 的并集；桶内仍执行原长度剪枝
+  （`min(la,lb)*100/(la+lb) >= 44`）、0.88/0.97 阈值与同一 `score` 口径。
+- `_bigramCodes(norm)` 与 `_sortedDice(a, b)` 是纯函数（`_sortedDice` 与 `dice()` 对同一对
+  归一化标题给出逐位相同分数）；热循环里内联了双指针求交。命中 ≥0.97 取 `order` 最小者，
+  0.88–0.97 取最高分（平分取 `order` 最小者），与旧「顺序扫描、首个 ≥0.97 立即返回」等价。
+- 没有预计算表（手工构造的 index、单测）时退回旧的全表扫描实现。实测真实库 3.5 万条库外
+  记录，全库总览构图主线程从约 58 秒降到约 4 秒（Node 同域）；差距由
+  `tests/identity-index-match.test.mjs` 的差分类用例守住。
 
 ## 约定
 

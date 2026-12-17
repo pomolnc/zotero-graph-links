@@ -69,3 +69,20 @@ test('未截断的条目底栏不出现截断提示', () => {
   assert.doesNotMatch(footer.textContent, /已截断/);
   assert.match(footer.textContent, /已保存到本地/);
 });
+
+test('两侧上限不同时按 limits 分别显示引用与施引上限', () => {
+  const { footer } = render({
+    updatedAt: Date.now(),
+    counts: { references: 2, citations: 1 },
+    totals: { references: 5, citations: 100 },
+    truncated: {
+      references: 3, citations: 99, total: 102,
+      limit: 200, limits: { references: 200, citations: 20 }
+    },
+    records: []
+  });
+  assert.ok(footer);
+  assert.match(footer.textContent, /上限 引用 200 条 · 施引 20 条/);
+  assert.doesNotMatch(footer.textContent, /每侧上限/);
+  assert.match(footer.textContent, /已截断 102 条/);
+});
