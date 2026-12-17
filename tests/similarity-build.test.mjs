@@ -105,3 +105,32 @@ test('buildGraph skips the quadratic pairwise work on large candidate pools', ()
     Similarity.pairSimilarity = original;
   }
 });
+
+test('weightView + weightedJaccardView matches weightedJaccard bit-for-bit', () => {
+  const Similarity = loadSimilarity();
+  let seed = 20261217;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const df = new Map();
+  const sets = [];
+  for (let i = 0; i < 40; i++) {
+    const s = new Set();
+    const n = 5 + Math.floor(rnd() * 25);
+    for (let k = 0; k < n; k++) {
+      const id = 'R' + Math.floor(rnd() * 60);
+      s.add(id);
+      df.set(id, (df.get(id) || 0) + 1);
+    }
+    sets.push(s);
+  }
+  const weights = Similarity.idfMap(df, 40);
+  for (let i = 0; i < sets.length; i++) {
+    for (let j = 0; j < sets.length; j++) {
+      const plain = Similarity.weightedJaccard(sets[i], sets[j], df, 40, weights);
+      const fast = Similarity.weightedJaccardView(
+        sets[i], Similarity.weightView(sets[i], weights),
+        sets[j], Similarity.weightView(sets[j], weights));
+      assert.equal(fast.score, plain.score, `pair ${i},${j} score`);
+      assert.equal(fast.shared, plain.shared, `pair ${i},${j} shared`);
+    }
+  }
+});

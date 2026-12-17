@@ -475,3 +475,40 @@ test('重复候选记录计入 coverage.conflictRecords（快照与活索引两�
   });
   assert.equal(plain.coverage.conflictRecords, 0);
 });
+
+test('similarity 只有旧接口时退回 pairSimilarity，结果与预计算路径逐字段一致', () => {
+  const a = makeItem({ id: 1, key: 'AAAA1111', title: 'Anchor Paper', doi: '10.1/aaa' });
+  const b = makeItem({ id: 2, key: 'BBBB2222', title: 'Target Paper', doi: '10.2/bbb' });
+  const c = makeItem({ id: 3, key: 'CCCC3333', title: 'Other Paper', doi: '10.3/ccc' });
+  const recs = ids => ids.map(id => record({ paperId: id, title: 'Paper ' + id, localLevel: 'missing' }));
+  const store = {
+    '1-AAAA1111': { updatedAt: 1, records: recs(['R1', 'R2', 'R3']) },
+    '1-BBBB2222': { updatedAt: 1, records: recs(['R1', 'R2', 'R4']) },
+    '1-CCCC3333': { updatedAt: 1, records: recs(['R1', 'R3', 'R4']) }
+  };
+  const items = [a, b, c];
+  const itemByID = new Map([[1, a], [2, b], [3, c]]);
+  const opts = { minShared: 2, maxEdgesPerNode: 8 };
+  const legacy = {
+    buildDF: (...args) => Similarity.buildDF(...args),
+    idfMap: (...args) => Similarity.idfMap(...args),
+    sharedPairs: (...args) => Similarity.sharedPairs(...args),
+    pairSimilarity: (...args) => Similarity.pairSimilarity(...args)
+  };
+  const viaNew = Overview.build({
+    items, relations: { items: store }, itemByID,
+    match: matchFactory(items), similarity: Similarity, options: opts
+  });
+  const viaOld = Overview.build({
+    items, relations: { items: store }, itemByID,
+    match: matchFactory(items), similarity: legacy, options: opts
+  });
+  const sig = r => JSON.stringify({
+    coverage: r.coverage,
+    edges: Array.from(r.edges, e => ({
+      source: e.source, target: e.target, kind: e.kind, sim: e.sim, weight: e.weight
+    }))
+  });
+  assert.equal(viaNew.coverage.edges.coupling, 3);
+  assert.equal(sig(viaNew), sig(viaOld));
+});

@@ -10,6 +10,8 @@
 | `idf(df, total, id)` | DF 表、总数、ID | `log((total+1)/(df+1)) + 1` |
 | `idfMap(df, total)` | DF 表、总数 | `Map<id, idf>`，构图前一次性算好 |
 | `weightedJaccard(a, b, df, total, weights)` | 两个 paper、可选预算好的权重 | IDF 加权 Jaccard ∈ [0,1] |
+| `weightView(set, weights)` | id 集合、`idfMap` 权重表 | 扁平数组 `[id0, w0, id1, w1, …]`（保持集合迭代顺序） |
+| `weightedJaccardView(setA, viewA, setB, viewB)` | 集合 + 对应 `weightView` | 与 `weightedJaccard` **逐位相同**的 `{score, shared}`，省去每对的 `weights.get` |
 | `sharedPairs(candidates, minShared)` | 候选数组、最小共现数 | `[[i,j], …]`，按 `i*n+j` 升序 |
 | `pairSimilarity(a, b, stats, weights)` | 两个 paper、`buildDF` 结果、可选权重 | `{ref, cite, sharedRef, sharedCite}` |
 | `seedSimilarity(paper, seedRefs)` | paper、种子参考文献集合 | 标量；基于共享引用比例 |
@@ -32,6 +34,11 @@ for each paper i:  for each ref r in paper._refs:
 - `weightedJaccard` 改成"按 A 的顺序累加 + 补 B 独有元素"，去掉每对新建 `Set` 的开销，但浮点累加顺序不变。
 
 `idfMap` 也是同一动机：IDF 只依赖全局 DF 表，没必要在每对里 `Math.log` 一遍。
+
+总览构图（`overview.js`）候选对上千，每对都要对两个集合逐元素查权重；`weightView` 把
+「id → 权重」先摊平成数组，`weightedJaccardView` 按同一累加顺序（先 A 再补 B 独有）读数组，
+实测 `pairSimilarity` 段从 74ms 降到 29ms，结果与 `weightedJaccard` 浮点逐位一致
+（`tests/similarity-build.test.mjs` 的 40×40 随机集合逐对 `strictEqual` 守住）。
 
 ## `buildGraph` 行为
 

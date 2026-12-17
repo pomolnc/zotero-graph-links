@@ -13,8 +13,10 @@
 | `paperFirstAuthor(paper)` / `itemFirstAuthor(item)` | 取第一作者姓名字符串 |
 | `itemYear(item)` | 条目年份（`date` 解析，失败回退 `0`） |
 | `getScopeLibraryIDs()` | 按 `scope` pref 返回 `[libraryID]` 或全部库 ID |
-| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, conflicts, items, titleEntries, titleByYear, titleByAuthor, matchCache}` |
-| `match(paper, index, opts?)` | 返回 `{level, item?, reason, score, conflicts?}`；`opts.libraryID` 指定同库优先，冲突键的 `conflicts` 列出全部候选 |
+| `buildIndex(libraryIDs?)` | 建索引：`{byDOI, byS2, byOpenAlex, byPMID, byArxiv, conflicts, items, titleEntries, titleByYear, titleByAuthor, matchCache, fingerprint}` |
+| `match(paper, index, opts?)` | 返回 `{level, item?, reason, score, conflicts?}`；`opts.libraryID` 指定同库优先，冲突键的 `conflicts` 列出全部候选；命中 `index.diskCache` 时按 itemID 还原条目，不重算 |
+| `loadMatchCache(index)` | 读 `<ProfD>/zotero-graph-match-cache.json`；仅 `MATCH_CACHE_VERSION` 与 `index.fingerprint` 都一致才启用 `index.diskCache`，否则返回 `false` 并留空表等本次重算覆盖；不抛错 |
+| `saveMatchCache(index)` | `index.diskDirty` 为真时覆盖写缓存（`{version, fingerprint, entries}`），返回 `Promise<boolean>`；失败静默降级 |
 | `findExisting(paper, libraryID?)` | 导入前查重：在目标库（缺省按 `scope`）建索引并 `match`，返回 `{level, item, reason, score, conflicts?}` |
 | `importPaper(paper, window)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签 |
 | `lastImport` | 最近一次 `importPaper` 结果：`{item, reused, reason}`（`reused=true` 表示打开已有条目） |
@@ -70,6 +72,27 @@ if (hit.level === 'matched') { /* hit.item 即目标库已有条目 */ }
 - 没有预计算表（手工构造的 index、单测）时退回旧的全表扫描实现。实测真实库 3.5 万条库外
   记录，全库总览构图主线程从约 58 秒降到约 4 秒（Node 同域）；差距由
   `tests/identity-index-match.test.mjs` 的差分类用例守住。
+
+## 跨会话匹配缓存（索引指纹）
+
+3.8 万条记录下，每次打开总览仍有 26,206 条唯一论文要重跑模糊匹配（约 368 万次 Dice，占构图 9 成）。
+索引没变时上次结论与重算逐字段一致，按指纹复用：
+
+- `buildIndex()` 末尾算 `index.fingerprint`（`v1:<条数>:<hash1>:<hash2>`）：覆盖 `titleEntries`
+  顺序（平分取舍按 `order`）与每条 `item.id/libraryID/norm/year/author`，以及五张精确 ID 表的
+  键 + 主选（按字典序排序后入哈希，避免宿主返回顺序影响指纹）。库内增删条目、改标题/年份/作者/
+  DOI/extra 都会改变指纹。哈希用移位累加而不用 `Math.imul`（跨 realm 下快 20 倍，vm 实测 15–22ms）。
+- 缓存文件：`<ProfD>/zotero-graph-match-cache.json`，`{version: 1, fingerprint, entries}`；
+  条目形如 `{level, reason?, score?, itemID?, conflicts?}`（`item` 对象只存 `itemID`）。
+- `match()` 顺序：`index.matchCache`（单次构图内存）→ `index.diskCache`（跨会话，按 `itemID`
+  从当前索引还原条目，`index.diskHits++`）→ `_matchUncached`（算完写入两者，`diskDirty=true`）。
+  缓存键 `_matchKey` = `paperId + title + year + 归一化 DOI + libraryID`；比旧键多了 DOI，
+  同 paperId/title/year 但 DOI 不同的输入不会串结果。上限 `MATCH_CACHE_MAX_ENTRIES = 120000`。
+- 失效/降级：指纹或版本不符、JSON 损坏、条目不在当前索引里（`itemID` 找不到）一律按 miss 重算，
+  P2「库内新增条目必须被认出」的语义不变——库变了指纹必变，缓存整表作废。
+- 调用点：`content/graph.js#buildOverview` 在 `buildIndex` 后 `loadMatchCache`、`Overview.build`
+  后 `saveMatchCache`（dirty 才写）。实测真实库冷启动 11,733ms → 二次打开 1,035ms（`_matchUncached` 0 次，
+  coverage/节点/边逐字段一致），缓存文件约 4.3MB。回归见 `tests/identity-match-cache.test.mjs`。
 
 ## 约定
 

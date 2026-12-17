@@ -64,6 +64,48 @@ var ZoteroGraphSimilarity = {
     return { score: union ? intersection / union : 0, shared };
   },
 
+  /**
+   * 预先把集合里的 id 换成权重（Map 保持 Set 的迭代顺序）。
+   * 总览构图要对同一批候选算上千对，每对都 weights.get(id) 是 O(候选数 × 清单长度)；
+   * 每个节点只查一次权重，后面按预计算表累加。
+   */
+  weightView(set, weights) {
+    // 用扁平数组 [id0, w0, id1, w1, ...] 而不是 Map：遍历时没有哈希表开销
+    const view = new Array(set.size * 2);
+    let k = 0;
+    for (const id of set) {
+      view[k++] = id;
+      view[k++] = weights.get(id);
+    }
+    return view;
+  },
+
+  /**
+   * weightedJaccard 的预计算版本：入参是 set 与对应的 weightView。
+   * 累加顺序与 weightedJaccard 完全一致（先 A 的并集、再补 B 独有的 id），
+   * 结果逐位相同。
+   */
+  weightedJaccardView(setA, viewA, setB, viewB) {
+    if (!setA.size || !setB.size) return { score: 0, shared: 0 };
+    let intersection = 0;
+    let union = 0;
+    let shared = 0;
+    for (let k = 0; k < viewA.length; k += 2) {
+      const id = viewA[k];
+      const weight = viewA[k + 1];
+      if (setB.has(id)) {
+        intersection += weight;
+        shared++;
+      }
+      union += weight;
+    }
+    for (let k = 0; k < viewB.length; k += 2) {
+      if (setA.has(viewB[k])) continue;
+      union += viewB[k + 1];
+    }
+    return { score: union ? intersection / union : 0, shared };
+  },
+
   pairSimilarity(a, b, stats, weights) {
     const ref = this.weightedJaccard(a._refs, b._refs, stats.dfRef, stats.totalRef,
       weights && weights.ref);

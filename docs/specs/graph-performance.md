@@ -336,3 +336,63 @@ Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5
 - **真实库**（Zotero 10.0.8，总览 154 节点/52 边）：切时间轴一次算完、不进 rAF，缩放 86%，
   年份刻度 1998–2026 可见、12 条关键标注、缺年份进附录面板；证据 `docs/assets/verification/timeline-session.txt` 与
   `timeline-real-library-*.png`。
+
+## 12. 总览匹配缓存与 relations 读盘短路（2026-12-17）
+
+### 12.1 现象与拆账
+
+批量挖掘写入 38,897 条记录（663 条目 / 27,123 篇论文）后，真机全库总览 5,840ms
+（此前 154 节点 / 538 记录时约 742ms）。Node 同域复现（真实库 4403 条目快照 + 真实
+16.5MB relations，`build/bench-overview-cache.mjs`）：
+
+| 阶段 | 冷启动 | 二次打开（指纹命中 + 读盘短路） |
+|---|---:|---:|
+| 读 relations + JSON.parse + `_expand` | 507ms | 0 |
+| `buildIndex`（4403 条目 + 索引指纹） | 133ms | 94ms |
+| `loadMatchCache` | 3ms | 85ms |
+| `Overview.build`（其中 `match` 10,1xx → 0） | 11,017ms | 857ms |
+| `saveMatchCache` | 73ms | 0 |
+| **合计** | **11,733ms** | **1,035ms** |
+
+- `match()` 占冷启动构图 9 成：35,723 次调用 → 26,206 次非缓存唯一匹配；年份±1 桶平均
+  423 条，长度剪枝后 136 条进入 Dice，累计 368 万次双指针；最终命中 ≥0.88 的只有 974 条。
+- 证伪：bigram 倒排累加 16s、bigram 前缀过滤 9.3s（索引只有 6,115 个不同 bigram、df 中位数数百），
+  均比现状慢，不采用。
+- 二次打开 `_matchUncached` 0 次、`diskHits=26,206`，coverage（recordsResolved 3656 /
+  snapshotReused 3174 / revalidated 483 / unresolved 35225 / conflictRecords 37）、节点 600、
+  边 2934 与冷启动逐字段一致；缓存文件 4,325,141 bytes。
+- 库新增 1 条 → 索引指纹变化 → 缓存整表失效 → 10,536ms 全量重算并覆盖写；再打开 941ms。
+
+### 12.2 机制
+
+- 索引指纹 `index.fingerprint`（`modules/identity.js#_indexFingerprint`）：标题条目顺序 + 每条
+  `item.id/libraryID/norm/year/author` + 五张精确 ID 表键与主选；哈希用移位累加（不用 `Math.imul`）。
+- 缓存文件 `<ProfD>/zotero-graph-match-cache.json`（`{version, fingerprint, entries}`，item 只存
+  `itemID`，读回按当前索引还原）；`match()` 命中即返回，新结论 dirty 后由 `saveMatchCache` 覆盖写。
+  键含归一化 DOI + libraryID。任何不一致（指纹/版本/损坏/itemID 不在索引）都重算。
+- `relations.reload()`：`mtime:size` + 同进程共享写代数 `generation` 都未变则跳过读盘/解析/展开；
+  拿不到 `pathToFile` 时退回无条件重读。
+- 验收：`npm test` 249/249（新增 `tests/identity-match-cache.test.mjs` 7 条、
+  `tests/relations-reload-stamp.test.mjs` 5 条）；真机复验时二次打开状态栏 ms 应落在 1–2s 量级且覆盖统计与首次一致。
+
+## 13. 总览 `Overview.build` 热路径优化（2026-12-17）
+
+在 A+C 缓存已生效（指纹命中、relations 读盘短路）后的暖路径上继续拆账，Node 22 同域、
+真实库快照 4403 条目 + 真实 relations 16.5MB / 38,897 条记录，`build/profile-overview.mjs`：
+
+| 段落 | 优化前 | 优化后 | 做法 |
+|---|---:|---:|---|
+| `recordRef`（116,691 次 → 38,897 次） | ~205ms（含桩开销） | ~48ms | 每条记录只归一化一次，`refsByKey` 两趟共用；解析内核 `_resolveRef(ref, ctx)` |
+| `resolveRecord` 入口/每记录 ctx | 38,897 次 | 每节点 1 次 | `resolveCtx` + `matchOpts` 按节点复用 |
+| `identity.match`（35,723 次） | 133.8ms | 109.5ms | `normalizeDOI` 干净 `10.…` 快路径（13.5ms） |
+| 耦合/共被引相似度 | `pairSimilarity` 82.5ms | `weightedJaccardView` 28.8ms | `weightView` 扁平数组预计算权重；累加顺序不变，浮点逐位一致 |
+
+同进程 A/B（`build/bench-overview-ab.mjs`，两侧共享 A+C 的 identity/relations，仅切
+overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
+
+- HEAD 版 `Overview.build` 中位 **398.7ms**，优化后 **258.7ms**，**1.54×**；
+- 结果校验：`coverage`、全部边（含 `sim` 浮点）、节点度数（degree/in/out/isolated）、`centerId` 逐字段一致；
+- `build/bench-overview-cache.mjs` 全流程（Node）：二次打开 total 482ms（build 373ms、loadCache 56ms、buildIndex 53ms）；
+  冷启动 total 6.6s 不变（匹配仍占大头，但已被跨会话缓存覆盖）。
+- 验收：`npm test` **251/251**（新增 `tests/similarity-build.test.mjs` 权重视图逐位一致 1 条、
+  `tests/overview.test.mjs` 旧接口回退一致 1 条）；真机复验见 §14。

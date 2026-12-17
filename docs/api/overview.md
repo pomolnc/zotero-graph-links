@@ -3,7 +3,8 @@
 零 DOM、零 `Zotero.*`、零网络。只吃「条目数组 + 记录表 + 匹配函数 + 相似度模块」，
 吐一张 `{ nodes, edges, coverage, centerId }`。单测在 `tests/overview.test.mjs`（`vm` 沙箱裸加载）。
 
-依赖：`modules/similarity.js`（`buildDF / idfMap / sharedPairs / pairSimilarity`），
+依赖：`modules/similarity.js`（`buildDF / idfMap / sharedPairs / pairSimilarity`；
+若还提供 `weightView / weightedJaccardView` 则走预计算快路径，缺任一个自动退回 `pairSimilarity`），
 必须排在它之后加载（见 `bootstrap.js` 的模块清单）。
 
 ## 常量
@@ -64,6 +65,11 @@ _refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
 - 任一维失配即不复用快照，继续落到活索引 `match()` 重算。快照复用与活索引两条路径都会把命中的重复候选数带回为 `conflicts`（`>1` 表示同一 DOI/外部 ID 对应多个本地条目），`build()` 汇总到 `coverage.conflictRecords`。
 
 `recordRef(record)` 归一化字段：`paperId/doi/title/year/isCitation/localLevel/localItemID/localLibraryID/localConflicts`。
+
+`build()` 里每条记录只归一化一次（`refsByKey` 局部 Map），「统计 records/_refs/_citedBy」与
+「解析库内引用边」两趟循环共用同一份 ref，解析内核 `_resolveRef(ref, ctx)` 不再重复 `recordRef`；
+`resolveRecord(record, ctx)` 保留为公开入口（先归一化再调 `_resolveRef`）。每个节点共用一个
+`resolveCtx`（`matchOpts` 只建一次），且 `resolveCtx`/refs 不挂到返回的 node 上。
 
 ## `pickCenter(nodes, edges)`
 

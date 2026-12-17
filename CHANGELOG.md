@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 性能（2026-12-17）
+
+- **总览 `Overview.build` 热路径优化**（`modules/overview.js`、`modules/similarity.js`、`modules/identity.js`）：
+  - 每条记录只归一化一次（`refsByKey` 复用 `recordRef` 结果），解析内核 `_resolveRef` 不再重复转换，每节点共用 `resolveCtx`；
+  - 耦合/共被引候选对改走 `weightView`（扁平数组 `[id, weight, …]`）+ `weightedJaccardView`，省去每对逐元素查权重表，浮点结果与 `weightedJaccard` 逐位一致；similarity 缺新方法时自动退回 `pairSimilarity`；
+  - `normalizeDOI` 对干净小写 `10.…` DOI 走快路径，跳过三次正则替换；
+  - 同进程 A/B（真实库快照 4403 条目 + 真实 relations 16.5MB，指纹命中暖路径）：`Overview.build` 中位 **398.7ms → 258.7ms（1.54×）**，coverage、全部边（含 `sim` 浮点）、节点度数、中心逐字段一致；`npm test` **251/251**。
+
 ### 修复（P0）
 
 - **导入未收录条目前先查重**（`modules/identity.js`）：新增 `findExisting(paper, libraryID)`，
@@ -86,6 +94,37 @@
 - `npm test` **237/237** 通过。
 - 文档：新增 [`docs/mine-citations.md`](docs/mine-citations.md)，同步 `docs/INDEX.md`、`README.md`、`AGENTS.md`、
   `docs/api/relations.md`、`docs/api/item-pane.md`、`docs/api/identity.md`。
+
+### 性能：总览匹配缓存与 relations 读盘短路（2026-12-17）
+
+挖掘写入 3.8 万条记录后，全库总览真机从 742ms 涨到 5,840ms：拆账发现 87% 耗在
+`match()`（26,206 条唯一论文 × 年份±1 桶约 136 次 Dice = 368 万次双指针），另约 0.5s 耗在
+每次打开重读 16.5MB `relations.json` 并 `_expand` 展开 3.9 万条记录。两处一起改：
+
+- **跨会话匹配缓存（索引指纹）**（`modules/identity.js`）：`buildIndex()` 末尾计算 `index.fingerprint`
+  （覆盖 titleEntries 顺序与条目 id/归一化标题/年份/首作者，以及五张精确 ID 表的键与主选）；
+  `loadMatchCache(index)` 读 `<ProfD>/zotero-graph-match-cache.json`，版本与指纹都一致才启用，
+  `match()` 命中时按 `itemID` 从当前索引还原条目对象、不再调用 `_matchUncached`；新结论收集进
+  `index.diskCache`，`saveMatchCache(index)` 仅在 dirty 时覆盖写。指纹变化（库内增删条目或改
+  标题/年份/作者/DOI/extra）、缓存损坏、版本不符、条目不在索引里一律按 miss 重算，P2
+  「活索引重算」语义不变。匹配键同时补上归一化 DOI，避免同 paperId/title/year 但 DOI 不同的输入串结果。
+  缓存上限 `MATCH_CACHE_MAX_ENTRIES = 120000`。
+- **`relations.reload()` 读盘短路**（`modules/relations.js`）：记录文件指纹 `mtime:size` 与同进程共享
+  写代数 `generation`（挂在 `Zotero.__zoteroGraphRelationsSync`）；`loaded` 且文件指纹、写代数都未变
+  时直接复用内存 data，跳过读盘 + JSON.parse + `_expand`。外部改写由 mtime/size 捕获，同进程另一副本
+  写入由写代数捕获；宿主拿不到 `Zotero.File.pathToFile` 时退回无条件重读。
+- **实测**（Node 22 同域，真实库 4403 条目 + 真实 relations 16.5MB / 38,897 记录，`build/bench-overview-cache.mjs`）：
+  - 冷启动 11,733ms（读+解析+展开 507 / 索引 133 / 构图 11,017 其中 match 10,1xx / 写缓存 73）；
+  - 二次打开（指纹命中 + 读盘短路）**1,035ms**（索引 94 + 读缓存 85 + 构图 857），`_matchUncached` 0 次、
+    `diskHits=26,206`，coverage / 节点 600 / 边 2,934 与冷启动逐字段一致；
+  - 库新增 1 条 → 指纹失效 → 10,536ms 全量重算并重写缓存，再打开 941ms。
+  - 缓存文件 4,325,141 bytes。
+- 新增 `tests/identity-match-cache.test.mjs`（7 条：指纹稳定/变化、命中不重算且逐字段一致、
+  matched/ambiguous/missing/conflicts 还原、指纹变化重算、损坏/版本/指纹不符降级、itemID 失效重算、键含 DOI）
+  与 `tests/relations-reload-stamp.test.mjs`（5 条：未变不重读、外部改写重读、同进程写代数强制重读、
+  自己写后不重读、无 pathToFile 退回重读）；`npm test` **249/249** 通过。
+- 文档同步：`docs/api/identity.md`、`docs/api/relations.md`、`docs/specs/graph-performance.md` §12、
+  `AGENTS.md`、`docs/INDEX.md`。
 
 ## [0.6.0] - 2026-12-16
 

@@ -53,7 +53,7 @@
 | 方法 | 说明 |
 |---|---|
 | `init()` | 读盘（幂等，`loaded` 后直接返回；并发调用合流）；读到的内容与内存**合并**，文件缺失/损坏时保留内存里已有条目 |
-| `reload()` | **强制**重读磁盘（等排队写入落盘 → 清 `loaded` → `init` 合并）；用于另一个副本刚写过、或界面读早了 |
+| `reload()` | 重读磁盘（等排队写入落盘 → 文件指纹 `mtime:size` 与同进程共享写代数 `generation` 都没变且 `loaded` 时**短路**直接复用内存 data；否则清 `loaded` → `init` 合并）。用于另一个副本刚写过、或界面读早了；宿主无 `Zotero.File.pathToFile` 时退回无条件重读 |
 | `itemKey(item)` | `"<libraryID>-<key>"`，无效返回 `''` |
 | `get(item)` | 返回 entry 或 `null`（不联网） |
 | `has(item)` | 是否已有记录 |

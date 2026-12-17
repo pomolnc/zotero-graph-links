@@ -501,6 +501,10 @@ var ZoteroGraphUI = {
 
       this.setStatus(this.text('zg-overview-indexing'));
       const index = await ZoteroGraphIdentity.buildIndex(libraryIDs);
+      // 跨会话匹配缓存：索引指纹没变时，上次算过的「记录 → 库内条目」结论直接复用，
+      // 不再对几万条库外记录重跑标题模糊匹配；指纹变了 loadMatchCache 自动 miss。
+      try { await ZoteroGraphIdentity.loadMatchCache(index); }
+      catch (e) { Zotero.debug('Zotero Graph Links UI: match cache load skipped: ' + e); }
       const items = await this.collectOverviewItems(index);
       if (!items.length) throw new Error(this.text('zg-overview-no-items'));
 
@@ -520,6 +524,10 @@ var ZoteroGraphUI = {
           minShared: prefNum('extensions.zotero-graph.minShared', 2)
         }
       });
+      try { await ZoteroGraphIdentity.saveMatchCache(index); }
+      catch (e) { Zotero.debug('Zotero Graph Links UI: match cache save skipped: ' + e); }
+      Zotero.debug('Zotero Graph Links UI: overview match cache hits=' + (index.diskHits || 0)
+        + ' entries=' + (index.diskCacheCount || 0));
 
       this.state.overview = result.coverage;
       this.state.overviewCenterId = result.centerId;

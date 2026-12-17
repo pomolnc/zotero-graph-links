@@ -1,8 +1,20 @@
 var ZoteroGraphIdentity = {
+  // 跨会话匹配缓存：键是「索引指纹 + 论文输入身份」，索引不变时直接复用上次结论，
+  // 不再对每条库外记录重跑标题模糊匹配。匹配逻辑或缓存格式变化时递增版本号。
+  MATCH_CACHE_VERSION: 1,
+  MATCH_CACHE_FILE: 'zotero-graph-match-cache.json',
+  MATCH_CACHE_MAX_ENTRIES: 120000,
+
   normalizeDOI(value) {
     if (!value) return '';
-    const doi = String(value)
-      .trim()
+    const raw = String(value).trim();
+    // 绝大多数记录里的 DOI 已经是干净的 10.xxxx/yyy 小写形态：直接放行，
+    // 跳过三次正则替换（匹配热路径上每次构图被调 3.5 万次）
+    if (raw.length > 3 && raw.charCodeAt(0) === 49 && raw.charCodeAt(1) === 48
+      && raw.charCodeAt(2) === 46 && raw === raw.toLowerCase() && !/\s/.test(raw)) {
+      return raw;
+    }
+    const doi = raw
       .toLowerCase()
       .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
       .replace(/^doi:\s*/i, '')
@@ -305,7 +317,173 @@ var ZoteroGraphIdentity = {
     }
     index.titleByYear = titleByYear;
     index.titleByAuthor = titleByAuthor;
+    index.fingerprint = this._indexFingerprint(index);
     return index;
+  },
+
+  /**
+   * 索引指纹：决定「同一份索引」的边界，是跨会话匹配缓存的唯一复用依据。
+   *
+   * 覆盖所有影响 match() 结果的内容：titleEntries 的顺序（平分取舍按 order）、
+   * 每条的条目 id / 归一化标题 / 年份 / 首作者，以及五张精确 ID 表的键与主选。
+   * 库内新增、删除、改标题/年份/作者/DOI/extra 都会让指纹变化，缓存整表失效。
+   */
+  _indexFingerprint(index) {
+    let h1 = 5381;
+    let h2 = 52711;
+    // 不用 Math.imul：它在跨 realm 调用时会让整个哈希循环慢 20 倍（vm 实测 141ms vs 7ms）
+    const mix = (str) => {
+      for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        h1 = ((h1 << 5) + h1 + c) | 0;
+        h2 = (((h2 << 5) + h2) ^ c) | 0;
+      }
+      h1 = ((h1 << 5) + h1 + 0x1f) | 0;
+      h2 = (((h2 << 5) + h2) ^ 0x1f) | 0;
+    };
+    const entries = index.titleEntries || [];
+    mix('entries:' + entries.length);
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const it = e.item || {};
+      mix(String(it.id) + '\u0001' + String(it.libraryID) + '\u0001'
+        + String(e.norm) + '\u0001' + String(e.year) + '\u0001' + String(e.author || ''));
+    }
+    for (const name of ['byDOI', 'byS2', 'byOpenAlex', 'byPMID', 'byArxiv']) {
+      const map = index[name];
+      if (!map) continue;
+      const parts = [];
+      for (const [key, it] of map) {
+        parts.push(key + '\u0002' + (it && it.id) + '\u0002' + (it && it.libraryID));
+      }
+      // 精确 ID 表的遍历顺序随宿主返回顺序，按字典序排序保证同一集合指纹稳定
+      parts.sort();
+      mix(name + ':' + parts.join('\u0003'));
+    }
+    return 'v1:' + entries.length + ':' + (h1 >>> 0).toString(16) + ':' + (h2 >>> 0).toString(16);
+  },
+
+  /** 匹配缓存键：论文输入身份 + 库偏好。DOI 进键，避免同 paperId/title/year 但 DOI 不同的记录串结果 */
+  _matchKey(paper, opts) {
+    const libKey = opts && Number.isInteger(opts.libraryID) ? opts.libraryID : '';
+    const doi = this.normalizeDOI(paper.externalIds && paper.externalIds.DOI);
+    return (paper.paperId || '') + '\u0000' + (paper.title || '')
+      + '\u0000' + (paper.year || '') + '\u0000' + doi + '\u0000' + libKey;
+  },
+
+  _itemByID(index, id) {
+    if (!index.itemByID) {
+      const map = new Map();
+      for (const item of index.items || []) {
+        if (item && Number.isInteger(item.id)) map.set(item.id, item);
+      }
+      index.itemByID = map;
+    }
+    return index.itemByID.get(id) || null;
+  },
+
+  /** match() 结果 → 可序列化缓存项（item 对象只存 itemID，读回时用当前索引还原） */
+  _storableResult(result) {
+    if (!result || typeof result !== 'object') return null;
+    const out = { level: result.level || 'missing' };
+    if (result.reason) out.reason = result.reason;
+    if (result.score !== undefined) out.score = result.score;
+    if (result.item) {
+      if (!Number.isInteger(result.item.id)) return null;
+      out.itemID = result.item.id;
+    }
+    if (Array.isArray(result.conflicts)) out.conflicts = result.conflicts;
+    return out;
+  },
+
+  /** 缓存项 → match() 结果；条目已不在索引里（理论上指纹一致必在）则返回 null 触发重算 */
+  _hydrateResult(entry, index) {
+    if (!entry || typeof entry !== 'object') return null;
+    const level = entry.level || 'missing';
+    const out = { level };
+    if (entry.reason) out.reason = entry.reason;
+    if (entry.score !== undefined) out.score = entry.score;
+    if (entry.itemID !== undefined && entry.itemID !== null) {
+      const item = this._itemByID(index, entry.itemID);
+      if (!item) return null;
+      out.item = item;
+    }
+    else if (level === 'matched' || level === 'ambiguous') {
+      return null;
+    }
+    if (Array.isArray(entry.conflicts)) out.conflicts = entry.conflicts;
+    return out;
+  },
+
+  _matchCachePath() {
+    try {
+      if (typeof Services === 'undefined' || !Services.dirsvc) return null;
+      const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
+      file.append(this.MATCH_CACHE_FILE);
+      return file.path;
+    }
+    catch (e) {
+      return null;
+    }
+  },
+
+  /**
+   * 读入跨会话匹配缓存。仅当缓存版本与索引指纹都一致才启用；
+   * 文件缺失 / 损坏 / 指纹变化都视为 miss（清空并等本次重算后覆盖写）。
+   * 绝不抛错——缓存只是加速，失败必须退回逐条重算。
+   */
+  async loadMatchCache(index) {
+    if (!index || !index.fingerprint) return false;
+    index.diskCache = {};
+    index.diskCacheCount = 0;
+    index.diskDirty = false;
+    index.diskHits = 0;
+    const path = this._matchCachePath();
+    if (!path || typeof Zotero === 'undefined' || !Zotero.File
+      || typeof Zotero.File.getContentsAsync !== 'function') {
+      return false;
+    }
+    try {
+      const text = await Zotero.File.getContentsAsync(path);
+      if (!text) return false;
+      const parsed = JSON.parse(text);
+      if (!parsed || parsed.version !== this.MATCH_CACHE_VERSION
+        || parsed.fingerprint !== index.fingerprint
+        || !parsed.entries || typeof parsed.entries !== 'object') {
+        return false;
+      }
+      index.diskCache = parsed.entries;
+      index.diskCacheCount = Object.keys(parsed.entries).length;
+      index.diskDirty = false;
+      return true;
+    }
+    catch (e) {
+      return false;
+    }
+  },
+
+  /** 本次构图若有新算出的匹配结论（或指纹已变），覆盖写入缓存；失败静默降级 */
+  async saveMatchCache(index) {
+    if (!index || !index.fingerprint || !index.diskCache || !index.diskDirty) return false;
+    const path = this._matchCachePath();
+    if (!path || typeof Zotero === 'undefined' || !Zotero.File
+      || typeof Zotero.File.putContentsAsync !== 'function') {
+      return false;
+    }
+    try {
+      const payload = {
+        version: this.MATCH_CACHE_VERSION,
+        fingerprint: index.fingerprint,
+        entries: index.diskCache
+      };
+      await Zotero.File.putContentsAsync(path, JSON.stringify(payload));
+      index.diskDirty = false;
+      return true;
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph Links: match cache save failed: ' + e);
+      return false;
+    }
   },
 
   /**
@@ -340,15 +518,31 @@ var ZoteroGraphIdentity = {
     // 同一次构图里同一条候选会被问两遍：先给图节点定级，再写引用/施引记录。
     // 结果只取决于 paper + index + opts.libraryID（冲突键的同库优先会影响选谁），
     // 缓存键必须带上 libraryID，否则跨库调用会拿到先算的那一份。
-    const libKey = opts && Number.isInteger(opts.libraryID) ? opts.libraryID : '';
-    const key = (paper.paperId || '') + '\u0000' + (paper.title || '')
-      + '\u0000' + (paper.year || '') + '\u0000' + libKey;
+    const key = this._matchKey(paper, opts);
     if (index.matchCache) {
       const hit = index.matchCache.get(key);
       if (hit) return hit;
     }
+    // 跨会话缓存：索引指纹一致时，上次算过的结论与重算逐字段一致，直接还原
+    if (index.diskCache && Object.prototype.hasOwnProperty.call(index.diskCache, key)) {
+      const hydrated = this._hydrateResult(index.diskCache[key], index);
+      if (hydrated) {
+        index.diskHits = (index.diskHits || 0) + 1;
+        if (index.matchCache) index.matchCache.set(key, hydrated);
+        return hydrated;
+      }
+    }
     const result = this._matchUncached(paper, index, opts);
     if (index.matchCache) index.matchCache.set(key, result);
+    if (index.diskCache) {
+      const storable = this._storableResult(result);
+      if (storable && !Object.prototype.hasOwnProperty.call(index.diskCache, key)
+        && (index.diskCacheCount || 0) < this.MATCH_CACHE_MAX_ENTRIES) {
+        index.diskCache[key] = storable;
+        index.diskCacheCount = (index.diskCacheCount || 0) + 1;
+        index.diskDirty = true;
+      }
+    }
     return result;
   },
 

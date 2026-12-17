@@ -126,12 +126,20 @@ var ZoteroGraphOverview = {
    *   conflicts: 该记录命中的重复本地条目数（>1 表示身份冲突，界面据此提示）
    */
   resolveRecord(record, ctx) {
-    const ref = this.recordRef(record);
+    return this._resolveRef(this.recordRef(record), ctx);
+  },
+
+  /**
+   * resolveRecord 的内核：吃已经归一化过的 ref。
+   * build() 里每条记录只归一化一次，两趟循环与解析共用同一份 ref，
+   * 避免 38,897 条记录被 recordRef 反复转换三遍（实测占总耗时约三分之一）。
+   */
+  _resolveRef(ref, ctx) {
     const byID = ctx.itemByID;
 
     if (ref.localItemID && byID.has(ref.localItemID)) {
       const snap = byID.get(ref.localItemID);
-      if (this.snapshotStillValid(record, snap)) {
+      if (this.snapshotStillValid(ref, snap)) {
         return { item: snap, evidence: 'snapshot', conflicts: ref.localConflicts };
       }
       // 快照失效（库不符 / 条目 DOI 已变 / 条目被替换）：不复用，继续走活索引重算
@@ -140,7 +148,12 @@ var ZoteroGraphOverview = {
     let live = null;
     if (typeof ctx.match === 'function') {
       try {
-        const matchOpts = Number.isInteger(ctx.libraryID) ? { libraryID: ctx.libraryID } : undefined;
+        // 同一条目的所有记录共用一份 opts，避免每条记录都新建对象
+        let matchOpts = ctx.matchOpts;
+        if (matchOpts === undefined && Number.isInteger(ctx.libraryID)) {
+          matchOpts = { libraryID: ctx.libraryID };
+          ctx.matchOpts = matchOpts;
+        }
         live = ctx.match({
           paperId: ref.paperId,
           title: ref.title,
@@ -192,6 +205,9 @@ var ZoteroGraphOverview = {
     const nodes = [];
     const byKey = new Map();
     const byItemID = new Map();
+    // 每条有记录条目的归一化记录，供「计数」与「解析库内边」两趟共用；
+    // 放在局部 Map 里而不是挂到 node 上，避免把 3.9 万个 ref 对象带进返回结果
+    const refsByKey = new Map();
     const coverage = {
       items: items.length,
       kept: 0,
@@ -249,8 +265,10 @@ var ZoteroGraphOverview = {
       };
       if (node.fetched) {
         coverage.fetched++;
-        for (const record of entry.records) {
-          const ref = this.recordRef(record);
+        const refs = new Array(entry.records.length);
+        for (let i = 0; i < entry.records.length; i++) {
+          const ref = this.recordRef(entry.records[i]);
+          refs[i] = ref;
           coverage.records++;
           if (ref.isCitation) node.records.citations++;
           else node.records.references++;
@@ -261,6 +279,7 @@ var ZoteroGraphOverview = {
             else node._refs.add(ref.paperId);
           }
         }
+        refsByKey.set(key, refs);
       }
       else {
         coverage.unfetched++;
@@ -273,15 +292,17 @@ var ZoteroGraphOverview = {
     // ---- 库内引用边：从每条记录解析目标条目 ----
     const citePairs = new Map(); // 'src>dst' -> {edge, dirs:Set}
     for (const node of nodes) {
-      const entry = store[node.localKey];
-      if (!entry || !Array.isArray(entry.records)) continue;
-      for (const record of entry.records) {
-        const ref = this.recordRef(record);
-        const hit = this.resolveRecord(record, {
-          itemByID: ctx.itemByID,
-          match: ctx.match,
-          libraryID: node.libraryID
-        });
+      const refs = refsByKey.get(node.localKey);
+      if (!refs) continue;
+      // 一个条目的全部记录共用同一个 ctx：matchOpts 只建一次
+      const resolveCtx = {
+        itemByID: ctx.itemByID,
+        match: ctx.match,
+        libraryID: node.libraryID,
+        matchOpts: undefined
+      };
+      for (const ref of refs) {
+        const hit = this._resolveRef(ref, resolveCtx);
         if (hit.evidence === 'snapshot') coverage.snapshotReused++;
         else if (hit.evidence === 'revalidated') coverage.revalidated++;
         else if (hit.evidence === 'recovered') coverage.recovered++;
@@ -349,10 +370,32 @@ var ZoteroGraphOverview = {
           cite: similarity.idfMap(stats.dfCite, stats.totalCite)
         };
         const maxPer = Math.max(1, opts.maxEdgesPerNode);
+        // 候选对共享的 id 可能上百个，每对都 weights.get(id) 是重复查表；
+        // 每个候选预先算一份「id → 权重」，后续按预计算表累加（结果逐位一致）
+        const canPrecompute = typeof similarity.weightView === 'function'
+          && typeof similarity.weightedJaccardView === 'function';
+        const refViews = canPrecompute ? new Map() : null;
+        const citeViews = canPrecompute ? new Map() : null;
+        if (canPrecompute) {
+          for (const n of candidates) {
+            refViews.set(n.id, similarity.weightView(n._refs, weights.ref));
+            citeViews.set(n.id, similarity.weightView(n._citedBy, weights.cite));
+          }
+        }
         for (const [i, j] of similarity.sharedPairs(candidates, opts.minShared)) {
           const a = candidates[i];
           const b = candidates[j];
-          const sim = similarity.pairSimilarity(a, b, stats, weights);
+          let sim;
+          if (canPrecompute) {
+            const ref = similarity.weightedJaccardView(
+              a._refs, refViews.get(a.id), b._refs, refViews.get(b.id));
+            const cite = similarity.weightedJaccardView(
+              a._citedBy, citeViews.get(a.id), b._citedBy, citeViews.get(b.id));
+            sim = { ref: ref.score, cite: cite.score, sharedRef: ref.shared, sharedCite: cite.shared };
+          }
+          else {
+            sim = similarity.pairSimilarity(a, b, stats, weights);
+          }
           if (sim.sharedRef >= opts.minShared) {
             edges.push({
               source: a.id,

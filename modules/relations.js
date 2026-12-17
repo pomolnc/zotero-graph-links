@@ -39,6 +39,9 @@ var ZoteroGraphRelations = {
   path: null,
   data: { version: 1, items: {}, removed: {} },
   loaded: false,
+  /** 最近一次读/写时的文件指纹（mtime:size）与进程内写代数，用于 reload 短路 */
+  _diskStamp: null,
+  _seenGeneration: 0,
   /** 最近一次写盘失败的原因；成功后置回 null，便于界面如实提示 */
   lastError: null,
   _queue: Promise.resolve(),
@@ -56,7 +59,7 @@ var ZoteroGraphRelations = {
   _sync() {
     const root = (typeof Zotero !== 'undefined' && Zotero) ? Zotero : globalThis;
     if (!root.__zoteroGraphRelationsSync) {
-      root.__zoteroGraphRelationsSync = { queue: Promise.resolve() };
+      root.__zoteroGraphRelationsSync = { queue: Promise.resolve(), generation: 0 };
     }
     return root.__zoteroGraphRelationsSync;
   },
@@ -124,8 +127,42 @@ var ZoteroGraphRelations = {
     catch (e) {
       // 队列里的失败已经在 save() 里记到 lastError，这里只等它结束
     }
+    // 读盘短路：文件没变（mtime:size 一致且同进程没有别的副本写过）时，
+    // 跳过 16MB 的 getContentsAsync + JSON.parse + _expand 展开。
+    // 任一判据拿不到（旧宿主/单测桩无 pathToFile）就退回无条件重读，不赌。
+    if (this.loaded && this.path) {
+      const stamp = this._fileStamp(this.path);
+      const gen = this._sync().generation || 0;
+      if (stamp && stamp === this._diskStamp && gen === this._seenGeneration) {
+        return this.data;
+      }
+    }
     this.loaded = false;
     return this.init();
+  },
+
+  /** 文件指纹：mtime(ms):size。拿不到返回 null，调用方据此退回完整重读 */
+  _fileStamp(path) {
+    try {
+      if (!path || typeof Zotero === 'undefined' || !Zotero.File
+        || typeof Zotero.File.pathToFile !== 'function') {
+        return null;
+      }
+      const file = Zotero.File.pathToFile(path);
+      if (!file) return null;
+      const mtime = Number(file.lastModifiedTime);
+      const size = Number(file.fileSize);
+      if (!Number.isFinite(mtime) || !Number.isFinite(size)) return null;
+      return mtime + ':' + size;
+    }
+    catch (e) {
+      return null;
+    }
+  },
+
+  _markSynced(path) {
+    this._diskStamp = this._fileStamp(path);
+    this._seenGeneration = this._sync().generation || 0;
   },
 
   async _readFile() {
@@ -133,6 +170,7 @@ var ZoteroGraphRelations = {
     file.append(this.FILE_NAME);
     this.path = file.path;
     const text = await Zotero.File.getContentsAsync(this.path);
+    this._markSynced(this.path);
     if (!text) return this._empty();
     const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || !parsed.items
@@ -505,6 +543,9 @@ var ZoteroGraphRelations = {
     const merged = this._merge(disk, local);
     const payload = this._compact(merged);
     await Zotero.File.putContentsAsync(this.path, JSON.stringify(payload));
+    const sync = this._sync();
+    sync.generation = (sync.generation || 0) + 1;
+    this._markSynced(this.path);
     this.data = merged;
     this.loaded = true;
     this.lastError = null;
