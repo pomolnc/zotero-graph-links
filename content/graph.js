@@ -1,3 +1,10 @@
+// 连续缩放期间标签/描边落盘的最小间隔（毫秒）：真机上每帧重写 600 个 <text>
+// 的 font-size/y 会触发整棵文本重排，是滚轮缩放卡顿的大头
+var ZoteroGraphLabelThrottleMs = 120;
+// 大图连续手势（滚轮缩放/拖拽平移/拖节点）期间预览边上限：真机上 2937 条边整批重绘
+// 约 130ms/帧（Gecko 软件光栅），抽样到 240 条只剩十几毫秒；手势停下立刻换回全量边
+var ZoteroGraphEdgeLodMax = 240;
+
 var ZoteroGraphUI = {
   state: {
     args: null,
@@ -14,6 +21,15 @@ var ZoteroGraphUI = {
     // 视图变换：translate(x,y) scale(k)，作用于统一 viewport 层
     view: { x: 0, y: 0, k: 1 },
     viewport: null,
+    // 视图提交（applyView）的 rAF 句柄：一帧内多次 setView 只落一次 DOM
+    viewRaf: null,
+    // 标签反向缩放最近一次落盘的 k；k 没变（平移、选中）就不重写 600 个 <text>
+    appliedLabelK: null,
+    // 连续缩放手势标志（滚轮连发期间为 true）与标签节流句柄/上次落盘时刻
+    zooming: false,
+    zoomTimer: null,
+    labelTimer: null,
+    labelAt: 0,
     drag: null,
     // 力导向参数：滑块实时修改，tick() 每帧读取
     force: { repulsion: 2600, attraction: 0.025, linkDistance: 200 },
@@ -1265,6 +1281,7 @@ var ZoteroGraphUI = {
     if (banner) banner.hidden = true;
     const svg = document.getElementById('graph');
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.classList.remove('zg-edge-lod');
     this.state.timelineCallouts = null;
 
     // 统一 viewport：所有边/节点都挂在其下，缩放平移只改这一层
@@ -1378,6 +1395,24 @@ var ZoteroGraphUI = {
       viewport.appendChild(edgeLayers.seed);
       if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
       viewport.appendChild(edgeLayers.highlight);
+      // 大图：预先算一条抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
+      // 几何按模型坐标静态写好，跟着 viewport 一起缩放平移，手势期间零几何计算。
+      const allEdges = layout.edges || [];
+      if (allEdges.length > ZoteroGraphEdgeLodMax) {
+        const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
+        const sample = [];
+        for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
+        const preview = svgEl('path', {
+          class: 'zg-edge-preview',
+          fill: 'none',
+          stroke: this.themeVar('--zg-edge', '#b3aa97'),
+          'stroke-width': '1.4',
+          'stroke-opacity': '0.6'
+        });
+        preview.setAttribute('d', this.edgePath(sample));
+        viewport.appendChild(preview);
+        edgeLayers.preview = preview;
+      }
       this.state.painter = {
         layers: edgeLayers,
         simEdges,
@@ -1476,6 +1511,9 @@ var ZoteroGraphUI = {
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
     this.state.timer = null;
     this.state.layoutTick = null;
+    // 新画布 = 新节点元素：旧的标签落盘记录作废，下一帧视图提交必须重写一次标签
+    this.state.appliedLabelK = null;
+    if (this.state.labelTimer) { clearTimeout(this.state.labelTimer); this.state.labelTimer = null; }
 
     if (layout.deterministic) {
       // 闭式解没有收敛过程：一次画完，直接铺满视图。
@@ -1857,10 +1895,21 @@ var ZoteroGraphUI = {
     }
   },
 
+  /**
+   * 大图连续手势期间切换边 LOD：全量边层隐藏，改画抽样预览边（≤ ZoteroGraphEdgeLodMax 条）。
+   * 只切 class，不重建几何；小图（没有预览层）调用无效果。
+   */
+  setEdgeLod(on) {
+    const painter = this.state.painter;
+    if (!painter || !painter.layers || !painter.layers.preview) return;
+    const svg = document.getElementById('graph');
+    if (svg) svg.classList.toggle('zg-edge-lod', !!on);
+  },
+
   // ---- 视图变换与交互 ----
   // 连线粗细/透明度随缩放比例动态调整：缩小视图时变细变淡，避免密集连线杂乱；
-  // 放大视图时轻微加粗但设上限，防止遮住节点。保留 non-scaling-stroke，
-  // 这里写入的 stroke-width 即屏幕像素值。
+  // 放大视图时轻微加粗但设上限，防止遮住节点。连线只有 5 条 path，保留
+  // non-scaling-stroke，这里写入的 stroke-width 即屏幕像素值。
   refreshEdgeStyles() {
     const painter = this.state.painter;
     if (!painter) return;
@@ -1876,6 +1925,35 @@ var ZoteroGraphUI = {
     apply(painter.layers.highlight, 3.2, 1);
   },
 
+  /**
+   * 标签字号与节点描边按当前 k 反向缩放：标签屏幕字号恒为 11px，节点圆描边屏幕宽度
+   * 恒为 CSS 里写的档位（2 / 4 / 2.5 …）。
+   *
+   * 为什么描边不用 vector-effect: non-scaling-stroke：600 个圆逐个在绘制时算屏幕描边，
+   * 比 5 条边的 path 贵得多；改成把 1/k 写进 SVG 根上的 --zg-stroke-scale，style.css
+   * 里各档描边宽度都乘它 —— 屏幕宽度一样，但只触发一次样式重算。
+   *
+   * 为什么单独成函数：一次要写 600 个 <text> 的 font-size/y 并触发整棵文本重排，
+   * 是滚轮缩放卡顿的大头；连续缩放期间由 applyView 节流调用（见 ZoteroGraphLabelThrottleMs）。
+   */
+  applyLabelScale(k) {
+    if (this.state.labelTimer) {
+      clearTimeout(this.state.labelTimer);
+      this.state.labelTimer = null;
+    }
+    if (this.state.appliedLabelK === k) return;
+    this.state.appliedLabelK = k;
+    const svg = document.getElementById('graph');
+    if (svg) svg.style.setProperty('--zg-stroke-scale', (1 / k).toFixed(4));
+    if (!this.state.layout) return;
+    for (const n of this.state.layout.nodes) {
+      if (!n.text) continue;
+      const fs = 11 / k;
+      n.text.setAttribute('font-size', fs.toFixed(2));
+      n.text.setAttribute('y', String((n.r || this.nodeRadius(n)) + fs + 3));
+    }
+  },
+
   applyView() {
     const v = this.state.view;
     if (this.state.viewport) {
@@ -1884,16 +1962,42 @@ var ZoteroGraphUI = {
     }
     const zoomValue = document.getElementById('zoomValue');
     if (zoomValue) zoomValue.textContent = Math.round(v.k * 100) + '%';
-    // 标签字号反向缩放，缩放时保持屏幕可读；位置按模型半径补偿
-    if (this.state.layout) {
-      for (const n of this.state.layout.nodes) {
-        if (!n.text) continue;
-        const fs = 11 / v.k;
-        n.text.setAttribute('font-size', fs.toFixed(2));
-        n.text.setAttribute('y', String((n.r || this.nodeRadius(n)) + fs + 3));
+    // 平移（k 不变）只改 transform，标签和描边一个字节都不重写
+    if (this.state.appliedLabelK !== v.k) {
+      if (this.state.zooming) {
+        // 连续缩放期间节流：距上次落盘不足 ZoteroGraphLabelThrottleMs 就推迟到窗口末尾补一次，
+        // 手势不停就一直不写，手势停下后一次写准
+        const wait = ZoteroGraphLabelThrottleMs - (Date.now() - this.state.labelAt);
+        if (wait > 0) {
+          if (!this.state.labelTimer) {
+            this.state.labelTimer = setTimeout(() => {
+              this.state.labelTimer = null;
+              this.applyLabelScale(this.state.view.k);
+              this.state.labelAt = Date.now();
+            }, wait);
+          }
+        } else {
+          this.applyLabelScale(v.k);
+          this.state.labelAt = Date.now();
+        }
+      } else {
+        this.applyLabelScale(v.k);
       }
     }
     this.refreshEdgeStyles();
+  },
+
+  /**
+   * 视图提交合帧：一帧内连发多次 setView（滚轮洪泛、触控板、拖拽 mousemove）只落一次 DOM。
+   * state.view 是同步更新的，svgPoint 走 <svg> 自身的 CTM（不含 viewport 组 transform），
+   * 所以下一帧的坐标换算不会用到过期视图。
+   */
+  scheduleView() {
+    if (this.state.viewRaf != null) return;
+    this.state.viewRaf = requestAnimationFrame(() => {
+      this.state.viewRaf = null;
+      this.applyView();
+    });
   },
 
   setView(x, y, k) {
@@ -1902,7 +2006,7 @@ var ZoteroGraphUI = {
     // 下限 0.05 而不是 0.25：时间轴/放射状的大图适应视图时可能要缩到 0.3 以下，
     // 夹在 0.25 会让「适应视图」失效、图露出视口外。手动缩放的下限仍在 zoomAt 里管。
     this.state.view.k = Math.max(0.05, Math.min(6, k));
-    this.applyView();
+    this.scheduleView();
   },
 
   svgPoint(evt) {
@@ -2279,7 +2383,10 @@ var ZoteroGraphUI = {
       const p = UI.svgPoint(evt);
       const dx = p.x - drag.start.x;
       const dy = p.y - drag.start.y;
-      if (Math.hypot(dx, dy) > 3) drag.moved = true;
+      if (Math.hypot(dx, dy) > 3) {
+        // 真拖起来了才切边 LOD：单击选中不该白白多付一次全量边重绘
+        if (!drag.moved) { drag.moved = true; UI.setEdgeLod(true); }
+      }
       if (drag.type === 'pan') {
         UI.pan(dx, dy);
         drag.start = p;
@@ -2294,6 +2401,8 @@ var ZoteroGraphUI = {
       const drag = UI.state.drag;
       UI.state.drag = null;
       svg.classList.remove('zg-panning');
+      // 滚轮手势还没停就交给 zoomTimer 收尾，别提前把全量边放出来
+      if (drag && drag.moved && !UI.state.zooming) UI.setEdgeLod(false);
       if (drag && drag.moved) {
         UI.state.suppressClick = true;
         setTimeout(function () { UI.state.suppressClick = false; }, 0);
@@ -2313,6 +2422,16 @@ var ZoteroGraphUI = {
       evt.preventDefault();
       UI.cancelAutoFit();
       const p = UI.svgPoint(evt);
+      // 连续缩放手势：标签/描边在手势期间节流，停下 160ms 后把最终 k 精确落盘一次
+      UI.state.zooming = true;
+      UI.setEdgeLod(true);
+      if (UI.state.zoomTimer) clearTimeout(UI.state.zoomTimer);
+      UI.state.zoomTimer = setTimeout(function () {
+        UI.state.zoomTimer = null;
+        UI.state.zooming = false;
+        UI.applyLabelScale(UI.state.view.k);
+        if (!UI.state.drag) UI.setEdgeLod(false);
+      }, 160);
       UI.zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
     }, { passive: false });
 
@@ -2688,6 +2807,7 @@ var ZoteroGraphUI = {
     const focus = this.themeVar('--zg-focus', '#2e6472');
     const font = '"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif';
     const base = '.zg-edge{vector-effect:non-scaling-stroke}'
+      + '.zg-edge-preview{display:none}'
       + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
       + '.zg-node.seed circle{stroke-width:4}'
       + '.zg-node text{fill:' + fg

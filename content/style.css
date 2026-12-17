@@ -527,21 +527,30 @@ button:focus-visible, input[type="range"]:focus-visible {
 /* 种子连线用暖色：视觉上区分「骨架边」与「相似边」 */
 .zg-edge.seed { stroke: var(--zg-edge-seed); stroke-width: 2; opacity: 0.9; stroke-dasharray: 6 4; }
 .zg-edge.path { stroke: var(--zg-node-ok); stroke-width: 3; opacity: 1; }
+/* 大图连续手势（滚轮缩放 / 拖拽平移 / 拖节点）期间：全量边层隐藏，只画抽样预览边。
+   真机上 2937 条边整批重绘约 130ms/帧，预览边 ≤240 条只要十几毫秒；手势停下由
+   content/graph.js 的 setEdgeLod 切回全量边。 */
+.zg-edge-preview { display: none; pointer-events: none; vector-effect: non-scaling-stroke; }
+#graph.zg-edge-lod .zg-edge { display: none; }
+#graph.zg-edge-lod .zg-edge-preview { display: inline; }
 
 .zg-node { cursor: pointer; }
 .zg-node.zg-node-dragging { cursor: grabbing; }
-.zg-node.zg-node-dragging circle { stroke: var(--zg-focus); stroke-width: 3; }
-.zg-node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
-.zg-node.seed circle { stroke-width: 4; }
+/* 节点圆描边不再用 vector-effect:non-scaling-stroke：600 个圆逐个按屏幕算描边太贵。
+   --zg-stroke-scale = 1/k（由 content/graph.js 的 applyLabelScale 写到 #graph 根上），
+   各档宽度乘上它，屏幕像素宽度与原来的 non-scaling-stroke 等价。 */
+.zg-node.zg-node-dragging circle { stroke: var(--zg-focus); stroke-width: calc(3px * var(--zg-stroke-scale, 1)); }
+.zg-node circle { stroke-width: calc(2px * var(--zg-stroke-scale, 1)); }
+.zg-node.seed circle { stroke-width: calc(4px * var(--zg-stroke-scale, 1)); }
 .zg-node text { fill: var(--zg-fg); font-size: 11px; pointer-events: none; }
 /* 库内/疑似/未收录只靠颜色区分，标签里不再加 [库内] 之类的后缀 */
 .zg-node.matched circle { fill: var(--zg-node-ok); stroke: var(--zg-node-ok-stroke); }
-.zg-node.ambiguous circle { fill: var(--zg-node-amb); stroke: var(--zg-node-amb-stroke); stroke-dasharray: 4 3; }
+.zg-node.ambiguous circle { fill: var(--zg-node-amb); stroke: var(--zg-node-amb-stroke); stroke-dasharray: calc(4px * var(--zg-stroke-scale, 1)) calc(3px * var(--zg-stroke-scale, 1)); }
 .zg-node.missing circle { fill: var(--zg-node-miss); stroke: var(--zg-node-miss-stroke); }
-.zg-node.selected circle { stroke: var(--zg-focus); stroke-width: 4; }
+.zg-node.selected circle { stroke: var(--zg-focus); stroke-width: calc(4px * var(--zg-stroke-scale, 1)); }
 .zg-node.selected text { font-weight: 600; }
 /* 放射状的孤立节点（没有任何连线）。与「疑似」的 dasharray 用不同节奏，避免看混 */
-.zg-node.isolated circle { stroke-dasharray: 2 4; stroke-width: 2.5; }
+.zg-node.isolated circle { stroke-dasharray: calc(2px * var(--zg-stroke-scale, 1)) calc(4px * var(--zg-stroke-scale, 1)); stroke-width: calc(2.5px * var(--zg-stroke-scale, 1)); }
 
 /* ---------- 时间轴图（年表散点图：年份轴 + 点阵 + 关键标注 + 未知年份附录） ---------- */
 /* 颜色全部取现有令牌：轴线/网格/刻度用次要墨色 + 透明度，未知区用纸面层级，不用新色 */
@@ -564,10 +573,10 @@ button:focus-visible, input[type="range"]:focus-visible {
   pointer-events: none;
 }
 /* 散点比力导向节点小：描边收细，否则 1.2px 的圆被 2px 描边糊成黑点 */
-.zg-tl-mark circle { stroke-width: 1.2; }
-.zg-tl-mark.ambiguous circle { stroke-dasharray: 2 2; }
-.zg-tl-mark.key circle { stroke-width: 1.6; }
-.zg-tl-mark.selected circle { stroke: var(--zg-focus); stroke-width: 2.6; }
+.zg-tl-mark circle { stroke-width: calc(1.2px * var(--zg-stroke-scale, 1)); }
+.zg-tl-mark.ambiguous circle { stroke-dasharray: calc(2px * var(--zg-stroke-scale, 1)) calc(2px * var(--zg-stroke-scale, 1)); }
+.zg-tl-mark.key circle { stroke-width: calc(1.6px * var(--zg-stroke-scale, 1)); }
+.zg-tl-mark.selected circle { stroke: var(--zg-focus); stroke-width: calc(2.6px * var(--zg-stroke-scale, 1)); }
 /* 关键节点标注：文字自带纸底描边，压在线/点上仍清楚；引线画到点上方 */
 .zg-tl-callout { pointer-events: none; }
 .zg-tl-label {
@@ -754,7 +763,7 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-edge.cite { stroke: var(--zg-edge-cite); stroke-width: 2; opacity: 0.85; }
 .zg-edge.cocitation { stroke: var(--zg-edge-co); stroke-width: 1.3; opacity: 0.55; stroke-dasharray: 5 4; }
 /* 「从未抓取」：空心点线环，标签退成次要色；不加斜体，斜体只表示书名/强调 */
-.zg-node.unfetched circle { fill: none; stroke-dasharray: 1 3; stroke-width: 2; }
+.zg-node.unfetched circle { fill: none; stroke-dasharray: calc(1px * var(--zg-stroke-scale, 1)) calc(3px * var(--zg-stroke-scale, 1)); stroke-width: calc(2px * var(--zg-stroke-scale, 1)); }
 .zg-node.unfetched text { fill: var(--zg-fg-muted); }
 .zg-arrow { pointer-events: none; }
 

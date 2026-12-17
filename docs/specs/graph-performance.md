@@ -396,3 +396,46 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
   冷启动 total 6.6s 不变（匹配仍占大头，但已被跨会话缓存覆盖）。
 - 验收：`npm test` **251/251**（新增 `tests/similarity-build.test.mjs` 权重视图逐位一致 1 条、
   `tests/overview.test.mjs` 旧接口回退一致 1 条）；真机复验见 §14。
+
+## 14. 总览缩放/平移卡顿：合帧 + 标签节流 + 描边变量 + 边 LOD（2026-12-18）
+
+### 14.1 现象与拆账（真机 Zotero 10.0.6 / Gecko，整库总览 600 节点 / 2937 边，dpr=2，放射状，fitView k=0.222）
+
+- 连续缩放（每帧 `setView`）rAF 间隔：均值 178.7ms / p50 200.4ms / p95 265.3ms → **5.6fps**；空 rAF 基线 ~30ms（该环境上限 ~33.6fps）。
+- 滚轮 20 连发（同步）：**283.1ms**（14.2ms/事件）。
+- 单帧 165ms 的归属（`build/svg-zoom-probe2.js` 注入样式变体，同口径 40 帧）：
+
+| 变体 | 均值 ms | fps | 结论 |
+|---|---:|---:|---|
+| 对照 | 165.4 | 6.0 | — |
+| 隐藏全部边 | 32.1 | 31.2 | 边光栅占 ~130ms/帧（主项） |
+| 只留边（隐藏圆+标签） | 164.3 | 6.1 | 与对照一致，再次指向边 |
+| 隐藏标签 | 163.0 | 6.1 | 标签不是主因 |
+| 隐藏节点圆 | 161.5 | 6.2 | 圆不是主因 |
+| `shape-rendering: optimizeSpeed/crispEdges` | 143/140 | 7.0/7.1 | 不够 |
+| CSS transform 缩放已渲染 SVG 位图（`build/svg-zoom-probe3.js`） | 103–111 | 9–9.7 | 软件合成也要 ~100ms，不够 |
+| 去掉边 `non-scaling-stroke`（`-probe4.js`） | 226 | 4.4 | 更慢，否决 |
+
+- 结论：2937 段边在 Gecko 软件光栅下每帧重画 ~130ms，任何「每帧重画全量边」的 JS 侧优化都到不了 30fps；要让手势跟手必须在连续手势期间减少当帧绘制的边。
+
+### 14.2 做法
+
+- **A 视图提交 rAF 合帧**（`scheduleView`）：`setView` 只更新 `state.view` 并调度一帧一次 `applyView`；`svgPoint` 走 `<svg>` 自身 CTM，不依赖 viewport 组 transform，下一帧换算不会用到过期视图。
+- **B 标签/描边按 k 节流**（`applyLabelScale`）：`appliedLabelK === k` 直接返回（平移、选中不写标签）；连续缩放（滚轮）期间最多每 `ZoteroGraphLabelThrottleMs = 120ms` 落一次，停手 160ms 后补最终 k。
+- **C 节点圆描边去 `non-scaling-stroke`**：`applyLabelScale` 把 `1/k` 写到 `#graph` 的 `--zg-stroke-scale`，`style.css` 各档描边宽度/虚线改 `calc(2px * var(--zg-stroke-scale, 1))` 等（含 `seed/selected/isolated/ambiguous/unfetched` 与时间轴 `.zg-tl-mark`）；导出件 CSS 仍用 `non-scaling-stroke`，不受影响。
+- **D 大图边 LOD**（`setEdgeLod`，`ZoteroGraphEdgeLodMax = 240`）：`render` 时对边数 >240 的图按 stride 抽样（真机 2937 → 226 条）预建 `.zg-edge-preview`（模型坐标静态 d，每帧零几何计算）；滚轮缩放、拖拽平移、拖节点（位移 >3px 才切，单击选中不切）期间给 `#graph` 加 `zg-edge-lod`：全量 `.zg-edge` 层 `display:none`、预览边 `display:inline`；停手/松手（含滚轮与拖拽重叠的交接）切回全量边。小图不建预览层，行为不变。
+
+### 14.3 真机实测（`build/svg-zoom-probe.js`，600 节点 / 2937 边，k0=0.2219）
+
+| 指标 | 改前 | 改后 |
+|---|---:|---:|
+| 连续缩放 rAF 间隔均值 / p50 / p95 | 178.7 / 200.4 / 265.3ms | **31.0 / 30.9 / 47.0ms**（LOD 开启；不开启 168.2ms / 5.9fps） |
+| 连续缩放帧率 | 5.6fps | **32.3fps**（空 rAF 上限 33.6fps） |
+| 滚轮 20 连发同步耗时 | 283.1ms | **2.7ms**（单事件 0.14ms） |
+| 平移（k 不变）标签属性写入 | 每事件 1200 次 | **0** |
+| 10 次滚轮事件的标签属性写入 | 单个标签 20 次（600 标签合计 12,000） | **单个标签 6 次**（合计 3,600，节流 3 次落盘） |
+
+- 正确性：停手 500ms 后 `viewport transform` 与 `state.view` 一致、`appliedLabelK === view.k`、标签 `font-size = 11/k`、matched 圆 `stroke-width = 2/k`（9.0134px = 2 × 4.5067）精确落盘；`zg-edge-lod` 已移除、预览边 `display:none`、全量边 `display:inline`。
+- Gecko 支持：`calc(2px * var(--zg-stroke-scale, 1))` 在 `stroke-width` 与 `stroke-dasharray` 上都生效（虚线实测 `4.5067px, 13.5201px` = 1px/3px × 1/k）；`vectorEffect` 计算值为 `none`。
+- 拖拽：mousedown 不切 LOD，mousemove 超阈值后 `zg-edge-lod=true`，mouseup 后恢复 false。
+- 验收：`npm test` **251/251**；探针脚本 `build/svg-zoom-probe{,2,3,4}.js`，结果落 `<ProfD>/zg-svg-zoom-after2.json`。

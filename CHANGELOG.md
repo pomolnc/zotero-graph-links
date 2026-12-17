@@ -7,6 +7,15 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 性能（2026-12-18）
+
+- **图谱缩放/平移卡顿：合帧 + 标签节流 + 描边变量 + 边 LOD**（`content/graph.js`、`content/style.css`）：
+  - **视图提交 rAF 合帧**（`scheduleView`）：`setView` 只更新 `state.view` 并调度一帧一次 `applyView`，滚轮洪泛/拖拽 mousemove 不再逐事件同步写 DOM；滚轮 20 连发同步耗时真机 **283.1ms → 2.7ms**。
+  - **标签与描边按 k 节流**（`applyLabelScale`）：k 不变（平移、选中）不重写 600 个 `<text>`（真机平移属性写入 0 次）；连续缩放期间最多每 120ms 落一次，停手 160ms 后补最终值（10 次滚轮事件：单个标签属性写入 20 次 → 6 次，600 个标签合计 12,000 → 3,600 次）。
+  - **节点圆描边改 CSS 变量**：去掉 600 个 `circle` 的 `vector-effect: non-scaling-stroke`，改由 `--zg-stroke-scale = 1/k` 乘各档描边宽度/虚线（`calc(2px * var(--zg-stroke-scale, 1))`），屏幕像素宽度不变；导出件 CSS 保持原样。
+  - **大图边 LOD**（`setEdgeLod`，`ZoteroGraphEdgeLodMax = 240`）：边数超过 240 的图在 render 时预建抽样预览边（静态模型坐标、零每帧几何计算）；滚轮缩放、拖拽平移/拖节点（位移 >3px 才切）期间隐藏全量边层、只画预览边，停手/松手切回全量边。真机 600 节点 / 2937 边连续缩放 **178.7ms/帧（5.6fps）→ 31.0ms/帧（32.3fps，空 rAF 上限 33.6fps）**。
+  - 验收：`npm test` **251/251**；真机 Zotero 10.0.6 验证见 `docs/specs/graph-performance.md` §14。
+
 ### 性能（2026-12-17）
 
 - **总览 `Overview.build` 热路径优化**（`modules/overview.js`、`modules/similarity.js`、`modules/identity.js`）：

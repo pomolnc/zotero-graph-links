@@ -45,7 +45,7 @@
 | `prefs.js` | `extensions.zotero-graph.*` 默认值 | 运行时读写 |
 | `content/graph.xhtml` | 独立图谱窗口 UI；只引 `graph-boot.js`，不再自己加载模块 | 业务计算 |
 | `content/graph-boot.js` | 窗口启动器：取 `Zotero.__zoteroGraph` → `bind(window)` → 加载 `content/graph.js` | 模块加载与绑定 |
-| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放、导出、主题 | 数据抓取细节 |
+| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、导出、主题 | 数据抓取细节 |
 | `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
 | `content/preferences.xhtml\|.js` | 设置面板 | — |
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
