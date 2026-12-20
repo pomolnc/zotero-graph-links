@@ -1129,16 +1129,25 @@ var ZoteroGraphUI = {
   filteredGraph() {
     const source = this.state.rawGraph;
     if (!source) return null;
-    const status = document.getElementById('statusFilter').value;
-    const text = document.getElementById('searchInput').value.trim().toLowerCase();
-    const minSim = Number(document.getElementById('minSim').value) / 100;
-    const from = Number(document.getElementById('yearFrom').value) || 0;
-    const to = Number(document.getElementById('yearTo').value) || ZoteroGraphYearMax;
-    const overview = this.state.scope === 'overview';
     const coverageEl = document.getElementById('coverageFilter');
-    const coverage = coverageEl ? coverageEl.value : 'all';
+    return this.filterGraph(source, {
+      status: document.getElementById('statusFilter').value,
+      text: document.getElementById('searchInput').value.trim().toLowerCase(),
+      minSim: Number(document.getElementById('minSim').value) / 100,
+      from: Number(document.getElementById('yearFrom').value) || 0,
+      to: Number(document.getElementById('yearTo').value) || ZoteroGraphYearMax,
+      overview: this.state.scope === 'overview',
+      coverage: coverageEl ? coverageEl.value : 'all'
+    });
+  },
 
-    // 节点只受「收录状态 / 覆盖状态 / 标题 / 年份」影响；「最小关联度」不隐藏节点
+  /**
+   * 按筛选条件剪裁图（纯逻辑，不碰 DOM）。节点只受「收录状态 / 覆盖状态 / 标题 /
+   * 年份」影响，「最小关联度」不隐藏节点；阈值作用于边权，只隐藏低权重连线。
+   * 种子节点无条件保留，否则输入标题反而把中心文献筛没了。
+   */
+  filterGraph(source, opts) {
+    const { status, text, minSim, from, to, overview, coverage } = opts;
     const nodes = source.nodes.filter(node => {
       if (!overview && node.relation === 'seed') return true;
       if (overview) {
@@ -1163,8 +1172,6 @@ var ZoteroGraphUI = {
       }
       return true;
     });
-
-    // 阈值作用于边权：只隐藏低权重连线，节点保留
     const ids = new Set(nodes.map(node => node.id));
     const edges = source.edges.filter(edge =>
       ids.has(edge.source) && ids.has(edge.target) && (edge.sim || 0) >= minSim);

@@ -75,3 +75,45 @@ test('nodeTooltip：总览报连线数、文献图谱报关联度、时间轴追
     'A Paper · 连线数 7 · 2024'
   );
 });
+
+test('filterGraph：种子无条件保留，年份未知不参与年份筛选，阈值只作用于边', () => {
+  const { UI, ctx } = cached;
+  const ui = uiWith(UI, {});
+  const source = {
+    nodes: [
+      { id: 'seed', relation: 'seed', local: { level: 'matched' }, title: 'Seed' },
+      { id: 'a', relation: 'reference', title: 'Alpha', local: { level: 'matched' }, year: 2020, fetched: true, isolated: false },
+      { id: 'b', relation: 'reference', title: 'Beta', local: { level: 'missing' }, year: 0, fetched: false, isolated: true },
+      { id: 'c', relation: 'reference', title: 'Gamma', local: { level: 'ambiguous' }, year: 2024, fetched: true, isolated: true }
+    ],
+    edges: [
+      { source: 'seed', target: 'a', sim: 0.8 },
+      { source: 'seed', target: 'b', sim: 0.2 },
+      { source: 'a', target: 'c', sim: 0.6 }
+    ]
+  };
+  const base = {
+    status: 'all', text: '', minSim: 0, from: 0,
+    to: ctx.ZoteroGraphYearMax, overview: false, coverage: 'all'
+  };
+  const run = patch => ui.filterGraph(source, { ...base, ...patch });
+  const ids = out => out.nodes.map(n => n.id);
+
+  assert.deepEqual(ids(run({})), ['seed', 'a', 'b', 'c']);
+  assert.equal(run({}).edges.length, 3);
+
+  assert.deepEqual(ids(run({ status: 'matched' })), ['seed', 'a']);
+  assert.deepEqual(run({ status: 'matched' }).edges.map(e => e.target), ['a']);
+
+  assert.deepEqual(ids(run({ text: 'alp' })), ['seed', 'a']);
+
+  assert.deepEqual(ids(run({ from: 2021 })), ['seed', 'c']);
+
+  const lowSim = run({ minSim: 0.5 });
+  assert.ok(lowSim.edges.every(e => e.sim >= 0.5));
+  assert.equal(lowSim.nodes.length, 4, '最小关联度不隐藏节点');
+
+  assert.deepEqual(ids(run({ overview: true, coverage: 'fetched' })), ['seed', 'a', 'c']);
+  assert.deepEqual(ids(run({ overview: true, coverage: 'isolated' })), ['b', 'c']);
+  assert.deepEqual(ids(run({ overview: true, text: 'beta' })), ['b']);
+});
