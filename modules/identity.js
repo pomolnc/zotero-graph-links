@@ -547,6 +547,16 @@ var ZoteroGraphIdentity = {
   },
 
   _matchUncached(paper, index, opts) {
+    const exactHit = this._matchByExternalId(paper, index, opts);
+    if (exactHit) return exactHit;
+
+    const pTitle = this.normalizeTitle(paper.title);
+    if (!pTitle) return { level: 'missing' };
+    return this._matchByTitle(paper, pTitle, index);
+  },
+
+  /** 精确 ID 匹配：DOI → S2 paperId → OpenAlex → PMID → arXiv，命中即返回，否则 null */
+  _matchByExternalId(paper, index, opts) {
     const doi = this.normalizeDOI(paper.externalIds && paper.externalIds.DOI);
     if (doi) {
       const hit = this._pick(index, 'byDOI', doi, opts);
@@ -575,87 +585,99 @@ var ZoteroGraphIdentity = {
       if (hit) return this._exactResult(hit, 'arXiv ID', index, 'byArxiv', key);
     }
 
-    const pTitle = this.normalizeTitle(paper.title);
-    if (!pTitle) return { level: 'missing' };
+    return null;
+  },
+
+  /** 标题模糊匹配：有预计算倒排表走快速路径，否则退回逐条现取 */
+  _matchByTitle(paper, pTitle, index) {
     const pAuthor = this.paperFirstAuthor(paper);
     const pYear = Number(paper.year) || 0;
-    const pLen = pTitle.length;
-
-    // 快速路径：buildIndex 预算好的年份/首作者倒排表 + bigram 码表（见 buildIndex）。
-    // 候选集合 = {年份在 pYear±1 的条目} ∪ {首作者相同的条目}，恰好等于旧循环里
-    // `sameYear || sameAuthor` 能放行的全集；长度剪枝、0.88/0.97 阈值与 score 口径
-    // 全部不变。命中 0.97 的取原始顺序最靠前者，0.88–0.97 的取最高分（平分取
-    // 原始顺序靠前），与旧实现「按 titleEntries 顺序扫描、首个 ≥0.97 立即返回」
-    // 结果一致。
     if (index.titleByYear && index.titleByAuthor) {
-      const buckets = [];
-      if (pYear > 0) {
-        for (const year of [pYear - 1, pYear, pYear + 1]) {
-          const list = index.titleByYear.get(year);
-          if (list) buckets.push(list);
-        }
-      }
-      if (pAuthor) {
-        const list = index.titleByAuthor.get(pAuthor);
+      return this._matchByTitleIndexed(pTitle, pAuthor, pYear, index);
+    }
+    return this._matchByTitleScan(pTitle, pAuthor, pYear, index);
+  },
+
+  /**
+   * 快速路径：buildIndex 预算好的年份/首作者倒排表 + bigram 码表（见 buildIndex）。
+   * 候选集合 = {年份在 pYear±1 的条目} ∪ {首作者相同的条目}，恰好等于旧循环里
+   * `sameYear || sameAuthor` 能放行的全集；长度剪枝、0.88/0.97 阈值与 score 口径
+   * 全部不变。命中 0.97 的取原始顺序最靠前者，0.88–0.97 的取最高分（平分取
+   * 原始顺序靠前），与旧实现「按 titleEntries 顺序扫描、首个 ≥0.97 立即返回」
+   * 结果一致。
+   */
+  _matchByTitleIndexed(pTitle, pAuthor, pYear, index) {
+    const pLen = pTitle.length;
+    const buckets = [];
+    if (pYear > 0) {
+      for (const year of [pYear - 1, pYear, pYear + 1]) {
+        const list = index.titleByYear.get(year);
         if (list) buckets.push(list);
       }
-      if (!buckets.length) return { level: 'missing' };
+    }
+    if (pAuthor) {
+      const list = index.titleByAuthor.get(pAuthor);
+      if (list) buckets.push(list);
+    }
+    if (!buckets.length) return { level: 'missing' };
 
-      let pCodes = null;
-      let exact = null;   // sim ≥ 0.97 的候选，取 order 最小者
-      let best = null;    // 0.88 ≤ sim < 0.97 的最高分，平分取 order 最小者
-      for (const list of buckets) {
-        for (const entry of list) {
-          if ((Math.min(pLen, entry.len) * 100) / (pLen + entry.len) < 44) continue;
-          let sim;
-          if (pTitle === entry.norm) {
-            sim = 1;
+    let pCodes = null;
+    let exact = null;   // sim ≥ 0.97 的候选，取 order 最小者
+    let best = null;    // 0.88 ≤ sim < 0.97 的最高分，平分取 order 最小者
+    for (const list of buckets) {
+      for (const entry of list) {
+        if ((Math.min(pLen, entry.len) * 100) / (pLen + entry.len) < 44) continue;
+        let sim;
+        if (pTitle === entry.norm) {
+          sim = 1;
+        }
+        else {
+          if (!pCodes) pCodes = this._bigramCodes(pTitle);
+          const codes = entry.codes || (entry.codes = this._bigramCodes(entry.norm));
+          // 内联 _sortedDice：候选枚举是 3.5M 量级，函数调用与属性读取的开销
+          // 跟双指针本身同量级，摊平后主线程耗时还能再少一截。
+          let i = 0, j = 0, shared = 0;
+          const al = pCodes.length, bl = codes.length;
+          while (i < al && j < bl) {
+            const x = pCodes[i], y = codes[j];
+            if (x === y) { shared++; i++; j++; }
+            else if (x < y) i++;
+            else j++;
           }
-          else {
-            if (!pCodes) pCodes = this._bigramCodes(pTitle);
-            const codes = entry.codes || (entry.codes = this._bigramCodes(entry.norm));
-            // 内联 _sortedDice：候选枚举是 3.5M 量级，函数调用与属性读取的开销
-            // 跟双指针本身同量级，摊平后主线程耗时还能再少一截。
-            let i = 0, j = 0, shared = 0;
-            const al = pCodes.length, bl = codes.length;
-            while (i < al && j < bl) {
-              const x = pCodes[i], y = codes[j];
-              if (x === y) { shared++; i++; j++; }
-              else if (x < y) i++;
-              else j++;
-            }
-            const denom = al + bl;
-            sim = (2 * shared) / (denom > 1 ? denom : 1);
-          }
-          if (sim < 0.88) continue;
-          if (sim >= 0.97) {
-            if (!exact || entry.order < exact.order) exact = { entry, score: sim, order: entry.order };
-          }
-          else if (!best || sim > best.score || (sim === best.score && entry.order < best.order)) {
-            best = { entry, score: sim, order: entry.order };
-          }
+          const denom = al + bl;
+          sim = (2 * shared) / (denom > 1 ? denom : 1);
+        }
+        if (sim < 0.88) continue;
+        if (sim >= 0.97) {
+          if (!exact || entry.order < exact.order) exact = { entry, score: sim, order: entry.order };
+        }
+        else if (!best || sim > best.score || (sim === best.score && entry.order < best.order)) {
+          best = { entry, score: sim, order: entry.order };
         }
       }
-      if (exact) {
-        return {
-          level: 'matched',
-          item: exact.entry.item,
-          reason: 'title+author/year',
-          score: exact.score
-        };
-      }
-      if (best) {
-        return {
-          level: 'ambiguous',
-          item: best.entry.item,
-          reason: 'fuzzy title',
-          score: best.score
-        };
-      }
-      return { level: 'missing' };
     }
+    if (exact) {
+      return {
+        level: 'matched',
+        item: exact.entry.item,
+        reason: 'title+author/year',
+        score: exact.score
+      };
+    }
+    if (best) {
+      return {
+        level: 'ambiguous',
+        item: best.entry.item,
+        reason: 'fuzzy title',
+        score: best.score
+      };
+    }
+    return { level: 'missing' };
+  },
 
-    // 没有预计算表时（手工构造的 index、单测）退回逐条现取，行为与旧实现一致
+  /** 没有预计算表时（手工构造的 index、单测）退回逐条现取，行为与旧实现一致 */
+  _matchByTitleScan(pTitle, pAuthor, pYear, index) {
+    const pLen = pTitle.length;
     const entries = index.titleEntries || (index.items || []).map(item => {
       const norm = this.normalizeTitle(item.getField('title'));
       return {
