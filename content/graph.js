@@ -1348,96 +1348,164 @@ var ZoteroGraphUI = {
       this.state.arrows = null;
     }
     else {
-      // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
-      // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
-      // 每帧只有 2–3 次 d 写入，配色/虚线/非缩放描边仍由同一批 CSS 类决定。
-      //
-      // 总览多了两种边：库内引用（有方向，暖色实线）与共被引（虚线）。耦合沿用原来的
-      // 相似边图层。种子视图的图层与配色一个不改。
-      const seedEdges = layout.edges.filter(edge => edge.kind === 'seed');
-      const citeEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cite') : [];
-      const coEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cocitation') : [];
-      const simEdges = layout.edges.filter(edge => (isOverview
-        ? edge.kind === 'coupling'
-        : edge.kind !== 'seed'));
-      const edgeLayers = {
-        sim: svgEl('path', {
-          class: 'zg-edge',
-          fill: 'none',
-          stroke: this.themeVar('--zg-edge', '#b3aa97'),
-          'stroke-width': '1.5',
-          'stroke-opacity': '0.7'
-        }),
-        seed: svgEl('path', {
-          class: 'zg-edge seed',
-          fill: 'none',
-          stroke: this.themeVar('--zg-edge-seed', '#b5822b'),
-          'stroke-width': '2',
-          'stroke-opacity': '0.9'
-        }),
-        // 选中路径的高亮单独一层：原来的做法是给每条边加 .path 类，批量绘制后
-        // 用覆盖层画同一批线段，视觉与"每边加类"完全等价
-        highlight: svgEl('path', {
-          class: 'zg-edge path',
-          fill: 'none',
-          'stroke-width': '3',
-          'stroke-opacity': '1'
-        })
-      };
-      if (isOverview) {
-        edgeLayers.cite = svgEl('path', {
-          class: 'zg-edge cite',
-          fill: 'none',
-          stroke: this.themeVar('--zg-edge-cite', '#a94a26'),
-          'stroke-width': '2',
-          'stroke-opacity': '0.85'
-        });
-        edgeLayers.co = svgEl('path', {
-          class: 'zg-edge cocitation',
-          fill: 'none',
-          stroke: this.themeVar('--zg-edge-co', '#6f5b86'),
-          'stroke-width': '1.3',
-          'stroke-opacity': '0.55'
-        });
-      }
-      viewport.appendChild(edgeLayers.sim);
-      if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
-      viewport.appendChild(edgeLayers.seed);
-      if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
-      viewport.appendChild(edgeLayers.highlight);
-      // 大图：抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
-      // 几何不能在这里烘焙：render 刚建好布局时节点还在螺旋初值上，之后物理会把它们搬走；
-      // 烘焙下来缩放时就会在画布角上出现一簇和任何节点都不相连的“幽灵边”。
-      // 这里只留抽样表，开 LOD 与布局推进时由 paintPreviewEdges() 按当前坐标重算。
-      const allEdges = layout.edges || [];
-      let previewEdges = null;
-      if (!isOverview && allEdges.length > ZoteroGraphEdgeLodMax) {
-        const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
-        const sample = [];
-        for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
-        const preview = svgEl('path', {
-          class: 'zg-edge-preview',
-          fill: 'none',
-          stroke: this.themeVar('--zg-edge', '#b3aa97'),
-          'stroke-width': '1.4',
-          'stroke-opacity': '0.6'
-        });
-        viewport.appendChild(preview);
-        edgeLayers.preview = preview;
-        previewEdges = sample;
-      }
-      this.state.painter = {
-        layers: edgeLayers,
-        simEdges,
-        seedEdges,
-        citeEdges,
-        coEdges,
-        previewEdges,
-        pathEdges: []
-      };
+      this.buildEdgeLayers(layout, isOverview);
     }
 
-    const nodeElements = layout.nodes.map(node => {
+    this.buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed });
+
+    if (!chartMode) {
+      // 方向箭头单独一层，挂在节点之后：只在选中某个节点时为它的边画。
+      // 全局给每条边画箭头 = 300 个图元 + 满屏尖角，方向信息反而看不清；
+      // 「顺着某篇看谁引了谁」才是需要方向的时刻。
+      this.state.arrows = svgEl('g', { class: 'zg-arrows' });
+      viewport.appendChild(this.state.arrows);
+    }
+
+    if (chartMode) this.paintTimelineChart(layout);
+    this.applyLegend(layout);
+
+    if (this.state.timer) cancelAnimationFrame(this.state.timer);
+    this.state.timer = null;
+    this.state.layoutTick = null;
+    // 新画布 = 新节点元素：旧的标签落盘记录作废，下一帧视图提交必须重写一次标签
+    this.state.appliedLabelK = null;
+    if (this.state.labelTimer) { clearTimeout(this.state.labelTimer); this.state.labelTimer = null; }
+
+    if (layout.deterministic) {
+      // 闭式解没有收敛过程：一次画完，直接铺满视图。
+      // 绝不能进 rAF 循环 —— 那就等于在确定性布局里偷偷继续跑力导向。
+      this.paintLayout(true);
+      this.state.pendingFit = false;
+      this.fitView();
+    }
+    else {
+      this.startForceLoop(layout);
+      this.resetView();
+    }
+    if (this.state.selectedId && graph.nodes.some(n => n.id === this.state.selectedId)) {
+      this.selectNode(this.state.selectedId);
+    }
+    else if (this.state.scope === 'overview') {
+      // 总览没有起点，自动选数组第一个节点等于随机选中一篇；不预选，详情栏给引导语
+      this.state.selectedId = null;
+      this.showEmptyDetail('点击节点查看详情与关联路径。');
+      this.updateActionButtons(null);
+    }
+    else if (graph.nodes.length) {
+      this.selectNode(graph.nodes[0].id);
+    }
+    else {
+      // 筛选后一个节点都不剩：清掉选中态，详情栏给空态，操作按钮回禁用，
+      // 不能让「打开 / 导入 / 导出」对着上一张图继续生效
+      this.state.selectedId = null;
+      this.showEmptyDetail('当前筛选条件下没有符合条件的节点。');
+      this.updateActionButtons(null);
+    }
+  },
+
+  /**
+   * 建边图层：按类别各一条 <path>（相似/种子/高亮，总览再加引用与共被引），
+   * 挂到 viewport 并登记到 state.painter。大图另建抽样预览边层（只存抽样表，
+   * 几何由 paintPreviewEdges() 按节点当前坐标算，不在这里烘焙）。
+   */
+  buildEdgeLayers(layout, isOverview) {
+    const viewport = this.state.viewport;
+    // 边不再一条一个 <line>：300 节点是 1159 条边，每帧 4600 次属性写入 + 1159 个图元
+    // 重绘，实测 62ms/帧（bench/COMPARISON.md）。改成按类别各画一条 <path>：
+    // 每帧只有 2–3 次 d 写入，配色/虚线/非缩放描边仍由同一批 CSS 类决定。
+    //
+    // 总览多了两种边：库内引用（有方向，暖色实线）与共被引（虚线）。耦合沿用原来的
+    // 相似边图层。种子视图的图层与配色一个不改。
+    const seedEdges = layout.edges.filter(edge => edge.kind === 'seed');
+    const citeEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cite') : [];
+    const coEdges = isOverview ? layout.edges.filter(edge => edge.kind === 'cocitation') : [];
+    const simEdges = layout.edges.filter(edge => (isOverview
+      ? edge.kind === 'coupling'
+      : edge.kind !== 'seed'));
+    const edgeLayers = {
+      sim: svgEl('path', {
+        class: 'zg-edge',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge', '#b3aa97'),
+        'stroke-width': '1.5',
+        'stroke-opacity': '0.7'
+      }),
+      seed: svgEl('path', {
+        class: 'zg-edge seed',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge-seed', '#b5822b'),
+        'stroke-width': '2',
+        'stroke-opacity': '0.9'
+      }),
+      // 选中路径的高亮单独一层：原来的做法是给每条边加 .path 类，批量绘制后
+      // 用覆盖层画同一批线段，视觉与"每边加类"完全等价
+      highlight: svgEl('path', {
+        class: 'zg-edge path',
+        fill: 'none',
+        'stroke-width': '3',
+        'stroke-opacity': '1'
+      })
+    };
+    if (isOverview) {
+      edgeLayers.cite = svgEl('path', {
+        class: 'zg-edge cite',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge-cite', '#a94a26'),
+        'stroke-width': '2',
+        'stroke-opacity': '0.85'
+      });
+      edgeLayers.co = svgEl('path', {
+        class: 'zg-edge cocitation',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge-co', '#6f5b86'),
+        'stroke-width': '1.3',
+        'stroke-opacity': '0.55'
+      });
+    }
+    viewport.appendChild(edgeLayers.sim);
+    if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
+    viewport.appendChild(edgeLayers.seed);
+    if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
+    viewport.appendChild(edgeLayers.highlight);
+    // 大图：抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
+    // 几何不能在这里烘焙：render 刚建好布局时节点还在螺旋初值上，之后物理会把它们搬走；
+    // 烘焙下来缩放时就会在画布角上出现一簇和任何节点都不相连的“幽灵边”。
+    // 这里只留抽样表，开 LOD 与布局推进时由 paintPreviewEdges() 按当前坐标重算。
+    const allEdges = layout.edges || [];
+    let previewEdges = null;
+    if (!isOverview && allEdges.length > ZoteroGraphEdgeLodMax) {
+      const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
+      const sample = [];
+      for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
+      const preview = svgEl('path', {
+        class: 'zg-edge-preview',
+        fill: 'none',
+        stroke: this.themeVar('--zg-edge', '#b3aa97'),
+        'stroke-width': '1.4',
+        'stroke-opacity': '0.6'
+      });
+      viewport.appendChild(preview);
+      edgeLayers.preview = preview;
+      previewEdges = sample;
+    }
+    this.state.painter = {
+      layers: edgeLayers,
+      simEdges,
+      seedEdges,
+      citeEdges,
+      coEdges,
+      previewEdges,
+      pathEdges: []
+    };
+  },
+
+  /**
+   * 建节点元素组（圆点、标签、悬停提示与点击事件）并挂到 viewport。
+   * 时间轴与普通节点共用同一套圆点/提示口径，只在半径来源与标签元素上有差异。
+   */
+  buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed }) {
+    const viewport = this.state.viewport;
+    return layout.nodes.map(node => {
       const level = node.local ? node.local.level : 'missing';
       const group = svgEl('g', {
         class: 'zg-node ' + level
@@ -1503,110 +1571,68 @@ var ZoteroGraphUI = {
       if (node.source) node.source.element = group;
       return group;
     });
+  },
 
-    if (!chartMode) {
-      // 方向箭头单独一层，挂在节点之后：只在选中某个节点时为它的边画。
-      // 全局给每条边画箭头 = 300 个图元 + 满屏尖角，方向信息反而看不清；
-      // 「顺着某篇看谁引了谁」才是需要方向的时刻。
-      this.state.arrows = svgEl('g', { class: 'zg-arrows' });
-      viewport.appendChild(this.state.arrows);
-    }
-
-    if (chartMode) this.paintTimelineChart(layout);
-    this.applyLegend(layout);
-
-    if (this.state.timer) cancelAnimationFrame(this.state.timer);
-    this.state.timer = null;
-    this.state.layoutTick = null;
-    // 新画布 = 新节点元素：旧的标签落盘记录作废，下一帧视图提交必须重写一次标签
-    this.state.appliedLabelK = null;
-    if (this.state.labelTimer) { clearTimeout(this.state.labelTimer); this.state.labelTimer = null; }
-
-    if (layout.deterministic) {
-      // 闭式解没有收敛过程：一次画完，直接铺满视图。
-      // 绝不能进 rAF 循环 —— 那就等于在确定性布局里偷偷继续跑力导向。
-      this.paintLayout(true);
-      this.state.pendingFit = false;
-      this.fitView();
-    }
-    else {
-      const startedAt = Date.now();
-      let frames = 0;
-      // 总览的力导向有墙钟预算（默认 3s）：alpha 从 1 衰到 0.02 恒定 277 轮，
-      // 500 节点实测 11s 才停（bench/run-overview.mjs）。与其让画面抖十秒，
-      // 不如在预算处停住并在面板上写明「没收敛」——不假装已经排好了。
-      // 种子视图预算是 0，走原来的收敛判定，一个字节都不变。
-      const budgetMs = this.state.scope === 'overview'
-        ? prefNum('overviewForceBudgetMs', 3000)
-        : 0;
-      let cutByBudget = false;
-      const tick = () => {
-        this.state.timer = null;
-        frames++;
-        // 拖节点时邻居要实时响应，力循环不能停
-        layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
-        // 每帧迭代数有上限（2–5 轮），再叠加 8ms 时间预算防止单帧卡死；
-        // 超预算只影响帧被拆成几段，总步进序列不变，收敛结果仍是确定的。
-        const step = ZoteroGraphForce.tick(
-          layout,
-          this.iterationsPerFrame(layout),
-          prefNum('layoutFrameBudgetMs', 8)
-        );
-        // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
-        this.paintLayout(step.moved > 0 || layout.dragging);
-        const converged = ZoteroGraphForce.shouldStop(layout);
-        if (!converged && !layout.dragging && budgetMs > 0
-          && (Date.now() - startedAt) > budgetMs) {
-          cutByBudget = true;
-        }
-        // 拖拽时不再强制续帧：按住不动会靠 quiet 判据停住调度（不空转）；
-        // 指针再动时 wakeNodeDrag() 会重新拉起 tick。
-        if (!converged && !cutByBudget) {
-          this.state.timer = requestAnimationFrame(tick);
-          return;
-        }
-        const elapsed = Date.now() - startedAt;
-        Zotero.debug('Zotero Graph Links UI: layout '
-          + (cutByBudget ? 'cut by budget' : 'converged') + ' in ' + elapsed
-          + 'ms, frames=' + frames + ', iterations=' + layout.iterations
-          + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
-        if (cutByBudget) {
-          this.appendOverviewLine(this.textf('zg-overview-force-budget', {
-            ms: elapsed,
-            iterations: layout.iterations
-          }), 'zg-overview-warn');
-        }
-        // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
-        // 用户在布局过程中自己缩放过就不动它。
-        if (this.state.pendingFit) {
-          this.state.pendingFit = false;
-          this.fitView();
-        }
-      };
-      this.state.layoutTick = tick;
-      tick();
-
-      this.resetView();
-    }
-    if (this.state.selectedId && graph.nodes.some(n => n.id === this.state.selectedId)) {
-      this.selectNode(this.state.selectedId);
-    }
-    else if (this.state.scope === 'overview') {
-      // 总览没有起点，自动选数组第一个节点等于随机选中一篇；不预选，详情栏给引导语
-      this.state.selectedId = null;
-      this.showEmptyDetail('点击节点查看详情与关联路径。');
-      this.updateActionButtons(null);
-    }
-    else if (graph.nodes.length) {
-      this.selectNode(graph.nodes[0].id);
-    }
-    else {
-      // 筛选后一个节点都不剩：清掉选中态，详情栏给空态，操作按钮回禁用，
-      // 不能让「打开 / 导入 / 导出」对着上一张图继续生效
-      this.state.selectedId = null;
-      this.showEmptyDetail('当前筛选条件下没有符合条件的节点。');
-      this.updateActionButtons(null);
-    }
+  /**
+   * 力导向的 rAF 循环：每帧步进并刷新布局，收敛或超出总览墙钟预算后收尾。
+   * 确定性布局不进这里：闭式解一次画完，不偷偷续跑力导向。
+   */
+  startForceLoop(layout) {
+    const startedAt = Date.now();
+    let frames = 0;
+    // 总览的力导向有墙钟预算（默认 3s）：alpha 从 1 衰到 0.02 恒定 277 轮，
+    // 500 节点实测 11s 才停（bench/run-overview.mjs）。与其让画面抖十秒，
+    // 不如在预算处停住并在面板上写明「没收敛」——不假装已经排好了。
+    // 种子视图预算是 0，走原来的收敛判定，一个字节都不变。
+    const budgetMs = this.state.scope === 'overview'
+      ? prefNum('overviewForceBudgetMs', 3000)
+      : 0;
+    let cutByBudget = false;
+    const tick = () => {
+      this.state.timer = null;
+      frames++;
+      // 拖节点时邻居要实时响应，力循环不能停
+      layout.dragging = !!(this.state.drag && this.state.drag.type === 'node');
+      // 每帧迭代数有上限（2–5 轮），再叠加 8ms 时间预算防止单帧卡死；
+      // 超预算只影响帧被拆成几段，总步进序列不变，收敛结果仍是确定的。
+      const step = ZoteroGraphForce.tick(
+        layout,
+        this.iterationsPerFrame(layout),
+        prefNum('layoutFrameBudgetMs', 8)
+      );
+      // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
+      this.paintLayout(step.moved > 0 || layout.dragging);
+      const converged = ZoteroGraphForce.shouldStop(layout);
+      if (!converged && !layout.dragging && budgetMs > 0
+        && (Date.now() - startedAt) > budgetMs) {
+        cutByBudget = true;
+      }
+      // 拖拽时不再强制续帧：按住不动会靠 quiet 判据停住调度（不空转）；
+      // 指针再动时 wakeNodeDrag() 会重新拉起 tick。
+      if (!converged && !cutByBudget) {
+        this.state.timer = requestAnimationFrame(tick);
+        return;
+      }
+      const elapsed = Date.now() - startedAt;
+      Zotero.debug('Zotero Graph Links UI: layout '
+        + (cutByBudget ? 'cut by budget' : 'converged') + ' in ' + elapsed
+        + 'ms, frames=' + frames + ', iterations=' + layout.iterations
+        + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
+      if (cutByBudget) {
+        this.appendOverviewLine(this.textf('zg-overview-force-budget', {
+          ms: elapsed,
+          iterations: layout.iterations
+        }), 'zg-overview-warn');
+      }
+      // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
+      // 用户在布局过程中自己缩放过就不动它。
+      if (this.state.pendingFit) {
+        this.state.pendingFit = false;
+        this.fitView();
+      }
+    };
+    this.state.layoutTick = tick;
+    tick();
   },
 
   showEmptyDetail(message) {
