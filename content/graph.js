@@ -2551,126 +2551,133 @@ var ZoteroGraphUI = {
     this.state.eventsBound = true;
 
     const UI = this;
-    svg.addEventListener('mousedown', function (evt) {
-      if (evt.button !== 0) return;
-      UI.cancelAutoFit();
-      const p = UI.svgPoint(evt);
-      // 时间轴图是统计图：点的位置编码年份，拖点会破坏「横向=时间」；所以整张图
-      // （含点上）拖拽都当平移，单击仍走 click 选中，双击仍打开条目
-      const chart = !!(UI.state.layout && UI.state.layout.mode === 'timeline');
-      const node = chart ? null : UI.nodeAtSvgPoint(p);
-      UI.state.drag = node
-        ? { type: 'node', node, start: p, moved: false }
-        : { type: 'pan', start: p, moved: false };
-      svg.classList.add('zg-panning');
-      // 按住节点即刻进入抓取态（提到最上层 + 光标反馈）；按住不动本身不启动物理
-      if (node) UI.beginNodeDrag(node);
-    }, true);
+    svg.addEventListener('mousedown', function (evt) { UI.beginCanvasDrag(evt); }, true);
+    window.addEventListener('mousemove', function (evt) { UI.onCanvasPointerMove(evt); }, true);
+    window.addEventListener('mouseup', function () { UI.onCanvasPointerUp(); }, true);
+    svg.addEventListener('wheel', function (evt) { UI.onCanvasWheel(evt); }, { passive: false });
+    window.addEventListener('keydown', function (evt) { UI.onGraphKeyDown(evt); }, true);
+  },
 
-    window.addEventListener('mousemove', function (evt) {
-      const drag = UI.state.drag;
-      if (!drag) return;
-      const p = UI.svgPoint(evt);
-      const dx = p.x - drag.start.x;
-      const dy = p.y - drag.start.y;
-      if (Math.hypot(dx, dy) > 3) {
-        // 真拖起来了才切边 LOD：单击选中不该白白多付一次全量边重绘
-        if (!drag.moved) { drag.moved = true; UI.setEdgeLod(true); }
-      }
-      if (drag.type === 'pan') {
-        UI.pan(dx, dy);
-        drag.start = p;
-      }
-      else if (drag.type === 'node') {
-        const v = UI.state.view;
-        UI.moveNode(drag.node, (p.x - v.x) / v.k, (p.y - v.y) / v.k);
-      }
-    }, true);
+  /** 画布按下：左键起手。时间轴只平移（点的位置是年份编码）；按住节点进入抓取态 */
+  beginCanvasDrag(evt) {
+    if (evt.button !== 0) return;
+    this.cancelAutoFit();
+    const p = this.svgPoint(evt);
+    const chart = !!(this.state.layout && this.state.layout.mode === 'timeline');
+    const node = chart ? null : this.nodeAtSvgPoint(p);
+    this.state.drag = node
+      ? { type: 'node', node, start: p, moved: false }
+      : { type: 'pan', start: p, moved: false };
+    document.getElementById('graph').classList.add('zg-panning');
+    // 按住节点即刻进入抓取态（提到最上层 + 光标反馈）；按住不动本身不启动物理
+    if (node) this.beginNodeDrag(node);
+  },
 
-    window.addEventListener('mouseup', function () {
-      const drag = UI.state.drag;
-      UI.state.drag = null;
-      svg.classList.remove('zg-panning');
-      // 滚轮手势还没停就交给 zoomTimer 收尾，别提前把全量边放出来
-      if (drag && drag.moved && !UI.state.zooming) UI.setEdgeLod(false);
-      if (drag && drag.moved) {
-        UI.state.suppressClick = true;
-        setTimeout(function () { UI.state.suppressClick = false; }, 0);
-      }
-      if (drag && drag.type === 'node') {
-        UI.endNodeDrag(drag.node);
-        UI.state.suppressClick = true;
-        setTimeout(function () { UI.state.suppressClick = false; }, 0);
-        if (drag.moved) {
-          // 松手解除临时固定并轻度加热：拖过的节点回到力布局里继续受力，
-          // 再拖别的节点时它会跟着响应，而不是停在落点不动
-          UI.releaseNodePin(drag.node);
-          UI.finishNodeDrag();
-          UI.reheat(0.25);
-        }
-        else {
-          UI.finishNodeDrag();
-          UI.selectNode(drag.node.id);
-        }
-      }
-    }, true);
+  /** 指针移动：真拖过 3px 才切边 LOD；平移跟手、拖节点写临时坐标 */
+  onCanvasPointerMove(evt) {
+    const drag = this.state.drag;
+    if (!drag) return;
+    const p = this.svgPoint(evt);
+    const dx = p.x - drag.start.x;
+    const dy = p.y - drag.start.y;
+    if (Math.hypot(dx, dy) > 3) {
+      // 真拖起来了才切边 LOD：单击选中不该白白多付一次全量边重绘
+      if (!drag.moved) { drag.moved = true; this.setEdgeLod(true); }
+    }
+    if (drag.type === 'pan') {
+      this.pan(dx, dy);
+      drag.start = p;
+    }
+    else if (drag.type === 'node') {
+      const v = this.state.view;
+      this.moveNode(drag.node, (p.x - v.x) / v.k, (p.y - v.y) / v.k);
+    }
+  },
 
-    svg.addEventListener('wheel', function (evt) {
+  /** 松手：拖过的节点解除临时固定、回到力布局；未拖动的节点按单击选中处理 */
+  onCanvasPointerUp() {
+    const drag = this.state.drag;
+    this.state.drag = null;
+    document.getElementById('graph').classList.remove('zg-panning');
+    // 滚轮手势还没停就交给 zoomTimer 收尾，别提前把全量边放出来
+    if (drag && drag.moved && !this.state.zooming) this.setEdgeLod(false);
+    if (drag && drag.moved) {
+      this.state.suppressClick = true;
+      setTimeout(() => { this.state.suppressClick = false; }, 0);
+    }
+    if (!drag || drag.type !== 'node') return;
+    this.endNodeDrag(drag.node);
+    this.state.suppressClick = true;
+    setTimeout(() => { this.state.suppressClick = false; }, 0);
+    if (drag.moved) {
+      // 松手解除临时固定并轻度加热：拖过的节点回到力布局里继续受力，
+      // 再拖别的节点时它会跟着响应，而不是停在落点不动
+      this.releaseNodePin(drag.node);
+      this.finishNodeDrag();
+      this.reheat(0.25);
+    }
+    else {
+      this.finishNodeDrag();
+      this.selectNode(drag.node.id);
+    }
+  },
+
+  /** 滚轮缩放：连续手势期间开 LOD 与标签节流，停手 160ms 后把最终 k 精确落盘一次 */
+  onCanvasWheel(evt) {
+    evt.preventDefault();
+    this.cancelAutoFit();
+    const p = this.svgPoint(evt);
+    this.state.zooming = true;
+    this.setEdgeLod(true);
+    if (this.state.zoomTimer) clearTimeout(this.state.zoomTimer);
+    this.state.zoomTimer = setTimeout(() => {
+      this.state.zoomTimer = null;
+      this.state.zooming = false;
+      this.applyLabelScale(this.state.view.k);
+      if (!this.state.drag) this.setEdgeLod(false);
+    }, 160);
+    this.zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
+  },
+
+  /** 键盘快捷键：缩放/适应/重排/Tab 轮选/方向键平移（Shift+方向键移动选中节点） */
+  onGraphKeyDown(evt) {
+    const tag = (evt.target && evt.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    const key = evt.key;
+    if (key === '+' || key === '=') { this.cancelAutoFit(); this.zoomCenter(1.2); evt.preventDefault(); }
+    else if (key === '-' || key === '_') { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); evt.preventDefault(); }
+    else if (key === '0') { this.cancelAutoFit(); this.resetView(); evt.preventDefault(); }
+    else if (key === 'f' || key === 'F') { this.cancelAutoFit(); this.fitView(); evt.preventDefault(); }
+    else if (key === 'r' || key === 'R') { this.relayout(); evt.preventDefault(); }
+    else if (key === 'Tab') {
+      const nodes = this.state.layout ? this.state.layout.nodes : [];
+      if (!nodes.length) return;
       evt.preventDefault();
-      UI.cancelAutoFit();
-      const p = UI.svgPoint(evt);
-      // 连续缩放手势：标签/描边在手势期间节流，停下 160ms 后把最终 k 精确落盘一次
-      UI.state.zooming = true;
-      UI.setEdgeLod(true);
-      if (UI.state.zoomTimer) clearTimeout(UI.state.zoomTimer);
-      UI.state.zoomTimer = setTimeout(function () {
-        UI.state.zoomTimer = null;
-        UI.state.zooming = false;
-        UI.applyLabelScale(UI.state.view.k);
-        if (!UI.state.drag) UI.setEdgeLod(false);
-      }, 160);
-      UI.zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
-    }, { passive: false });
-
-    window.addEventListener('keydown', function (evt) {
-      const tag = (evt.target && evt.target.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      const key = evt.key;
-      if (key === '+' || key === '=') { UI.cancelAutoFit(); UI.zoomCenter(1.2); evt.preventDefault(); }
-      else if (key === '-' || key === '_') { UI.cancelAutoFit(); UI.zoomCenter(1 / 1.2); evt.preventDefault(); }
-      else if (key === '0') { UI.cancelAutoFit(); UI.resetView(); evt.preventDefault(); }
-      else if (key === 'f' || key === 'F') { UI.cancelAutoFit(); UI.fitView(); evt.preventDefault(); }
-      else if (key === 'r' || key === 'R') { UI.relayout(); evt.preventDefault(); }
-      else if (key === 'Tab') {
-        const nodes = UI.state.layout ? UI.state.layout.nodes : [];
-        if (!nodes.length) return;
-        evt.preventDefault();
-        let idx = nodes.findIndex(n => n.id === UI.state.selectedId);
-        idx = (idx + (evt.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
-        UI.selectNode(nodes[idx].id);
-        const n = nodes[idx], v = UI.state.view;
-        UI.setView(400 - n.x * v.k, 300 - n.y * v.k, v.k);
-      }
-      else if (key.indexOf('Arrow') === 0) {
-        evt.preventDefault();
-        const step = 24;
-        const d = {
-          ArrowLeft: [-step, 0], ArrowRight: [step, 0],
-          ArrowUp: [0, -step], ArrowDown: [0, step]
-        }[key];
-        if (evt.shiftKey && UI.state.selectedId && UI.state.layout
-          && UI.state.layout.mode !== 'timeline') {
-          const n = UI.state.layout.nodes.find(x => x.id === UI.state.selectedId);
-          const v = UI.state.view;
-          if (n) {
-            UI.moveNode(n, n.x + d[0] / v.k, n.y + d[1] / v.k);
-            UI.releaseNodePin(n);
-            UI.reheat(0.25);
-          }
+      let idx = nodes.findIndex(n => n.id === this.state.selectedId);
+      idx = (idx + (evt.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
+      this.selectNode(nodes[idx].id);
+      const n = nodes[idx], v = this.state.view;
+      this.setView(400 - n.x * v.k, 300 - n.y * v.k, v.k);
+    }
+    else if (key.indexOf('Arrow') === 0) {
+      evt.preventDefault();
+      const step = 24;
+      const d = {
+        ArrowLeft: [-step, 0], ArrowRight: [step, 0],
+        ArrowUp: [0, -step], ArrowDown: [0, step]
+      }[key];
+      if (evt.shiftKey && this.state.selectedId && this.state.layout
+        && this.state.layout.mode !== 'timeline') {
+        const n = this.state.layout.nodes.find(x => x.id === this.state.selectedId);
+        const v = this.state.view;
+        if (n) {
+          this.moveNode(n, n.x + d[0] / v.k, n.y + d[1] / v.k);
+          this.releaseNodePin(n);
+          this.reheat(0.25);
         }
-        else UI.pan(d[0], d[1]);
       }
-    }, true);
+      else this.pan(d[0], d[1]);
+    }
   },
 
   selectNode(id) {
