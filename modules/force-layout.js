@@ -35,9 +35,18 @@ var ZoteroGraphForce = {
     // 按住不动（这一帧没有 wakeDrag 脉冲）时每 tick 额外乘这个系数：约 5 轮就从低档
     // 落到 alphaMin 并停住调度；指针一动会立刻重新唤醒到 dragAlphaFloor。
     dragIdleDecay: 0.8,
-    // 节点与模型框的最小间距
+    // 节点内容与模型框的最小间距（圆心还会再按节点半径/标签占位内缩，见 nodeExtents）
     marginX: 40,
     marginY: 30,
+    // 边界夹取把节点半径、描边和标签占位也算进去（只夹圆心会让圆/文字伸出模型框）。
+    // 标签尺寸按 content/graph.js#nodeLabel 的显示口径估算（截 20 字符、11px、居中写在圆下方）；
+    // 布局模块不读 DOM，估算宁可略宽，不漏出边界。
+    labelMaxChars: 20,
+    labelAsciiWidth: 6.2,
+    labelWideWidth: 11,
+    labelOffset: 14,
+    labelDescender: 3,
+    strokePad: 2,
     // 连续几轮最大位移小于亚像素阈值就认为收敛
     quietMove: 0.25,
     quietRounds: 3,
@@ -158,6 +167,8 @@ var ZoteroGraphForce = {
     });
     const byID = new Map(nodes.map(node => [node.id, node]));
     const edges = [];
+    // 每个节点的边界占位只算一次（标签/半径不随物理步进变化）
+    const extents = nodes.map(node => this.nodeExtents(node, cfg));
     const links = [];
     for (const edge of (spec.edges || [])) {
       const a = byID.get(edge.source);
@@ -191,6 +202,7 @@ var ZoteroGraphForce = {
       scale,
       params,
       config: cfg,
+      _extents: extents,
       algorithm,
       quiet: 0,
       iterations: 0,
@@ -256,6 +268,40 @@ var ZoteroGraphForce = {
       if (Number.isFinite(value) && value > 0) return value;
     }
     return cfg.defaultRadius;
+  },
+
+  /** 与界面 nodeLabel 同口径的显示文本（布局不读 DOM，只按同一截断规则估宽） */
+  labelText(node, config) {
+    const cfg = config || this.DEFAULTS;
+    const title = String(node && node.title != null ? node.title : 'untitled');
+    const max = cfg.labelMaxChars;
+    const short = title.length > max ? title.slice(0, max - 1) + '…' : title;
+    return short + (node && node.relation === 'seed' ? ' [种子]' : '');
+  },
+
+  /** 估算 11px 居中标签的像素宽度：CJK/全角按 1em，其余按窄字符 */
+  labelWidth(text, config) {
+    const cfg = config || this.DEFAULTS;
+    let width = 0;
+    for (const ch of String(text || '')) {
+      width += ch.codePointAt(0) > 0x2e80 ? cfg.labelWideWidth : cfg.labelAsciiWidth;
+    }
+    return width;
+  },
+
+  /**
+   * 节点在模型坐标里的外接占位（相对圆心）：half 为左右各占多少，top/bottom 为上下。
+   * 圆半径+描边兜底，标签在圆下方居中（基线 r+14，再留 3px 下伸部）。
+   */
+  nodeExtents(node, config) {
+    const cfg = config ? Object.assign({}, this.DEFAULTS, config) : this.DEFAULTS;
+    const rawRadius = Number.isFinite(node && node.r) && node.r > 0 ? node.r : cfg.defaultRadius;
+    const r = rawRadius + cfg.strokePad;
+    const text = node && node.label != null ? String(node.label) : this.labelText(node, cfg);
+    const half = Math.max(r, this.labelWidth(text, cfg) / 2);
+    const top = r;
+    const bottom = Math.max(r, rawRadius + cfg.labelOffset + cfg.labelDescender);
+    return { half, top, bottom };
   },
 
   normalizePositions(raw) {
@@ -410,23 +456,32 @@ var ZoteroGraphForce = {
     simulation.alphaTarget(0);
     simulation.tick(1);
 
-    const minX = cfg.marginX;
-    const maxX = sim.width - cfg.marginX;
-    const minY = cfg.marginY;
-    const maxY = sim.height - cfg.marginY;
+    const extents = sim._extents;
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
       if (node.pinned) {
-        // 钉死节点全程不动（即使它被调用方放在边界外）
+        // 钉死节点全程不动（调用方负责把它们摆进模型框，如总览孤立节点椭圆带）
         node.x = node.fx;
         node.y = node.fy;
         node.vx = 0;
         node.vy = 0;
         continue;
       }
-      if (node.x < minX) { node.x = minX; if (node.vx < 0) node.vx = 0; }
+      // 边界按「节点外接占位」内缩：圆半径+描边、标签半宽/下伸都算进去，
+      // 否则夹住圆心后圆和文字仍会伸出模型框
+      const b = extents ? extents[i] : null;
+      const half = b ? b.half : 0;
+      const top = b ? b.top : 0;
+      const bottom = b ? b.bottom : 0;
+      const minX = cfg.marginX + half;
+      const maxX = sim.width - cfg.marginX - half;
+      if (minX > maxX) node.x = sim.width / 2;
+      else if (node.x < minX) { node.x = minX; if (node.vx < 0) node.vx = 0; }
       else if (node.x > maxX) { node.x = maxX; if (node.vx > 0) node.vx = 0; }
-      if (node.y < minY) { node.y = minY; if (node.vy < 0) node.vy = 0; }
+      const minY = cfg.marginY + top;
+      const maxY = sim.height - cfg.marginY - bottom;
+      if (minY > maxY) node.y = sim.height / 2;
+      else if (node.y < minY) { node.y = minY; if (node.vy < 0) node.vy = 0; }
       else if (node.y > maxY) { node.y = maxY; if (node.vy > 0) node.vy = 0; }
     }
     sim._wasDragging = !!sim.dragging;

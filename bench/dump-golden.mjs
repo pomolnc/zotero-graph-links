@@ -61,7 +61,7 @@ for (let tick = 0; tick <= 277; tick++) {
 }
 
 const payload = {
-  note: 'd3-force@3.0.1 适配层（modules/force-layout.js）的确定性轨迹；2026-12 引擎迁移后按新引擎重录（旧样本是旧 1/r² 精确斥力的轨迹）。样本数据 = bench/datasets.js makeGraph(60)',
+  note: 'd3-force@3.0.1 适配层（modules/force-layout.js）的确定性轨迹；2026-12 引擎迁移后按新引擎重录；2026-12-20 边界夹取改为计入半径/描边/标签占位后按新语义重录。样本数据 = bench/datasets.js makeGraph(60)',
   engine: Force.ENGINE,
   force: { repulsion: 2600, attraction: 0.025, linkDistance: 200 },
   width: layout.width,

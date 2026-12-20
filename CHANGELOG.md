@@ -7,6 +7,13 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 修复（2026-12-20）
+
+- **力导向边界计入半径/描边/标签 + 总览孤立节点改确定性散点**（`modules/force-layout.js`、`modules/overview.js`、`content/graph.js`）：
+  - **边界按内容占位内缩**：新增 `nodeExtents/labelWidth/labelText`（截 20 字符、种子加 ` [种子]`、11px 粗估宽、`strokePad=2`、标签下伸 `r+14+3`），`create` 缓存在 `sim._extents`；`step` 按每个节点的 `half/top/bottom` 夹取并清越界方向速度，`moveNode` 拖拽落点同步按占位夹取。圆、描边、标签不再伸出模型框。
+  - **孤立节点不再钉正圆**：`isolatedRing` 从 `(R,R)` 等角正圆改为按模型框有效区（扣掉最大占位）的 `Halton(2,3)` 低差异散点 + 节点 id 散列 ±3% 抖动，逐点再按自身占位夹取；不再缩在左上象限，也不再形成一圈。
+  - 黄金轨迹因边界语义变化重录（`tests/fixtures/force-60-t277.json`）；`npm test` **256/256**（总览孤立节点用例重写，力导向新增 2 条占位夹取回归）。真机验证：越出模型框 0 处；孤立 39 点 x 134–1959 / y 75–1513、重心 (1047,794) 近框中心；详见 `docs/specs/graph-performance.md` §16。
+
 ### 性能（2026-12-20）
 
 - **全库总览：默认隐藏无记录节点，连线改为悬停/选中才显示邻边**（`modules/overview.js`、`content/graph.js`、`content/graph.xhtml`、`locale/`）：

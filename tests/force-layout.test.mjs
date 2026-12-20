@@ -3,8 +3,8 @@
  *
  * 引擎是随包分发的 d3-force v3（modules/d3-force.bundle.js），模块本身是适配层。
  * 四层保证：
- * 1. 60 节点档 277 轮与黄金样本**逐位一致** —— 样本由 bench/dump-golden.mjs 用新引擎
- *    重录（2026-12 引擎迁移；旧样本是旧 1/r² 精确斥力的轨迹，已无约束力）。
+ * 1. 60 节点档 277 轮与黄金样本**逐位一致** —— 样本由 bench/dump-golden.mjs 重录
+ *    （2026-12 引擎迁移到 d3-force；2026-12-20 边界夹取计入半径/描边/标签占位后按新语义再录）。
  * 2. 确定性 —— 同输入两次结果完全相同，初始坐标只由索引与输入决定，d3 随机源固定为 LCG。
  * 3. 力模型要素 —— 钉死、边界、碰撞间隙、缺失端点、参数按引用生效、规模标定。
  * 4. 拖拽 —— 拖拽期间 alpha 稳态在低档，松手后归零并很快停止。
@@ -247,6 +247,74 @@ test('自由节点不越出模型边界，钉死节点即使越界也保持不�
   const pinned = sim.nodes.find(n => n.id === pinnedId);
   assert.equal(pinned.x, -50);
   assert.equal(pinned.y, -20);
+});
+
+test('边界夹取计入半径、描边与标签占位：圆和文字都不越出模型框', () => {
+  const { Force } = cached;
+  const wide = {
+    id: 'wide',
+    title: '很长的中文标题用来把节点标签撑得很宽超过半径很多很多',
+    relation: 'reference'
+  };
+  const ascii = {
+    id: 'ascii',
+    title: 'Short English Paper Title',
+    relation: 'seed'
+  };
+  const sim = Force.create({
+    nodes: [wide, ascii],
+    edges: [],
+    width: 800,
+    height: 600,
+    positions: {
+      wide: { x: -500, y: -500 },
+      ascii: { x: 5000, y: 5000 }
+    }
+  });
+  Force.tick(sim, 1);
+  const [a, b] = sim.nodes;
+  const ea = Force.nodeExtents(a, sim.config);
+  const eb = Force.nodeExtents(b, sim.config);
+  assert.ok(ea.half > 10, '长标题的半宽必须大于圆的半径/描边');
+  assert.ok(eb.half > 12, '种子标签带 [种子] 后缀也应计入半宽');
+  assert.ok(Math.abs(a.x - (Force.DEFAULTS.marginX + ea.half)) < 1e-9,
+    '左上越界节点圆心应停在 marginX + 标签半宽');
+  assert.ok(Math.abs(a.y - (Force.DEFAULTS.marginY + ea.top)) < 1e-9,
+    '上越界节点圆心应停在 marginY + 顶部占位（半径+描边）');
+  assert.ok(Math.abs(b.x - (800 - Force.DEFAULTS.marginX - eb.half)) < 1e-9,
+    '右越界节点圆心应停在 width - marginX - 标签半宽');
+  assert.ok(Math.abs(b.y - (600 - Force.DEFAULTS.marginY - eb.bottom)) < 1e-9,
+    '下越界节点圆心应停在 height - marginY - 底部占位（半径+标签下伸）');
+  // 占位换算回内容外沿，正好贴在模型框的内边距线上
+  assert.ok(Math.abs((a.x - ea.half) - Force.DEFAULTS.marginX) < 1e-9);
+  assert.ok(Math.abs((b.x + eb.half) - (800 - Force.DEFAULTS.marginX)) < 1e-9);
+  assert.ok(Math.abs((b.y + eb.bottom) - (600 - Force.DEFAULTS.marginY)) < 1e-9);
+});
+
+test('夹取后自由节点的圆和标签完整落在模型框内，且挤到边界的节点确实被按占位夹住', () => {
+  const { Force, Bench } = cached;
+  // 150 节点挤在 800×600 里，边界一定被顶到，能验证夹取真的按占位内缩而不是只看圆心
+  const graph = Bench.makeGraph(150);
+  const radii = new Map(graph.nodes.map((node, i) => [node.id, i === 0 ? 25 : 12]));
+  const sim = Force.create({ nodes: graph.nodes, edges: graph.edges, radii, width: 800, height: 600 });
+  Force.tick(sim, 300);
+  let outer = 0;
+  for (const node of sim.nodes) {
+    const e = Force.nodeExtents(node, sim.config);
+    if (Math.abs(node.x - Force.DEFAULTS.marginX - e.half) < 0.01
+      || Math.abs((800 - Force.DEFAULTS.marginX) - (node.x + e.half)) < 0.01
+      || Math.abs(node.y - Force.DEFAULTS.marginY - e.top) < 0.01
+      || Math.abs((600 - Force.DEFAULTS.marginY) - (node.y + e.bottom)) < 0.01) outer++;
+    assert.ok(node.x - e.half >= Force.DEFAULTS.marginX - 1e-6,
+      node.id + ' 的左缘越界');
+    assert.ok(node.x + e.half <= 800 - Force.DEFAULTS.marginX + 1e-6,
+      node.id + ' 的右缘（含标签）越界');
+    assert.ok(node.y - e.top >= Force.DEFAULTS.marginY - 1e-6,
+      node.id + ' 的上缘越界');
+    assert.ok(node.y + e.bottom <= 600 - Force.DEFAULTS.marginY + 1e-6,
+      node.id + ' 的下缘（含标签下伸）越界');
+  }
+  assert.ok(outer >= 1, '应有节点被按占位夹在边界上（夹取确实生效）');
 });
 
 test('连续几轮几乎不动就收敛，不必等 alpha 衰减到 0.02', () => {

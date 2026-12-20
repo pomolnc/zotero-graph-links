@@ -316,7 +316,7 @@ Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5
 2. 500 节点无头 bench 的 41.1fps 低于 300 档的 56.4fps，且低于改造后的 50.1fps（口径修正 + 机器负载 + 浏览器版本差异）；判据只要求 300 档 ≥45fps，500 档要求"能出图不崩并给数字"，已满足，但 500 档交互手感余量不大。
 3. 无头 Chromium/Edge 与 Zotero Gecko 的 SVG 写入路径不同，fps 绝对值不能直接搬到真机；真机只验证到 154 节点（真实库规模），300/500 档结论来自 bench 同一份 `content/graph.js`。
 4. d3 升级需重跑 `npm run vendor:d3` 并重录黄金样本、bench 基线与许可证文本；产物是提交在仓库里的，审计时需确认与 `package.json` 固定版本一致。
-5. 总览切回力导向时，孤立节点会被 `overview.isolatedRing` 重新钉到固定环带（坐标可超出力导向世界盒，因 pinned 跳过边界夹取）；这是 0.4.0 既有规则，本次未改，但做「切布局连续性」时需知道这一差异。
+5. 总览切回力导向时，孤立节点会被 `overview.isolatedRing` 重新钉住；2026-12-20 起改为模型框内确定性散点（§16），坐标不再越出世界盒。
 
 
 ## 11. 时间轴重设计为年表散点图（0.6.0）
@@ -488,3 +488,50 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 - 滚轮连发后无 `zg-edge-lod` 类、无 `.zg-edge-preview` 元素；`wheel` 20 连发后边保持选中焦点 68 段。
 - 覆盖状态筛选无 `unfetched` 选项，图例无 unfetched 色块。
 - 验收：`npm test` **253/253**（新增 2 条 `hideUnfetched` 用例：重算 + 截断后剔除不回填）。
+
+## 16. 边界夹取计入占位 + 孤立节点改散点（2026-12-20）
+
+### 16.1 现象与根因
+
+- 力导向边界只夹圆心（`marginX=40`、`marginY=30`），圆半径 25、描边 2px 与 11px 居中标签（20 字符可达 ~120px 半宽）
+  都会伸出模型框；整库总览 438 节点时实测右侧标签、底排标签掉出框外。
+- 孤立节点由 `isolatedRing` 钉在 `(R, R)` 圆心、`R = max(240, n·minArc/2π) + gap` 的正圆上：圆心是模型原点
+  而不是模型中心，39 个孤立节点（`R≈375.5`）整圈缩在左上象限，最左点 `x=0`（比 `marginX=40` 外 40px）、
+  最上点 `y=0`（比 `marginY=30` 外 30px），等角均分一眼就是画的圆。
+- 另：大量自由节点仍会被斥力推到边界线上（墙钟夹取是硬墙）——这是受力配平问题，本次不动物理参数，见 §16.4。
+
+### 16.2 改动
+
+- **边界按节点占位内缩**（`modules/force-layout.js`）：
+  - 新增 `labelText / labelWidth / nodeExtents(node, config)`：与 `nodeLabel` 同口径截 20 字符、种子加 ` [种子]`；
+    11px 标签按 6.2px/字符（半角）与 11px/字符（CJK/全角）估宽；`half = max(r + strokePad, labelWidth/2)`，
+    `top = r + strokePad`，`bottom = max(r + strokePad, r + 14 + 3)`。
+  - `create` 时一次算好全部节点占位缓存到 `sim._extents`；`step` 每轮对每个自由节点用各自
+    `[marginX + half, width - marginX - half] × [marginY + top, height - marginY - bottom]` 夹取并清越界方向速度；
+    框太小放不下占位时退回框中心。pinned 仍跳过（调用方负责摆进框内）。
+  - `content/graph.js#moveNode` 拖拽落点同样改按 `nodeExtents` 夹取，手动拖拽也不能把标签拖出框。
+  - 因夹取语义变化，60 节点黄金轨迹按新实现重录（`bench/dump-golden.mjs`，`tests/fixtures/force-60-t277.json`）。
+- **孤立节点改确定性散点**（`modules/overview.js#isolatedRing`，函数名保留兼容）：
+  - 取所有孤立节点占位的最大值算出模型框有效区（四周扣掉 `margin + 占位`）；
+    每点按 `Halton(i+1, 2/3)` 落在有效区，再叠加节点 id 的 FNV-1a 散列 ±3% 抖动打破网格感，最后按自身占位再夹一次。
+  - 去掉正圆/环带语义：不再有圆心 `(R,R)`、等角均分与 `gap` 半径膨胀；同输入同输出（不依赖随机）。
+  - `content/graph.js#makeLayout` 用 `ZoteroGraphForce.worldSize(N)` 得到模型框，把每个孤立节点的
+    `ZoteroGraphForce.nodeExtents` 作为 `bounds` 传入。
+- 测试：`tests/overview.test.mjs` 重写孤立节点用例（覆盖四象限铺开、径向距离从中心到边缘散开、占位不越界、同输入一致、
+  160 个密集节点仍不越界不丢失）；`tests/force-layout.test.mjs` 新增 2 条（长标题/种子标签/半径+描边+下伸的精确夹取位；
+  150 节点挤 800×600 时全员圆与标签都在框内且确有节点被按占位夹在边界）。`npm test` **256/256**。
+
+### 16.3 真机复验（Zotero 10.0.6，整库总览，力导向，`build/probe-ring-check.js`）
+
+环境：4,213 篇 → 图上 438 节点 / 2,082 边（孤立 39），模型 2161×1621，迭代 170 轮 / alpha 0.0198。
+
+| 指标 | 改前 | 改后 |
+|---|---|---:|
+| 内容越出模型框（含标签/半径） | 右侧/底部标签出框（`maxOut > 0`） | **0**（左/右/上/下四侧均 0） |
+| 39 个孤立节点分布 | 正圆 `R≈375` 全在左上象限 `[0,751]²`，左/上越出 margin | 散点铺满有效区：x 134–1959、y 75–1513（模型框 2161×1621），重心 (1047, 794) 近模型中心 (1081, 811) |
+| 孤立节点占位 | 未计入 | 按 `nodeExtents` 内缩：标签半宽 62、上/下沿均在 `[marginY, height-marginY]` 内 |
+
+- 8 次测试全部通过（见 §16.2）；真机探针结果落盘 `<ProfD>/zg-ring-check.json`。
+- **残留（本次未改物理）**：438 节点里仍有 146 处自由节点外沿贴住夹取线（左 16 / 右 45 / 上 32 / 下 53，含角点重复），
+  整库力导向图看起来仍偏「贴边」——原因是当前 1/r 斥力 × 节点数 与 `gravity/scale` 的平衡尺寸远大于 2161×1621 模型框，
+  且孤立钉死点也带 `charge` 对自由节点施加斥力。要彻底消除堆边，需要调 `chargeFactor / gravity` 或放大 `worldSize`（会改受力标定与黄金样本），另行评估。

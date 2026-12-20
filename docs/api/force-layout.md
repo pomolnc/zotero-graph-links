@@ -53,6 +53,8 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 | `effectiveParams(sim)` | 按规模标定后的实际受力（`repulsion/attraction/linkDistance/gravity/charge/distanceMax`） |
 | `syncParams(sim)` | 签名（`paramSignature`）变化才把新参数写进 d3 的 charge/link/fx/fy |
 | `syncPins(sim)` | 把 `node.pinned` 同步成 d3 认的 `fx/fy`（pinned 是唯一真相） |
+| `nodeExtents(node, config)` | 节点在模型坐标里的外接占位 `{ half, top, bottom }`（相对圆心）：`half = max(r + strokePad, 标签估算半宽)`、`top = r + strokePad`、`bottom = max(r + strokePad, r + labelOffset + labelDescender)` |
+| `labelText(node, config)` / `labelWidth(text, config)` | 标签显示文本与像素宽度估算（与界面 `nodeLabel` 同口径：截 20 字符、种子追加 ` [种子]`、CJK/全角按 11px、其余按 6.2px） |
 | `normalizePositions` / `radiusFor` / `paramSignature` / `makeRandom` / `nowMs` | 辅助函数（导出供单测） |
 
 ### `create(spec)`
@@ -78,7 +80,10 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 - 调用方每帧 `tick(layout, iterationsPerFrame, layoutFrameBudgetMs=8)`；每帧轮数 2–5（按节点数），超预算只把本帧拆成多帧、总步进序列不变。
 - 拖拽：`sim.dragging=true` 时，`step` 在 `dragPulse`（本帧调用过 `wakeDrag`）或刚进入拖拽时把 `alpha` 重置为 `dragAlphaFloor`（0.06）；按住不动的帧按 `alpha *= dragIdleDecay`（0.8）衰减，约 5 轮落到 `alphaMin` 并靠 `shouldStop` 停住 rAF。松手 `dragging=false`、`alphaTarget=0`，实测 <0.4s 静默。
 - 收敛后 `shouldStop` 为真，`content/graph.js` 不再排 rAF；`alpha<=alphaMin` 与 `quiet` 双判据。
-- 边界：每轮后非 pinned 节点夹到 `[marginX, width-marginX] × [marginY, height-marginY]` 并清越界方向速度；pinned 节点回写 `fx/fy`、速度清零，调用方显式钉在边界外（如总览孤立环带）时保持原位。
+- 边界：每轮后非 pinned 节点按**节点外接占位**夹取，清越界方向速度。圆心范围
+  `x ∈ [marginX + half, width - marginX - half]`、`y ∈ [marginY + top, height - marginY - bottom]`，
+  `half/top/bottom` 由 `nodeExtents` 在 `create` 时算好并缓存在 `sim._extents`（圆半径+`strokePad`、标签半宽与下伸都算进去）；
+  框太小放不下占位时退回框中心。pinned 节点回写 `fx/fy`、速度清零、跳过夹取——调用方必须自己把它们摆进模型框（总览孤立节点散点见 `overview.js#isolatedRing`，会按同样的占位内缩）。
 
 ## 3. 物理常数（`DEFAULTS`，0.5.0 最终值）
 
@@ -102,7 +107,11 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 | `collideStrength` | 0.5 | 碰撞强度；0.7+ 拖拽时邻居单帧位移超限，0.5 实测四档 0 重叠、最近间隙 ~5.6px |
 | `collideIterations` | 1 | 碰撞每轮迭代次数 |
 | `defaultRadius` | 10 | 无半径信息时的兜底（UI 总会传真实半径；标签不是碰撞体） |
-| `marginX` / `marginY` | 40 / 30 | 模型边界内缩 |
+| `marginX` / `marginY` | 40 / 30 | 模型边界到节点内容外沿的最小内缩（圆心再按 `nodeExtents` 内缩） |
+| `labelMaxChars` | 20 | 标签截断字符数（与 `content/graph.js#nodeLabel` 一致） |
+| `labelAsciiWidth` / `labelWideWidth` | 6.2 / 11 | 11px 标签按字符估算的宽度：半角 / CJK 与全角 |
+| `labelOffset` / `labelDescender` | 14 / 3 | 标签基线在圆心下 `r + 14`，再留 3px 下伸部 |
+| `strokePad` | 2 | 圆描边在半径外的占位余量 |
 | `frameBudgetMs` | 0 | 默认不限（由调用方传入，pref `layoutFrameBudgetMs=8`） |
 | `baseWidth` / `baseHeight` / `baseNodes` | 800 / 600 / 60 | 世界尺寸参考 |
 

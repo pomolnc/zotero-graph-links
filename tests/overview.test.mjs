@@ -261,20 +261,83 @@ test('保留节点的度数按裁剪后的图重算，不给假度数', () => {
   assert.equal(hub.degree, 2, '只留下两个邻居，度数就得是 2');
 });
 
-test('孤立节点在力导向下被钉到外圈，且同输入同输出', () => {
+test('孤立节点在模型框有效区内确定性地散开：计入占位、不越界、不再围成正圆', () => {
   const items = [];
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 39; i++) {
     items.push(makeItem({ id: 500 + i, key: 'R' + String(i).padStart(7, '0'), title: 'Ring ' + i }));
   }
   const result = build(items, {});
-  const ring = Overview.isolatedRing(result.nodes);
-  assert.equal(ring.length, 15);
-  const again = Overview.isolatedRing(result.nodes);
+  const width = 1200;
+  const height = 900;
+  const marginX = 40;
+  const marginY = 30;
+  const bounds = new Map(result.nodes.map(n => [n.id, { half: 30, top: 8, bottom: 22 }]));
+  const options = { width, height, marginX, marginY, bounds };
+  const ring = Overview.isolatedRing(result.nodes, options);
+  assert.equal(ring.length, 39);
+  const again = Overview.isolatedRing(result.nodes, options);
   assert.deepEqual(ring, again, '同一份数据两次落位必须一致');
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let sumX = 0, sumY = 0;
+  const quadrants = [0, 0, 0, 0];
+  const cx = width / 2;
+  const cy = marginY + 8 + (height - marginY * 2 - 8 - 22) / 2;
+  const rx = width / 2 - marginX - 30;
+  const ry = (height - marginY * 2 - 8 - 22) / 2;
+  const radial = [];
   for (const spot of ring) {
     assert.equal(spot.pinned, true, '必须钉住，否则力导向会把它们吸到中心');
-    const dist = Math.hypot(spot.x - 240, spot.y - 240);
-    assert.ok(dist > 200, '落位要在中心之外');
+    assert.ok(spot.x - 30 >= marginX - 1e-9 && spot.x + 30 <= width - marginX + 1e-9,
+      '水平占位越出模型框：' + spot.x);
+    assert.ok(spot.y - 8 >= marginY - 1e-9 && spot.y + 22 <= height - marginY + 1e-9,
+      '垂直占位越出模型框：' + spot.y);
+    minX = Math.min(minX, spot.x); maxX = Math.max(maxX, spot.x);
+    minY = Math.min(minY, spot.y); maxY = Math.max(maxY, spot.y);
+    sumX += spot.x; sumY += spot.y;
+    quadrants[(spot.x >= cx ? 1 : 0) + (spot.y >= cy ? 2 : 0)]++;
+    radial.push(Math.hypot((spot.x - cx) / rx, (spot.y - cy) / ry));
+  }
+  assert.ok(Math.abs(sumX / ring.length - cx) < width * 0.1, '重心应在模型框中心附近，不能缩在左上角');
+  assert.ok(Math.abs(sumY / ring.length - cy) < height * 0.1, '重心应在模型框中心附近');
+  assert.ok(Math.abs(minX - (marginX + 30)) < width * 0.15 && Math.abs((width - marginX - 30) - maxX) < width * 0.15,
+    '应铺到框的左右两侧');
+  assert.ok(Math.abs(minY - (cy - ry)) < height * 0.15 && Math.abs((cy + ry) - maxY) < height * 0.15,
+    '应铺到框的上下两侧');
+  assert.ok(quadrants.every(count => count > 0), '四个象限都要有节点，不能只围成一圈/挤在边角');
+
+  // 不再围成圆/环：到中心的归一化距离必须有大有小（有靠中心的也有靠外的），不是同一半径
+  const minR = Math.min(...radial);
+  const maxR = Math.max(...radial);
+  assert.ok(minR < 0.45, '应有节点落在中心附近，而不是全部贴在圆周上（最小归一化距离 ' + minR.toFixed(2) + '）');
+  assert.ok(maxR > 0.9, '应有节点铺到外侧（最大归一化距离 ' + maxR.toFixed(2) + '）');
+  assert.ok(maxR - minR > 0.5, '径向距离必须散开，不能是一个圆');
+
+  // 不传 options 也走 800×600 默认框，全部点仍在框内
+  const fallback = Overview.isolatedRing(result.nodes);
+  assert.equal(fallback.length, 39);
+  for (const spot of fallback) {
+    assert.ok(spot.x >= 40 && spot.x <= 760 && spot.y >= 30 && spot.y <= 570);
+  }
+});
+
+test('孤立节点很多时仍在占位内散开，不丢节点也不越界', () => {
+  const nodes = [];
+  for (let i = 0; i < 160; i++) {
+    nodes.push({ id: '1-ISO' + String(i).padStart(5, '0'), isolated: true, title: 'Paper ' + i });
+  }
+  const width = 900;
+  const height = 700;
+  const marginX = 40;
+  const marginY = 30;
+  const bounds = new Map(nodes.map(n => [n.id, { half: 40, top: 10, bottom: 26 }]));
+  const ring = Overview.isolatedRing(nodes, { width, height, marginX, marginY, bounds });
+  assert.equal(ring.length, 160);
+  assert.equal(new Set(ring.map(p => p.id)).size, 160, '不许丢节点或重复同一节点');
+  for (const spot of ring) {
+    assert.equal(spot.pinned, true);
+    assert.ok(spot.x - 40 >= marginX - 1e-9 && spot.x + 40 <= width - marginX + 1e-9);
+    assert.ok(spot.y - 10 >= marginY - 1e-9 && spot.y + 26 <= height - marginY + 1e-9);
   }
 });
 

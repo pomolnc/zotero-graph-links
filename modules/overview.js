@@ -615,31 +615,105 @@ var ZoteroGraphOverview = {
     return !center || center.degree === 0;
   },
 
+  /** FNV-1a 文本散列：孤立节点扰动用的确定性伪随机，不用 Math.random（同输入同输出） */
+  hashText(text) {
+    let h = 2166136261;
+    const str = String(text == null ? '' : text);
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  },
+
+  /** Halton 低差异序列：确定性、均匀铺开，不依赖随机源 */
+  halton(index, base) {
+    let i = index;
+    let f = 1;
+    let r = 0;
+    while (i > 0) {
+      f /= base;
+      r += f * (i % base);
+      i = Math.floor(i / base);
+    }
+    return r;
+  },
+
   /**
-   * 孤立节点在力导向下的落位：外圈均分，并且**钉住**。
+   * 孤立节点的落位：在模型框有效区域内做确定性低差异散点（全部钉住）。
    *
-   * 为什么必须钉：力导向里没有边的节点只受向心引力，会全部堆到原点附近，
-   * 变成中心一团噪声 —— 恰好是「孤岛要被看见」的反面。这里给它们一圈独立环带，
-   * 半径按数量撑开，角度均分，位置确定（同输入同输出）。
+   * 为什么钉：力导向里没有边的节点只受向心引力，会全部堆到中心成一团。
+   * 为什么不是正圆/椭圆环：正圆与模型矩形无关（会整个缩在左上象限、还压到夹取边界外），
+   * 等角均分一眼就是画的。孤立节点只是「当前图里没有边」，没有理由围成一圈；
+   * 这里按 Halton(2,3) 铺满模型框有效区，再用节点 id 散列做小幅抖动打散网格感，
+   * 坐标统一按节点占位（半径/描边/标签）内缩后再夹一次，保证圆和文字都不越界。
+   *
+   * 函数名保留 isolatedRing 兼容既有调用；语义已从「环带」改为「散点」。
+   *
+   * @param {Array} nodes 图节点（只读，不会写回）
+   * @param {object} [options] width/height 模型框，marginX/marginY 外边距，
+   *   bounds（id → {half,top,bottom}）节点占位
    */
   isolatedRing(nodes, options) {
     const opts = options || {};
     const list = (nodes || []).filter(n => n && n.isolated);
     if (!list.length) return [];
-    const minArc = opts.minArc || 46;
-    const gap = opts.gap || 90;
-    const sorted = list.slice().sort((a, b) => (a.id < b.id ? -1 : 1));
-    // 环半径：至少能让相邻节点弧长间隔 minArc；节点多就自然外扩，不压缩间距
-    const radius = Math.max(240, (sorted.length * minArc) / (2 * Math.PI)) + gap;
+    const width = Number.isFinite(opts.width) && opts.width > 0 ? opts.width : 800;
+    const height = Number.isFinite(opts.height) && opts.height > 0 ? opts.height : 600;
+    const marginX = Number.isFinite(opts.marginX) ? opts.marginX : 40;
+    const marginY = Number.isFinite(opts.marginY) ? opts.marginY : 30;
+    const sorted = list.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const boundsMap = opts.bounds || null;
+    const boundsOf = (node) => {
+      let raw = null;
+      if (boundsMap) raw = typeof boundsMap.get === 'function' ? boundsMap.get(node.id) : boundsMap[node.id];
+      if (raw && Number.isFinite(raw.half)) {
+        return {
+          half: Math.max(0, raw.half),
+          top: Math.max(0, Number(raw.top) || 0),
+          bottom: Math.max(0, Number(raw.bottom) || 0)
+        };
+      }
+      // 没有外部占位信息时的兜底：默认半径 + 一行居中标签估算
+      const r = Number.isFinite(node.r) && node.r > 0 ? node.r : 10;
+      return { half: Math.max(r, 24), top: r, bottom: r + 18 };
+    };
+    let maxHalf = 0;
+    let maxTop = 0;
+    let maxBottom = 0;
+    for (const node of sorted) {
+      const b = boundsOf(node);
+      if (b.half > maxHalf) maxHalf = b.half;
+      if (b.top > maxTop) maxTop = b.top;
+      if (b.bottom > maxBottom) maxBottom = b.bottom;
+    }
+    const xMin = marginX + maxHalf;
+    const xMax = width - marginX - maxHalf;
+    const yMin = marginY + maxTop;
+    const yMax = height - marginY - maxBottom;
+    const cx = width / 2;
+    const cy = yMin + Math.max(0, yMax - yMin) / 2;
+
     const out = [];
     for (let i = 0; i < sorted.length; i++) {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / sorted.length;
-      out.push({
-        id: sorted[i].id,
-        x: radius + radius * Math.cos(angle),
-        y: radius + radius * Math.sin(angle),
-        pinned: true
-      });
+      const node = sorted[i];
+      const h = this.hashText(node.id);
+      // Halton 基底 2/3 负责铺开，id 散列 ±3% 抖动打破规律网格感
+      const ju = ((h & 0xffff) / 65535 - 0.5) * 0.06;
+      const jv = (((h >>> 16) & 0xffff) / 65535 - 0.5) * 0.06;
+      const u = Math.max(0, Math.min(1, this.halton(i + 1, 2) + ju));
+      const v = Math.max(0, Math.min(1, this.halton(i + 1, 3) + jv));
+      let x = xMin <= xMax ? xMin + u * (xMax - xMin) : cx;
+      let y = yMin <= yMax ? yMin + v * (yMax - yMin) : cy;
+      // 再按本节点自己的占位夹一次：长标签节点不会因为用了全局最大占位仍偏出边界
+      const b = boundsOf(node);
+      const loX = marginX + b.half;
+      const hiX = width - marginX - b.half;
+      const loY = marginY + b.top;
+      const hiY = height - marginY - b.bottom;
+      x = loX <= hiX ? Math.max(loX, Math.min(hiX, x)) : cx;
+      y = loY <= hiY ? Math.max(loY, Math.min(hiY, y)) : cy;
+      out.push({ id: node.id, x, y, pinned: true });
     }
     return out;
   }

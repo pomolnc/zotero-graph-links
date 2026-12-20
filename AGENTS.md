@@ -51,11 +51,11 @@
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
 | `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
 | `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、倒排索引构图、最短路径 | 网络 IO |
-| `modules/force-layout.js` | `ZoteroGraphForce`：力导向适配层（初始坐标/钉死/边界/按规模标定/手动 tick 调度/拖拽 alpha/碰撞参数），受力由 d3-force 提供，零 DOM | 绘制与交互 |
+| `modules/force-layout.js` | `ZoteroGraphForce`：力导向适配层（初始坐标/钉死/边界按半径+标签占位夹取/`nodeExtents`/按规模标定/手动 tick 调度/拖拽 alpha/碰撞参数），受力由 d3-force 提供，零 DOM | 绘制与交互 |
 | `modules/d3-force.bundle.js` | 第三方产物：d3-force@3.0.1 + d3-quadtree/d3-dispatch/d3-timer 打成经典 IIFE，全局 `ZoteroGraphD3Force`；许可证内嵌 banner 并另附 `d3-force.LICENSE.txt`；**勿手改**，用 `npm run vendor:d3` 重建 | 业务逻辑 |
 | `modules/d3-force.LICENSE.txt` | 上述四包 ISC 许可证全文，随 xpi 分发 | — |
 | `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状 / 时间轴（年表散点图）两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
-| `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则、孤立环带），零 DOM 零网络 | 网络 IO、布局、绘制 |
+| `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则、孤立节点确定性散点），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目 | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |

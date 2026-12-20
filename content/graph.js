@@ -1682,9 +1682,30 @@ var ZoteroGraphUI = {
       this.state.layoutResume = null;
     }
     // 总览的孤立节点：没有边，力导向只会把它们吸到中心堆成一团。
-    // 这里给一圈独立环带并钉住（规则在 modules/overview.js#isolatedRing，有单测）。
+    // 这里在模型框有效区内做确定性低差异散点并钉住（规则在 modules/overview.js#isolatedRing，有单测）。
+    // 占位（半径/描边/标签）由 nodeExtents 算好传进去，有效区按占位内缩，散点不会顶出模型框。
     if (overview && typeof ZoteroGraphOverview !== 'undefined') {
-      const ring = ZoteroGraphOverview.isolatedRing(graph.nodes);
+      const world = ZoteroGraphForce.worldSize(graph.nodes.length);
+      const cfg = ZoteroGraphForce.DEFAULTS;
+      const bounds = new Map();
+      for (const node of graph.nodes) {
+        if (!node.isolated) continue;
+        const r = radii && typeof radii.get === 'function' ? radii.get(node.id) : node.r;
+        bounds.set(node.id, ZoteroGraphForce.nodeExtents({
+          title: node.title,
+          relation: node.relation,
+          r: Number.isFinite(r) ? r : node.r
+        }, cfg));
+      }
+      const ring = ZoteroGraphOverview.isolatedRing(graph.nodes, {
+        width: world.width,
+        height: world.height,
+        marginX: cfg.marginX,
+        marginY: cfg.marginY,
+        // 总览节点半径按度数涨到 25（种子视图最大 24），占位由 bounds 传入逐点夹取；
+        // 种子视图不走这里，力参数不变。
+        bounds
+      });
       if (ring.length) spec.positions = (spec.positions || []).concat(ring);
     }
     return ZoteroGraphForce.create(spec);
@@ -2374,11 +2395,18 @@ var ZoteroGraphUI = {
   moveNode(node, modelX, modelY) {
     // 时间轴图不允许拖动节点：位置是年份编码，不能手动改
     if (this.state.layout && this.state.layout.mode === 'timeline') return;
-    // 模型空间随节点数放大，拖拽的墙也得跟着走，否则大图只能拖左上角一小块
+    // 模型空间随节点数放大，拖拽的墙也得跟着走，否则大图只能拖左上角一小块；
+    // 拖拽落点同样按节点占位（半径/描边/标签）内缩，不能让手动拖的节点把标签拖出模型框
     const width = this.state.layout ? this.state.layout.width : 800;
     const height = this.state.layout ? this.state.layout.height : 600;
-    node.x = Math.max(20, Math.min(width - 20, modelX));
-    node.y = Math.max(20, Math.min(height - 20, modelY));
+    const cfg = (this.state.layout && this.state.layout.config) || ZoteroGraphForce.DEFAULTS;
+    const extent = ZoteroGraphForce.nodeExtents(node, cfg);
+    const minX = cfg.marginX + extent.half;
+    const maxX = width - cfg.marginX - extent.half;
+    const minY = cfg.marginY + extent.top;
+    const maxY = height - cfg.marginY - extent.bottom;
+    node.x = minX > maxX ? width / 2 : Math.max(minX, Math.min(maxX, modelX));
+    node.y = minY > maxY ? height / 2 : Math.max(minY, Math.min(maxY, modelY));
     node.fx = node.x;
     node.fy = node.y;
     node.pinned = true;
