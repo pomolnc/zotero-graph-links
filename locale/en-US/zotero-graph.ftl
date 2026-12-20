@@ -51,6 +51,7 @@ zg-overview-scope-library = Whole library
 zg-overview-scope-collection = Current collection
 zg-overview-reload = Recompute
 zg-overview-coverage = Showing { $kept } of { $total } papers · with records { $fetched } · no records { $unfetched } · isolated { $isolated }
+zg-overview-coverage-hidden = Showing { $kept } of { $total } papers · in library with records { $fetched } · isolated { $isolated } · no-record hidden { $hidden }
 zg-overview-details = Details
 zg-overview-details-collapse = Hide details
 zg-overview-edges = Edge evidence: in-library citations { $cite } (mutual { $mutual } · one-sided { $oneSided }) · bibliographic coupling { $coupling } · co-citation { $cocitation }
@@ -71,13 +72,11 @@ zg-overview-no-collection = No collection was selected when the window opened
 zg-overview-filter-label = Coverage
 zg-overview-filter-all = All
 zg-overview-filter-fetched = Has records
-zg-overview-filter-unfetched = No records
 zg-overview-filter-isolated = Isolated
 
 zg-legend-cite = In-library citation (directed)
 zg-legend-coupling = Bibliographic coupling (shared references)
 zg-legend-cocitation = Co-citation (shared citing papers)
-zg-legend-unfetched = No records
 zg-legend-size-degree = Node size ∝ link count (larger = nearer the centre)
 
 zg-detail-radius-degree = set by link count

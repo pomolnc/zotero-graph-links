@@ -15,6 +15,7 @@
 | `DEFAULTS.maxNodes` | `600` | 与单种子视图的 300 分开（pref `overviewMaxNodes`） |
 | `DEFAULTS.maxEdgesPerNode` | `8` | 耦合/共被引每节点保留数 |
 | `DEFAULTS.minShared` | `2` | 成边的共享参考文献/施引数下限 |
+| `DEFAULTS.hideUnfetched` | `false` | 是否在截断后剔除「无记录」条目（`fetched === false`）；界面总览传 `true` |
 | `ISOLATED_QUOTA_MIN` / `ISOLATED_QUOTA_RATIO` | `20` / `0.2` | 孤立名额 = `max(20, 20% × maxNodes)` |
 
 ## `build(input)`
@@ -27,7 +28,7 @@ ZoteroGraphOverview.build({
   match,        // (paper, opts?) => { level, item, reason, score, conflicts? }，一般为 identity.match
                 // 调用时按记录所属节点的 libraryID 传入 opts.libraryID 做冲突同库优先
   similarity,   // ZoteroGraphSimilarity
-  options: { maxNodes, maxEdgesPerNode, minShared }
+  options: { maxNodes, maxEdgesPerNode, minShared, hideUnfetched }
 })
 ```
 
@@ -50,7 +51,10 @@ records{references, citations}, degree, inDegree, outDegree, isolated,
 _refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
 ```
 
-`fetched === false` 表示「库里有点、但一条引用记录都没有」——绘制层画成空心虚线圆。
+`fetched === false` 表示「库里有点、但一条引用记录都没有」——默认口径下它仍然出点（空心虚线圆）；
+`hideUnfetched: true` 时在**截断之后**剔除这些节点（不回填名额），并按保留子图重算节点的
+`degree/inDegree/outDegree/isolated`、`edges` 与 `coverage`（`kept`/`isolated`/`edges`/`mutual`/`oneSided`），
+被剔除的数量写在 `coverage.hiddenUnfetched`。
 
 ## `resolveRecord(record, ctx)`
 

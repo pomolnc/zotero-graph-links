@@ -24,7 +24,9 @@ var ZoteroGraphOverview = {
     // 几百篇的分类直接套那个值会把条目静默截掉（0.3.0 的教训）。
     maxNodes: 600,
     maxEdgesPerNode: 8,
-    minShared: 2
+    minShared: 2,
+    // 默认保留无记录条目（模块层向后兼容）；界面（全库总览）会打开它
+    hideUnfetched: false
   },
 
   // 孤立条目的配额：截断时不能把「孤岛」整批裁掉 —— 那恰好是用户最想看见的那部分
@@ -228,7 +230,9 @@ var ZoteroGraphOverview = {
       mutual: 0,
       oneSided: 0,
       truncated: { total: 0, dropped: 0, droppedFetched: 0, droppedUnfetched: 0 },
-      isolated: 0
+      isolated: 0,
+      // `hideUnfetched` 生效时实际不显示的「无记录」条目数（在截断之后剔除）
+      hiddenUnfetched: 0
     };
 
     for (const item of items) {
@@ -499,32 +503,26 @@ var ZoteroGraphOverview = {
       for (let i = edges.length - 1; i >= 0; i--) {
         if (!keepSet.has(edges[i].source) || !keepSet.has(edges[i].target)) edges.splice(i, 1);
       }
-      // 裁掉节点后度数会变：孤立标记与度数都按保留后的图重算，界面不能给假度数
-      for (const node of keptNodes) {
-        node.degree = 0;
-        node.inDegree = 0;
-        node.outDegree = 0;
-      }
-      for (const edge of edges) {
-        const a = byKey.get(edge.source);
-        const b = byKey.get(edge.target);
-        a.degree++; b.degree++;
-        if (edge.kind === 'cite') { a.outDegree++; b.inDegree++; }
-      }
-      for (const node of keptNodes) node.isolated = node.degree === 0;
-      // 裁掉节点后边也少了一批，边数按保留后重算 —— 界面上的数字必须和图对得上
-      coverage.edges = { cite: 0, coupling: 0, cocitation: 0 };
-      for (const edge of edges) {
-        if (edge.kind === 'cite') coverage.edges.cite++;
-        else if (edge.kind === 'coupling') coverage.edges.coupling++;
-        else if (edge.kind === 'cocitation') coverage.edges.cocitation++;
-      }
-      coverage.mutual = 0;
-      coverage.oneSided = 0;
-      for (const edge of edges) {
-        if (edge.kind !== 'cite') continue;
-        if (edge.mutual) coverage.mutual++;
-        else coverage.oneSided++;
+      // 裁掉节点后度数会变：孤立标记、度数、边数按保留后的图重算，界面不能给假度数
+      this._recount(keptNodes, edges, coverage, byKey);
+    }
+
+    // 可选：不显示「无记录」条目（库里在册、但从没抓过引用记录的条目）。它们图上只有
+    // 空心点、没有任何边，体量大时占掉近三成节点与整圈孤立环带，却提供不了关系信息。
+    // 放在截断之后剔除、不补位：否则 600 的上限会被它们重新填满，节点数降不下来。
+    // 剔除后度数、孤立、边数构成、kept/isolated 全部按最终图重算，隐藏数写进 coverage
+    // （界面必须如实报出来，这不是静默丢条目）。
+    if (opts.hideUnfetched) {
+      const visible = keptNodes.filter(n => n.fetched);
+      const hidden = keptNodes.length - visible.length;
+      coverage.hiddenUnfetched = hidden;
+      if (hidden > 0) {
+        const keep = new Set(visible.map(n => n.id));
+        keptNodes = visible;
+        for (let i = edges.length - 1; i >= 0; i--) {
+          if (!keep.has(edges[i].source) || !keep.has(edges[i].target)) edges.splice(i, 1);
+        }
+        this._recount(keptNodes, edges, coverage, byKey);
       }
     }
     coverage.kept = keptNodes.length;
@@ -542,6 +540,43 @@ var ZoteroGraphOverview = {
   yearValue(node) {
     const year = Number(node && node.year);
     return Number.isFinite(year) && year > 1000 ? year : 0;
+  },
+
+  /**
+   * 保留集变化后按「留下的节点与边」重算派生计数：
+   * 度数（degree/inDegree/outDegree）、孤立标记、边的三类构成与互引/单向数、
+   * coverage.kept/isolated。截断与隐藏无记录条目都走这里 —— 界面上的「连线数」
+   * 必须永远是最终图上真实的条数，不能沿用裁剪前的计数。
+   */
+  _recount(keptNodes, edges, coverage, byKey) {
+    for (const node of keptNodes) {
+      node.degree = 0;
+      node.inDegree = 0;
+      node.outDegree = 0;
+    }
+    for (const edge of edges) {
+      const a = byKey.get(edge.source);
+      const b = byKey.get(edge.target);
+      if (!a || !b) continue;
+      a.degree++;
+      b.degree++;
+      if (edge.kind === 'cite') { a.outDegree++; b.inDegree++; }
+    }
+    for (const node of keptNodes) node.isolated = node.degree === 0;
+    coverage.edges = { cite: 0, coupling: 0, cocitation: 0 };
+    coverage.mutual = 0;
+    coverage.oneSided = 0;
+    for (const edge of edges) {
+      if (edge.kind === 'cite') {
+        coverage.edges.cite++;
+        if (edge.mutual) coverage.mutual++;
+        else coverage.oneSided++;
+      }
+      else if (edge.kind === 'coupling') coverage.edges.coupling++;
+      else if (edge.kind === 'cocitation') coverage.edges.cocitation++;
+    }
+    coverage.kept = keptNodes.length;
+    coverage.isolated = keptNodes.filter(n => n.isolated).length;
   },
 
   /**

@@ -512,3 +512,77 @@ test('similarity 只有旧接口时退回 pairSimilarity，结果与预计算路
   assert.equal(viaNew.coverage.edges.coupling, 3);
   assert.equal(sig(viaNew), sig(viaOld));
 });
+
+test('hideUnfetched 去掉无记录节点，并把保留子图的度数、孤立、边数与隐藏数一起重算', () => {
+  const a = makeItem({ id: 1, key: 'AAAA0001', title: 'Anchor Paper' });
+  const b = makeItem({ id: 2, key: 'BBBB0002', title: 'Target Paper' });
+  const c = makeItem({ id: 3, key: 'CCCC0003', title: 'Lonely One' });
+  const d = makeItem({ id: 4, key: 'DDDD0004', title: 'Lonely Two' });
+  const e = makeItem({ id: 5, key: 'EEEE0005', title: 'Fetched No Edge' });
+  const store = {
+    '1-AAAA0001': {
+      updatedAt: 1,
+      records: [record({ paperId: 'P-B', title: 'Target Paper' })]
+    },
+    '1-BBBB0002': {
+      updatedAt: 1,
+      records: [record({ paperId: 'P-X', title: 'Outside Paper' })]
+    },
+    '1-EEEE0005': {
+      updatedAt: 1,
+      records: [record({ paperId: 'P-Y', title: 'Another Outside Paper' })]
+    }
+  };
+  const items = [a, b, c, d, e];
+
+  const before = build(items, store);
+  assert.equal(before.nodes.length, 5);
+  assert.equal(before.coverage.hiddenUnfetched, 0, '默认口径（未开开关）一个都不隐藏');
+
+  const after = build(items, store, { hideUnfetched: true });
+  assert.deepEqual(Array.from(after.nodes, n => n.id).sort(),
+    ['1-AAAA0001', '1-BBBB0002', '1-EEEE0005']);
+  assert.ok(Array.from(after.nodes).every(n => n.fetched));
+  assert.equal(after.edges.length, 1, '只留两端都在的引用边');
+  assert.equal(after.coverage.hiddenUnfetched, 2);
+  assert.equal(after.coverage.kept, 3);
+  assert.equal(after.coverage.isolated, 1, 'E 无库内边，仍是孤岛；C/D 已不在图上');
+  assert.equal(after.coverage.edges.cite, 1);
+  assert.equal(after.coverage.oneSided, 1);
+  assert.equal(after.coverage.mutual, 0);
+  const byID = new Map(Array.from(after.nodes, n => [n.id, n]));
+  assert.equal(byID.get('1-AAAA0001').degree, 1);
+  assert.equal(byID.get('1-AAAA0001').outDegree, 1);
+  assert.equal(byID.get('1-BBBB0002').degree, 1);
+  assert.equal(byID.get('1-BBBB0002').inDegree, 1);
+  assert.equal(byID.get('1-EEEE0005').degree, 0);
+  assert.equal(byID.get('1-EEEE0005').isolated, true);
+  assert.equal(after.centerId, '1-AAAA0001', '中心取保留后的图（度数并列取字典序最小）');
+});
+
+test('hideUnfetched 在截断之后剔除，不拿上限余量回填被截掉的条目', () => {
+  const a = makeItem({ id: 1, key: 'AAAA0001', title: 'Anchor Paper' });
+  const b = makeItem({ id: 2, key: 'BBBB0002', title: 'Target Paper' });
+  const c = makeItem({ id: 3, key: 'CCCC0003', title: 'Lonely One' });
+  const d = makeItem({ id: 4, key: 'DDDD0004', title: 'Lonely Two' });
+  const store = {
+    '1-AAAA0001': {
+      updatedAt: 1,
+      records: [record({ paperId: 'P-B', title: 'Target Paper' })]
+    },
+    '1-BBBB0002': {
+      updatedAt: 1,
+      records: [record({ paperId: 'P-X', title: 'Outside Paper' })]
+    }
+  };
+  const result = build([a, b, c, d], store, { maxNodes: 3, hideUnfetched: true });
+  // maxNodes=3 → 孤立配额 2（C/D），有边配额 1（A）；B 在截断时已丢。
+  assert.deepEqual(Array.from(result.nodes, n => n.id), ['1-AAAA0001']);
+  assert.equal(result.coverage.truncated.dropped, 1, '截断只发生一次，B 不会被回填');
+  assert.equal(result.coverage.hiddenUnfetched, 2);
+  assert.equal(result.coverage.kept, 1);
+  assert.equal(result.coverage.isolated, 1, 'A 的唯一边随 B 截断消失，A 成孤岛');
+  assert.equal(result.edges.length, 0);
+  assert.equal(result.coverage.edges.cite, 0);
+  assert.equal(result.nodes[0].degree, 0);
+});

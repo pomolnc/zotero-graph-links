@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 性能（2026-12-20）
+
+- **全库总览：默认隐藏无记录节点，连线改为悬停/选中才显示邻边**（`modules/overview.js`、`content/graph.js`、`content/graph.xhtml`、`locale/`）：
+  - **隐藏无记录节点**（`hideUnfetched`）：在 `maxNodes` 截断后剔除 `fetched === false` 的节点（不回填名额），按最终子图重算 degree / isolated / 边数构成 / kept，隐藏数写入 `coverage.hiddenUnfetched`，覆盖面板标题改显「已隐藏无记录 N」；覆盖状态筛选与图例移除「无记录」。真机整库 600→**438 节点**，隐藏 162 个空点。
+  - **默认不画边**：总览 `paintEdges` 只写焦点节点（`hoverId || selectedId`）的邻边，按 cite / cocitation / coupling 分到对应图层；节点 `mouseenter/mouseleave` 切换悬停焦点，选中时保留邻边 + 绿色路径高亮 + 方向箭头；无焦点时 5 个边层全空（2,937 → **0** 段），总览不再建抽样预览边/LOD（种子视图不变）。
+  - 真机：连续缩放 **31.0 → 20.3ms/帧（49.3fps）**，滚轮 20 连发 **2.7 → 0.55ms**；悬停/选中/孤立/切换焦点交互逐项验证通过（`docs/specs/graph-performance.md` §15）。
+  - 验收：`npm test` **253/253**（新增 2 条 `hideUnfetched` 单测）。
+
 ### 性能（2026-12-18）
 
 - **图谱缩放/平移卡顿：合帧 + 标签节流 + 描边变量 + 边 LOD**（`content/graph.js`、`content/style.css`）：

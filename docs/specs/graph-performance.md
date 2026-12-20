@@ -439,3 +439,52 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 - Gecko 支持：`calc(2px * var(--zg-stroke-scale, 1))` 在 `stroke-width` 与 `stroke-dasharray` 上都生效（虚线实测 `4.5067px, 13.5201px` = 1px/3px × 1/k）；`vectorEffect` 计算值为 `none`。
 - 拖拽：mousedown 不切 LOD，mousemove 超阈值后 `zg-edge-lod=true`，mouseup 后恢复 false。
 - 验收：`npm test` **251/251**；探针脚本 `build/svg-zoom-probe{,2,3,4}.js`，结果落 `<ProfD>/zg-svg-zoom-after2.json`。
+
+## 15. 总览默认隐藏连线 + 隐藏无记录节点（2026-12-20）
+
+### 15.1 现象与口径
+
+- 上一轮（§14）只把连续缩放从 5.6fps 提到 32.3fps：全量 2900+ 段边靠 LOD 抽样止血，静止时与手势停手后仍要整批重画；
+  节点里还有 159–162 个「无记录」条目（`fetched=false`，图上只有空心虚线圈、没有任何边），占掉约 27% 节点与整圈孤立环带。
+- 口径核实（真实库）：全库总览节点 100% 来自 Zotero 库内条目（`local.level === 'matched'`，600/600），
+  不存在「未收录」节点；图上被当成未收录的灰色空心点是**无记录条目**（一条已保存引用记录都没有）。
+
+### 15.2 做法
+
+- **隐藏无记录节点**（`modules/overview.js`，`options.hideUnfetched`；界面 `content/graph.js` 传 `true`）：
+  在 `maxNodes` 截断**之后**剔除 `fetched === false` 的节点（不回填名额，否则 600 上限会被它们重新填满）；
+  再按最终保留子图统一 `_recount()`：节点 degree/inDegree/outDegree、`isolated`、`coverage.edges.*`、`mutual`/`oneSided`、
+  `kept`/`isolated`，被隐藏条数写入 `coverage.hiddenUnfetched`，覆盖面板标题行改显「已隐藏无记录 N」。
+  覆盖状态筛选去掉「无记录」选项，图例去掉「无记录」项。
+- **总览默认不画边，悬停/选中才画邻边**（`content/graph.js`）：
+  - `paintEdges()` 在 overview 口径下只写焦点节点的邻边：`updateFocusEdges()` 以 `hoverId || selectedId` 为焦点，
+    在 `layout.edges` 上收集 `source/target === 焦点` 的边并按 `kind` 分到 `cite` / `cocitation` / `coupling(默认 sim 层)`
+    三层（缓存到 `painter.focus`，边持有 `a/b` 节点引用，力导向每帧坐标变化直接复用）；无焦点时各层 `d=''`。
+  - 节点 `<g>` 绑定 `mouseenter`/`mouseleave`（`setHoverNode`）；平移/拖拽中（`state.drag`）不抢焦点；
+    `selectNode()` 清 `hoverId` 并重算焦点；选中节点时 `highlight` 层仍按原逻辑叠加绿色路径（`painter.pathEdges`）并画方向箭头。
+  - 总览不再建 `.zg-edge-preview` 抽样预览层与边 LOD（没有全量边可藏），种子视图的 LOD 原样保留。
+  - 导出 SVG 克隆当前 DOM：默认导出为仅节点图；悬停或选中某节点后导出含它的邻边。
+
+### 15.3 真机实测（Zotero 10.0.6，`build/focus-probe.js`，结果 `<ProfD>/zg-focus-probe.json`）
+
+环境：整库 4,213 条目（有记录 661）→ 总览构图 467ms；600 上限截断后隐藏无记录 **162** 个 →
+图上 **438 节点 / 2,082 边**（改前 600 节点 / 2,937 边）。
+
+| 指标 | 改前（§14 完成后） | 改后 |
+|---|---:|---:|
+| 默认静止时边图层段数（5 层合计） | 2,937 | **0** |
+| 连续缩放 rAF 间隔均值 / p50 / p95 | 31.0 / 30.9 / 47.0ms（LOD 开） | **20.3 / 16.7 / 33.3ms**（无焦点） |
+| 连续缩放帧率 | 32.3fps | **49.3fps**（悬停 34 边节点时 50.5fps） |
+| 滚轮 20 连发同步耗时 | 2.7ms | **0.55ms** |
+| 顶部显示 / 覆盖面板 | 显示 600 / 4403 篇 | 显示 438 / 4213 篇 · 库里有记录 661 · 孤立 39 · 已隐藏无记录 162 |
+| 图上无记录节点 | 159（空心虚线圈） | **0**（`hiddenUnfetched: 162`） |
+
+交互正确性（探针实测）：
+
+- 悬停最大度节点（degree 34）：类别层共 34 段（cite 27 / cocitation 6 / coupling 1），`highlight` 层 0 段；`mouseleave` 后 5 层全空（0 段）。
+- 选中同一节点：类别层 34 段 + `highlight` 层 34 段（叠加绿色高亮）、27 个方向箭头；悬停离开后保持 68 段。
+- 悬停另一节点（degree 11）：总段数 45（其 11 段 + 选中节点的 34 段高亮）；离开回到 68 段。
+- 选中孤立节点：0 段；`setHoverNode` 一次切换纯 JS 开销 0.124ms（40 次 / 20 对）。
+- 滚轮连发后无 `zg-edge-lod` 类、无 `.zg-edge-preview` 元素；`wheel` 20 连发后边保持选中焦点 68 段。
+- 覆盖状态筛选无 `unfetched` 选项，图例无 unfetched 色块。
+- 验收：`npm test` **253/253**（新增 2 条 `hideUnfetched` 用例：重算 + 截断后剔除不回填）。

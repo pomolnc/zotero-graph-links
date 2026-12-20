@@ -17,6 +17,8 @@ var ZoteroGraphUI = {
     graph: null,
     layout: null,
     selectedId: null,
+    // 总览里鼠标正悬停的节点 id；悬停期间优先于 selectedId 决定显示哪批邻边
+    hoverId: null,
     timer: null,
     // 视图变换：translate(x,y) scale(k)，作用于统一 viewport 层
     view: { x: 0, y: 0, k: 1 },
@@ -537,7 +539,10 @@ var ZoteroGraphUI = {
         options: {
           maxNodes: prefNum('extensions.zotero-graph.overviewMaxNodes', 600),
           maxEdgesPerNode: prefNum('extensions.zotero-graph.maxEdgesPerNode', 6),
-          minShared: prefNum('extensions.zotero-graph.minShared', 2)
+          minShared: prefNum('extensions.zotero-graph.minShared', 2),
+          // 全库/分类总览不显示「无记录」条目（图上只有空心点、没有边）：截断后剔除，
+          // 不拿它们补位。隐藏数由 coverage.hiddenUnfetched 如实报在覆盖面板上
+          hideUnfetched: true
         }
       });
       try { await ZoteroGraphIdentity.saveMatchCache(index); }
@@ -596,13 +601,23 @@ var ZoteroGraphUI = {
     const detail = document.getElementById('overviewDetailLines');
     if (!coverage) return;
     if (headline) {
-      headline.textContent = this.textf('zg-overview-coverage', {
-        kept: coverage.kept,
-        total: coverage.truncated.total,
-        fetched: coverage.fetched,
-        unfetched: coverage.unfetched,
-        isolated: coverage.isolated
-      });
+      // 默认口径隐藏无记录条目：headline 换成带「已隐藏 N 篇」的文案，
+      // 不让「显示 441 篇」与库里 661 篇有记录的差额变成说不清的黑箱
+      headline.textContent = coverage.hiddenUnfetched > 0
+        ? this.textf('zg-overview-coverage-hidden', {
+            kept: coverage.kept,
+            total: coverage.truncated.total,
+            fetched: coverage.fetched,
+            isolated: coverage.isolated,
+            hidden: coverage.hiddenUnfetched
+          })
+        : this.textf('zg-overview-coverage', {
+            kept: coverage.kept,
+            total: coverage.truncated.total,
+            fetched: coverage.fetched,
+            unfetched: coverage.unfetched,
+            isolated: coverage.isolated
+          });
     }
     if (lines) while (lines.firstChild) lines.removeChild(lines.firstChild);
     if (detail) while (detail.firstChild) detail.removeChild(detail.firstChild);
@@ -1121,10 +1136,9 @@ var ZoteroGraphUI = {
     const nodes = source.nodes.filter(node => {
       if (!overview && node.relation === 'seed') return true;
       if (overview) {
-        // 总览里所有节点都是库内条目，收录状态恒为 matched；有意义的维度是
-        // 「有没有抓过」与「是不是孤岛」——所以这里换一套筛选项，不混用旧语义
+        // 总览里所有节点都是库内条目，收录状态恒为 matched；无记录条目已在构建时
+        // 按 hideUnfetched 隐藏（覆盖面板会报数），这里只剩「有记录 / 孤立」两个维度
         if (coverage === 'fetched' && node.fetched === false) return false;
-        if (coverage === 'unfetched' && node.fetched !== false) return false;
         if (coverage === 'isolated' && !node.isolated) return false;
       }
       else {
@@ -1282,6 +1296,7 @@ var ZoteroGraphUI = {
     const svg = document.getElementById('graph');
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.classList.remove('zg-edge-lod');
+    this.state.hoverId = null;
     this.state.timelineCallouts = null;
 
     // 统一 viewport：所有边/节点都挂在其下，缩放平移只改这一层
@@ -1397,8 +1412,10 @@ var ZoteroGraphUI = {
       viewport.appendChild(edgeLayers.highlight);
       // 大图：预先算一条抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
       // 几何按模型坐标静态写好，跟着 viewport 一起缩放平移，手势期间零几何计算。
+      // 总览默认不画全量边（只画焦点节点的邻边），不需要抽样预览边与 LOD 切换；
+      // 种子视图仍保留这套连续手势降载
       const allEdges = layout.edges || [];
-      if (allEdges.length > ZoteroGraphEdgeLodMax) {
+      if (!isOverview && allEdges.length > ZoteroGraphEdgeLodMax) {
         const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
         const sample = [];
         for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
@@ -1442,6 +1459,16 @@ var ZoteroGraphUI = {
         this.selectNode(node.id);
         this.openSelected();
       });
+      if (isOverview && !chartMode) {
+        // 总览默认一条边都不画：悬停节点时只把与它直接相连的边画出来（离开即收）。
+        // 平移/拖拽进行中不抢焦点，否则图动的时候边跟着乱闪
+        group.addEventListener('mouseenter', () => {
+          if (!this.state.drag) this.setHoverNode(node.id);
+        });
+        group.addEventListener('mouseleave', () => {
+          if (this.state.hoverId === node.id) this.setHoverNode(null);
+        });
+      }
 
       const style = this.nodeStyle(level);
       const r = this.nodeRadius(node);
@@ -1896,6 +1923,46 @@ var ZoteroGraphUI = {
   },
 
   /**
+   * 总览焦点边：鼠标悬停某个节点优先，离开后回到选中节点的邻边；两者都没有就不画边。
+   * 这里只记状态并重算「与焦点直接相连的边」，实际绘制仍走 paintEdges 的分层 path。
+   */
+  setHoverNode(id) {
+    if (this.state.scope !== 'overview') return;
+    if (this.state.hoverId === id) return;
+    this.state.hoverId = id;
+    this.updateFocusEdges();
+  },
+
+  /**
+   * 重算焦点节点的相邻边（按类型分组缓存到 painter.focus）。
+   * 边几何不复制：缓存的 layout 边持有 a/b 节点引用，力导向每帧更新坐标后
+   * paintEdges 直接拿最新坐标重拼 d。焦点节点不在当前图（被筛选掉）时为空集。
+   */
+  updateFocusEdges() {
+    const painter = this.state.painter;
+    const layout = this.state.layout;
+    if (!painter || !layout) return;
+    const focusId = this.state.hoverId || this.state.selectedId;
+    const sets = { coupling: [], cite: [], cocitation: [] };
+    let exists = false;
+    if (focusId) {
+      for (const node of layout.nodes) {
+        if (node.id === focusId) { exists = true; break; }
+      }
+    }
+    if (exists) {
+      for (const edge of layout.edges) {
+        if (edge.source !== focusId && edge.target !== focusId) continue;
+        if (edge.kind === 'cite') sets.cite.push(edge);
+        else if (edge.kind === 'cocitation') sets.cocitation.push(edge);
+        else sets.coupling.push(edge);
+      }
+    }
+    painter.focus = sets;
+    this.paintEdges();
+  },
+
+  /**
    * 大图连续手势期间切换边 LOD：全量边层隐藏，改画抽样预览边（≤ ZoteroGraphEdgeLodMax 条）。
    * 只切 class，不重建几何；小图（没有预览层）调用无效果。
    */
@@ -2107,6 +2174,17 @@ var ZoteroGraphUI = {
   paintEdges() {
     const painter = this.state.painter;
     if (!painter) return;
+    if (this.state.scope === 'overview') {
+      // 总览默认一条边都不写：全量 2900+ 段路径的光栅化和重绘是缩放/首屏卡顿的大头。
+      // 只有焦点节点（悬停或选中）的相邻边按类型落到各自图层，离开/取消即清空。
+      const focus = painter.focus || {};
+      painter.layers.sim.setAttribute('d', this.edgePath(focus.coupling));
+      painter.layers.seed.setAttribute('d', '');
+      if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(focus.cite));
+      if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(focus.cocitation));
+      painter.layers.highlight.setAttribute('d', this.edgePath(painter.pathEdges));
+      return;
+    }
     painter.layers.sim.setAttribute('d', this.edgePath(painter.simEdges));
     painter.layers.seed.setAttribute('d', this.edgePath(painter.seedEdges));
     if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(painter.citeEdges));
@@ -2476,6 +2554,8 @@ var ZoteroGraphUI = {
     const graph = this.state.graph;
     if (!graph) return;
     this.state.selectedId = id;
+    // 键盘切换选中时指针可能还停在别的节点上：清掉悬停焦点，让选中节点成为焦点
+    this.state.hoverId = null;
     const node = graph.nodes.find(n => n.id === id);
     if (!node) return;
 
@@ -2512,7 +2592,8 @@ var ZoteroGraphUI = {
       }
       if (painter) {
         painter.pathEdges = pathEdges;
-        this.paintEdges();
+        if (this.state.scope === 'overview') this.updateFocusEdges();
+        else this.paintEdges();
         this.refreshEdgeStyles();
       }
     }

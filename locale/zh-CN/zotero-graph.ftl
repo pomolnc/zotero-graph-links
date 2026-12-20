@@ -50,6 +50,7 @@ zg-overview-scope-library = 整个库
 zg-overview-scope-collection = 当前分类
 zg-overview-reload = 重新统计
 zg-overview-coverage = 显示 { $kept } / { $total } 篇 · 有记录 { $fetched } · 无记录 { $unfetched } · 孤立 { $isolated }
+zg-overview-coverage-hidden = 显示 { $kept } / { $total } 篇 · 库里有记录 { $fetched } · 孤立 { $isolated } · 已隐藏无记录 { $hidden }
 zg-overview-details = 统计详情
 zg-overview-details-collapse = 收起详情
 zg-overview-edges = 边的证据：库内引用 { $cite }（双向互引 { $mutual } · 单向 { $oneSided }）· 文献耦合 { $coupling } · 共被引 { $cocitation }
@@ -70,13 +71,11 @@ zg-overview-no-collection = 打开窗口时没有选中任何分类
 zg-overview-filter-label = 覆盖状态
 zg-overview-filter-all = 全部
 zg-overview-filter-fetched = 有记录
-zg-overview-filter-unfetched = 无记录
 zg-overview-filter-isolated = 孤立
 
 zg-legend-cite = 库内引用（有方向）
 zg-legend-coupling = 文献耦合（共享参考文献）
 zg-legend-cocitation = 共被引（共享施引文献）
-zg-legend-unfetched = 无记录
 zg-legend-size-degree = 节点大小 ∝ 连线数（越大越靠中心）
 
 zg-detail-radius-degree = 连线数决定

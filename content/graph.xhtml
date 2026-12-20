@@ -59,12 +59,11 @@
           <option value="ambiguous">疑似库内</option>
           <option value="missing">未收录</option>
         </select>
-        <!-- 总览里「库内状态」恒为库内，有意义的维度是有没有记录 / 是不是孤岛 -->
+        <!-- 总览里「库内状态」恒为库内，无记录条目默认隐藏（覆盖面板报数），筛选只剩有记录 / 孤立 -->
         <label for="coverageFilter" id="coverageFilterLabel" data-l10n-id="zg-overview-filter-label" hidden="hidden"></label>
         <select id="coverageFilter" hidden="hidden">
           <option value="all" data-l10n-id="zg-overview-filter-all"></option>
           <option value="fetched" data-l10n-id="zg-overview-filter-fetched"></option>
-          <option value="unfetched" data-l10n-id="zg-overview-filter-unfetched"></option>
           <option value="isolated" data-l10n-id="zg-overview-filter-isolated"></option>
         </select>
         <label for="yearFrom">年份</label>
@@ -132,11 +131,10 @@
           <!-- 文字放在内层 span：外层还挂着色块 <i>，直接给外层塞 textContent 会把色块抹掉。
                这个文档是严格 XML，布尔属性必须显式赋值（裸写 hidden 会整窗 XML 解析失败） -->
           <span class="zg-legend-isolated" hidden="hidden"><i class="zg-swatch iso"></i><span data-l10n-id="zg-legend-isolated"></span></span>
-          <!-- 总览专有图例：三类边 + 无记录。种子视图下整组隐藏，观感与之前一致 -->
+          <!-- 总览专有图例：三类边 + 大小口径。种子视图下整组隐藏，观感与之前一致 -->
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cite"></i><span data-l10n-id="zg-legend-cite"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line coupling"></i><span data-l10n-id="zg-legend-coupling"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><i class="zg-line cocitation"></i><span data-l10n-id="zg-legend-cocitation"></span></span>
-          <span class="zg-legend-overview" hidden="hidden"><i class="zg-swatch unfetched"></i><span data-l10n-id="zg-legend-unfetched"></span></span>
           <span class="zg-legend-overview" hidden="hidden"><span data-l10n-id="zg-legend-size-degree"></span></span>
           <span class="zg-legend-timeline" hidden="hidden"><span data-l10n-id="zg-legend-timeline"></span></span>
           <span class="zg-legend-seed">节点大小 ∝ 与种子关联度（越大越相关）</span>
