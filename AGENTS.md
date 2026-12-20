@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 251/251） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 255/255） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -55,7 +55,7 @@
 | `modules/d3-force.bundle.js` | 第三方产物：d3-force@3.0.1 + d3-quadtree/d3-dispatch/d3-timer 打成经典 IIFE，全局 `ZoteroGraphD3Force`；许可证内嵌 banner 并另附 `d3-force.LICENSE.txt`；**勿手改**，用 `npm run vendor:d3` 重建 | 业务逻辑 |
 | `modules/d3-force.LICENSE.txt` | 上述四包 ISC 许可证全文，随 xpi 分发 | — |
 | `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状 / 时间轴（年表散点图）两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
-| `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则、孤立节点确定性散点），零 DOM 零网络 | 网络 IO、布局、绘制 |
+| `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目 | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
@@ -64,7 +64,7 @@
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、无 DOM 可跑 | — |
-| `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、孤立环带确定性、中心规则、耦合边只对双方都抓过的成立、快照库归属/DOI 校验与旧记录兼容、冲突计数、similarity 旧接口回退与预计算路径逐字段一致 | — |
+| `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、中心规则、耦合边只对双方都抓过的成立、快照库归属/DOI 校验与旧记录兼容、冲突计数、similarity 旧接口回退与预计算路径逐字段一致 | — |
 | `tests/similarity-build.test.mjs` | 相似度构图回归：黄金样本逐位比对、sharedPairs 与暴力解一致、`weightView`+`weightedJaccardView` 与 `weightedJaccard` 逐位相同 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |

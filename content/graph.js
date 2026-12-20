@@ -1681,32 +1681,16 @@ var ZoteroGraphUI = {
       spec.positions = this.state.layoutResume;
       this.state.layoutResume = null;
     }
-    // 总览的孤立节点：没有边，力导向只会把它们吸到中心堆成一团。
-    // 这里在模型框有效区内做确定性低差异散点并钉住（规则在 modules/overview.js#isolatedRing，有单测）。
-    // 占位（半径/描边/标签）由 nodeExtents 算好传进去，有效区按占位内缩，散点不会顶出模型框。
-    if (overview && typeof ZoteroGraphOverview !== 'undefined') {
+    if (overview) {
+      // 总览换成专用受力档（modules/force-layout.js#OVERVIEW_DEFAULTS）：默认档在几百个
+      // 节点时斥力远压过向心，会把整张图推到模型框边界、被硬夹取成矩形边框。
+      // 总览的孤立节点也不钉死（不再用固定散点占满模型框），跟同一套力一起落到外围。
+      spec.config = Object.assign({}, ZoteroGraphForce.OVERVIEW_DEFAULTS);
+      // 力场各向同性，团近似方/圆；800×600 的 4:3 模型框会先撞上下两边。
+      // 宽沿用 worldSize（scale 不变、受力标定不变），高取同宽成正方形。
       const world = ZoteroGraphForce.worldSize(graph.nodes.length);
-      const cfg = ZoteroGraphForce.DEFAULTS;
-      const bounds = new Map();
-      for (const node of graph.nodes) {
-        if (!node.isolated) continue;
-        const r = radii && typeof radii.get === 'function' ? radii.get(node.id) : node.r;
-        bounds.set(node.id, ZoteroGraphForce.nodeExtents({
-          title: node.title,
-          relation: node.relation,
-          r: Number.isFinite(r) ? r : node.r
-        }, cfg));
-      }
-      const ring = ZoteroGraphOverview.isolatedRing(graph.nodes, {
-        width: world.width,
-        height: world.height,
-        marginX: cfg.marginX,
-        marginY: cfg.marginY,
-        // 总览节点半径按度数涨到 25（种子视图最大 24），占位由 bounds 传入逐点夹取；
-        // 种子视图不走这里，力参数不变。
-        bounds
-      });
-      if (ring.length) spec.positions = (spec.positions || []).concat(ring);
+      spec.width = world.width;
+      spec.height = world.width;
     }
     return ZoteroGraphForce.create(spec);
   },

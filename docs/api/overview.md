@@ -86,21 +86,6 @@ _refs, _citedBy            // 内部去重用的 id 集合，绘制层不用
 ZoteroGraphOverview.centerIsFallback(result) // 中心节点的 degree === 0 时为 true
 ```
 
-## `isolatedRing(nodes, options)`
-
-孤立节点在力导向里会被吸到中心堆成一团，这里直接给出 `pinned: true` 的落位（函数名保留，语义已从「环带」改为「散点」）：
-按 `Halton(i+1, 2/3)` 低差异序列在模型框有效区内铺开，叠加以节点 id 为种子的 FNV-1a 散列 ±3% 抖动打破网格感，
-随后每点再按自己的占位夹一次。同输入同输出（有单测），不用 `Math.random`。
-
-| 选项 | 默认 | 说明 |
-|---|---|---|
-| `width` / `height` | `800` / `600` | 模型框尺寸（`content/graph.js` 传 `ZoteroGraphForce.worldSize(N)`） |
-| `marginX` / `marginY` | `40` / `30` | 内容外沿到模型框的最小间距 |
-| `bounds` | `null` | `Map`/对象：`id → { half, top, bottom }`（通常由 `ZoteroGraphForce.nodeExtents` 算好）；缺省按半径 10 + 一行标签兜底估算 |
-
-有效区 = `[marginX + maxHalf, width - marginX - maxHalf] × [marginY + maxTop, height - marginY - maxBottom]`，
-取所有孤立节点的最大占位，因此长标签节点也不会被推出模型框。附带方法 `hashText(text)` 与 `halton(index, base)` 同文件导出供测试。
-
 ## 不做什么
 
 - 不读 `Zotero.Items`、不查 `relations.json`、不写盘 —— 这些都在 `content/graph.js`。

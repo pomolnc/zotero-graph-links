@@ -9,6 +9,11 @@
 
 ### 修复（2026-12-20）
 
+- **全库总览力导向不再贴成矩形边框：专用受力档 + 方形模型框 + 孤立节点不钉死**（`modules/force-layout.js`、`content/graph.js`、`modules/overview.js`）：
+  - `ZoteroGraphForce.OVERVIEW_DEFAULTS = { gravity: 0.02, chargeFactor: 0.0015 }`：总览（仅 `scope === 'overview'`）覆盖向心与斥力，种子视图默认档与 60 节点黄金轨迹不变。
+  - 总览模型框改为正方形（`width = height = worldSize(N).width`，`scale` 不变），避免 4:3 竖边先撞墙；孤立节点不再用 `isolatedRing` 钉在框内散点，跟同一套力自然落到外围。
+  - 真实整库 441 节点 / 2100 边：旧实现（默认档 + 4:3 框 + 孤立散点钉死）405 个自由节点里 139 个贴边；新档 2169×2169 框 **0 处贴边**，团 1571×1605（占边长 72%/74%）、重心 (1099, 1044) 近框中心 (1084, 1084)，四象限 106/98/124/113，36 个孤立节点自然散在外围 x 313–1836 / y 325–1847。
+  - 移除 `overview.isolatedRing`/`hashText`/`halton` 与其 2 条用例，新增 1 条力导向回归测试（对照组默认档必须贴边、总览档 0 贴边且团幅/重心/四象限正常）；`npm test` **255/255**。
 - **力导向边界计入半径/描边/标签 + 总览孤立节点改确定性散点**（`modules/force-layout.js`、`modules/overview.js`、`content/graph.js`）：
   - **边界按内容占位内缩**：新增 `nodeExtents/labelWidth/labelText`（截 20 字符、种子加 ` [种子]`、11px 粗估宽、`strokePad=2`、标签下伸 `r+14+3`），`create` 缓存在 `sim._extents`；`step` 按每个节点的 `half/top/bottom` 夹取并清越界方向速度，`moveNode` 拖拽落点同步按占位夹取。圆、描边、标签不再伸出模型框。
   - **孤立节点不再钉正圆**：`isolatedRing` 从 `(R,R)` 等角正圆改为按模型框有效区（扣掉最大占位）的 `Halton(2,3)` 低差异散点 + 节点 id 散列 ±3% 抖动，逐点再按自身占位夹取；不再缩在左上象限，也不再形成一圈。

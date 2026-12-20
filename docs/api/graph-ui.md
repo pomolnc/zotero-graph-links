@@ -28,7 +28,7 @@
 | 方法 | 说明 |
 |---|---|
 | `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局。`chartMode = layout.mode === 'timeline'` 时分岔：不建边层/箭头层（`state.painter = state.arrows = null`），改调 `paintTimelineChart(layout)`；节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类），用 `circle` r = `node.markRadius`，**不建节点 `<text>`**，疑似节点 `stroke-dasharray="2 2"`；`<title>` 追加「· 年份」/「· 年份未知」与「· 关键节点」 |
-| `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算；总览再把 `overview.isolatedRing` 追加为 pinned 初始坐标）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
+| `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算；总览分支再传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`，孤立节点不钉死）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8))` → `paintLayout(moved>0 或拖拽中)`；`!converged && !cutByBudget` 才续排 rAF；收敛且 `pendingFit` 时触发一次 `fitView`；总览另有 `overviewForceBudgetMs` 墙钟截停 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回 |

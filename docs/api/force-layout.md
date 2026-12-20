@@ -40,7 +40,8 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 | 方法 | 说明 |
 |---|---|
 | `ENGINE` | `'d3-force@3.0.1'`（黄金样本与报告用） |
-| `DEFAULTS` | 所有物理/几何常数（见 §3） |
+| `DEFAULTS` | 所有物理/几何常数（见 §3），种子视图用 |
+| `OVERVIEW_DEFAULTS` | 全库总览的受力覆盖档 `{ gravity: 0.02, chargeFactor: 0.0015 }`（见 §3.1） |
 | `algorithms` | `['auto', 'd3', 'd3-force']`，全部落到 `d3-force`；未知值抛「未知布局算法：…」 |
 | `available()` | 检查全局 `ZoteroGraphD3Force` 六个力函数是否齐全 |
 | `requireEngine()` | 返回引擎对象，缺失抛上节错误 |
@@ -83,7 +84,7 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 - 边界：每轮后非 pinned 节点按**节点外接占位**夹取，清越界方向速度。圆心范围
   `x ∈ [marginX + half, width - marginX - half]`、`y ∈ [marginY + top, height - marginY - bottom]`，
   `half/top/bottom` 由 `nodeExtents` 在 `create` 时算好并缓存在 `sim._extents`（圆半径+`strokePad`、标签半宽与下伸都算进去）；
-  框太小放不下占位时退回框中心。pinned 节点回写 `fx/fy`、速度清零、跳过夹取——调用方必须自己把它们摆进模型框（总览孤立节点散点见 `overview.js#isolatedRing`，会按同样的占位内缩）。
+  框太小放不下占位时退回框中心。pinned 节点回写 `fx/fy`、速度清零、跳过夹取（例如总览切回力导向时沿用 `state.layoutResume`）。总览的孤立节点**不再钉死**：它们和其他节点一起参与受力，自然落到外围稀疏处（2026-12-20 起删除 `overview.isolatedRing` 散点钉死）。
 
 ## 3. 物理常数（`DEFAULTS`，0.5.0 最终值）
 
@@ -114,6 +115,17 @@ ZoteroGraphUI.paintLayout()       →  把 x/y 写成 SVG transform / path d
 | `strokePad` | 2 | 圆描边在半径外的占位余量 |
 | `frameBudgetMs` | 0 | 默认不限（由调用方传入，pref `layoutFrameBudgetMs=8`） |
 | `baseWidth` / `baseHeight` / `baseNodes` | 800 / 600 / 60 | 世界尺寸参考 |
+
+### 3.1 总览受力档（`OVERVIEW_DEFAULTS`）
+
+总览（`content/graph.js#makeLayout` 的 `overview` 分支）不走 `DEFAULTS`，而是 `spec.config = { ...OVERVIEW_DEFAULTS }`，模型框改成正方形（`width = height = worldSize(N).width`，`scale` 与 `worldSize` 口径一致、受力标定不变）：
+
+| 常数 | 总览值 | 种子视图默认 | 作用 |
+|---|---:|---:|---|
+| `gravity` | 0.02 | 0.0015 | 向心加强约 13 倍，把团收在框内、不再靠硬墙兜住 |
+| `chargeFactor` | 0.0015 | 0.005 | 1/r 长程斥力降到 30%，避免几百节点整体膨胀到边界 |
+
+原因：种子视图 60 节点链路密、体量小，默认档已能自然舒展；总览 400–600 节点、无种子边牵引，默认档的斥力 × 节点数远大于向心，图会一路顶到 `marginX/marginY` 夹取线，沿四条边堆成一圈矩形边框（真实整库 441 节点：405 个自由节点里 139 个贴边，且 36 个孤立节点被钉在框内散点、把外轮廓撑成矩形）。换成总览档 + 2169×2169 方形模型框实测 0 处贴边，团 1571×1605 占边长 72%/74%，外轮廓是有机团（中心密、外围疏），孤立节点自然散在外围。滑块改 `state.force` 只影响 `params`（repulsion/attraction/linkDistance），不改这两项覆盖值；改这两个常数要同步更新本节、`specs/graph-performance.md` §17 与单测。
 
 ## 4. 按规模标定（`effectiveParams`）
 
@@ -161,4 +173,5 @@ d3 的 `forceManyBody` 是 **1/r 长程力**，旧实现是 `repulsion×scale² 
 - d3 的 `forceLink` 初始化会把 `link.source/target` 改写成节点对象；边副本必须另建 link 对象，否则 SVG 绘制/导出会拿到对象而不是字符串 ID。
 - `pinned` 节点每轮都回写 `fx/fy`，`create` 必须给初值，否则 `undefined` 会让坐标变 `NaN`；d3 只在 `fx/fy != null` 时锁节点，解除固定要显式置 `null`。
 - 不要启动 d3 自带 timer（构造后立即 `simulation.stop()`），否则调度双时钟、关窗后仍空转。
-- 改 `alphaDecay` / `damping` / `gravity` / `chargeFactor` / `collideStrength` 会让黄金样本和 bench 基线失效——那不是"优化"，是换了另一套物理，得同步重录并在规格文档里说明。
+- 改 `DEFAULTS` 的 `alphaDecay` / `damping` / `gravity` / `chargeFactor` / `collideStrength` 会让黄金样本和 bench 基线失效——那不是"优化"，是换了另一套物理，得同步重录并在规格文档里说明。`OVERVIEW_DEFAULTS` 只覆盖总览，不改种子视图黄金样本；动它要在真库总览复验贴边与形状。
+- 总览模型框必须传正方形（`spec.width = spec.height = worldSize(N).width`）：不能反过来靠放大 `width` 调高度——`create()` 会用 `spec.width / baseWidth` 重算 `scale`，受力标定跟着漂。

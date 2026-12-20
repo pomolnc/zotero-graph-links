@@ -317,6 +317,93 @@ test('夹取后自由节点的圆和标签完整落在模型框内，且挤到�
   assert.ok(outer >= 1, '应有节点被按占位夹在边界上（夹取确实生效）');
 });
 
+test('总览受力档 + 方形模型框：自由节点（含孤立节点）不贴边，收成有机团而不是矩形边框', () => {
+  const { Force } = cached;
+  // 120 节点：24 个孤立 + 96 个连通（链 + 星边 + 短边），确定性构造
+  const makeGraph = () => {
+    const nodes = [];
+    const edges = [];
+    for (let i = 0; i < 120; i++) {
+      nodes.push({ id: 'N' + i, title: 'Paper ' + i + ' with a fairly long reference title', r: i % 12 === 0 ? 22 : 9 });
+    }
+    for (let i = 25; i < 120; i++) {
+      edges.push({ source: 'N24', target: 'N' + i, sim: 0.1 });
+      if (i > 30) edges.push({ source: 'N' + (24 + (i % (i - 24))), target: 'N' + i, sim: 0.05 });
+    }
+    for (let i = 24; i + 3 < 120; i += 3) {
+      edges.push({ source: 'N' + i, target: 'N' + (i + 2), sim: 0.05 });
+    }
+    return { nodes, edges };
+  };
+  const settle = (config, square) => {
+    const graph = makeGraph();
+    const world = Force.worldSize(graph.nodes.length, config);
+    const spec = {
+      nodes: graph.nodes, edges: graph.edges, config,
+      params: { repulsion: 2600, attraction: 0.025, linkDistance: 200 }
+    };
+    if (square) {
+      spec.width = world.width;
+      spec.height = world.width;
+    }
+    const sim = Force.create(spec);
+    let ticks = 0;
+    while (!Force.shouldStop(sim) && ticks < 500) {
+      Force.tick(sim, 1);
+      ticks++;
+    }
+    let hits = 0;
+    const xs = [];
+    const ys = [];
+    for (let i = 0; i < sim.nodes.length; i++) {
+      const node = sim.nodes[i];
+      const b = sim._extents[i];
+      const loX = config.marginX + b.half;
+      const hiX = sim.width - config.marginX - b.half;
+      const loY = config.marginY + b.top;
+      const hiY = sim.height - config.marginY - b.bottom;
+      if (node.x <= loX + 0.5 || node.x >= hiX - 0.5 || node.y <= loY + 0.5 || node.y >= hiY - 0.5) hits++;
+      xs.push(node.x);
+      ys.push(node.y);
+    }
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const quadrants = [0, 0, 0, 0];
+    for (const node of sim.nodes) quadrants[(node.x >= cx ? 1 : 0) + (node.y >= cy ? 2 : 0)]++;
+    const dists = sim.nodes.map(node => Math.hypot(node.x - cx, node.y - cy)).sort((a, b) => a - b);
+    return {
+      ticks, hits, width: sim.width, height: sim.height, side: sim.width,
+      blobW: maxX - minX, blobH: maxY - minY, cx, cy, quadrants,
+      minDist: dists[0], maxDist: dists[dists.length - 1]
+    };
+  };
+
+  // 对照：默认档（种子视图手感）+ 4:3 模型框会顶到边界被夹住——这就是总览贴成矩形的原因
+  const baseline = settle(Object.assign({}, Force.DEFAULTS), false);
+  assert.ok(baseline.hits > 0, '对照组应复现默认档贴边，否则这条回归测试失去判据');
+
+  const config = Object.assign({}, Force.DEFAULTS, Force.OVERVIEW_DEFAULTS);
+  const overview = settle(config, true);
+  assert.equal(overview.width, overview.height, '总览模型框必须做成正方形，避免 4:3 竖边先撞墙');
+  assert.equal(overview.hits, 0, '总览节点（含未钉死的孤立节点）一个都不该贴边，实际 ' + overview.hits + ' 个');
+  // 团要撑开也不能缩成一点：占模型框边长 35%–90%
+  assert.ok(overview.blobW > overview.side * 0.35 && overview.blobW < overview.side * 0.9,
+    '横向团幅异常：' + overview.blobW.toFixed(0) + ' / ' + overview.side.toFixed(0));
+  assert.ok(overview.blobH > overview.side * 0.35 && overview.blobH < overview.side * 0.9,
+    '纵向团幅异常：' + overview.blobH.toFixed(0) + ' / ' + overview.side.toFixed(0));
+  // 重心落在模型框中心附近，四个象限都有节点（不是堆在某一侧或一条线上）
+  assert.ok(Math.abs(overview.cx - overview.side / 2) < overview.side * 0.1);
+  assert.ok(Math.abs(overview.cy - overview.side / 2) < overview.side * 0.1);
+  assert.ok(overview.quadrants.every(count => count > 0), '四个象限都要有节点：' + overview.quadrants.join(','));
+  // 有机团而不是正圆/空环：中心有节点，外圈也有节点
+  assert.ok(overview.minDist < overview.maxDist * 0.2, '中心应有节点，不是中空环');
+  assert.ok(overview.maxDist > overview.side * 0.15, '外圈要撑开，不能缩成一团');
+});
+
 test('连续几轮几乎不动就收敛，不必等 alpha 衰减到 0.02', () => {
   const { Force, Bench } = cached;
   const graph = Bench.makeGraph(60);
