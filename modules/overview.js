@@ -196,6 +196,16 @@ var ZoteroGraphOverview = {
    *   itemByID  Map<itemID, item>，用于快照校验
    *   options   {maxNodes, maxEdgesPerNode, maxShared}
    */
+  /**
+   * 建图。
+   *
+   * @param {object} input
+   *   items     本次口径内的本地条目（分类或整库），已被调用方筛过
+   *   relations ZoteroGraphRelations.data（{items:{key:{updatedAt,records[]}}}）
+   *   match     (paper) => {level,item,reason,score}，通常是 ZoteroGraphIdentity.match 的闭包
+   *   itemByID  Map<itemID, item>，用于快照校验
+   *   options   {maxNodes, maxEdgesPerNode, maxShared}
+   */
   build(input) {
     const items = (input.items || []).filter(Boolean);
     const store = (input.relations && input.relations.items) || {};
@@ -204,12 +214,6 @@ var ZoteroGraphOverview = {
     const similarity = input.similarity
       || (typeof ZoteroGraphSimilarity !== 'undefined' ? ZoteroGraphSimilarity : null);
 
-    const nodes = [];
-    const byKey = new Map();
-    const byItemID = new Map();
-    // 每条有记录条目的归一化记录，供「计数」与「解析库内边」两趟共用；
-    // 放在局部 Map 里而不是挂到 node 上，避免把 3.9 万个 ref 对象带进返回结果
-    const refsByKey = new Map();
     const coverage = {
       items: items.length,
       kept: 0,
@@ -234,6 +238,37 @@ var ZoteroGraphOverview = {
       // `hideUnfetched` 生效时实际不显示的「无记录」条目数（在截断之后剔除）
       hiddenUnfetched: 0
     };
+
+    const { nodes, byKey, refsByKey } = this._collectNodes(items, store, coverage);
+    const edges = this._buildCiteEdges(nodes, byKey, refsByKey, ctx, coverage);
+    if (similarity && typeof similarity.sharedPairs === 'function') {
+      edges.push(...this._similarityEdges(nodes, similarity, opts));
+    }
+    this._recount(nodes, edges, coverage, byKey);
+    let keptNodes = this._truncateGraph(nodes, edges, coverage, byKey, opts);
+    keptNodes = this._hideUnfetched(keptNodes, edges, coverage, byKey, opts);
+    coverage.kept = keptNodes.length;
+    coverage.isolated = keptNodes.filter(n => n.isolated).length;
+
+    return {
+      nodes: keptNodes,
+      edges,
+      coverage,
+      centerId: this.pickCenter(keptNodes, edges),
+      scope: 'overview'
+    };
+  },
+
+  /**
+   * 节点收集：每个本地条目建一个节点（身份=本地条目），并把磁盘记录归一化进
+   * refsByKey 供后续解析。coverage 的 fetched/unfetched/records 计数在这里累计。
+   */
+  _collectNodes(items, store, coverage) {
+    const nodes = [];
+    const byKey = new Map();
+    // 每条有记录条目的归一化记录，供「计数」与「解析库内边」两趟共用；
+    // 放在局部 Map 里而不是挂到 node 上，避免把 3.9 万个 ref 对象带进返回结果
+    const refsByKey = new Map();
 
     for (const item of items) {
       const key = this.itemKey(item);
@@ -290,9 +325,16 @@ var ZoteroGraphOverview = {
       }
       nodes.push(node);
       byKey.set(key, node);
-      if (Number.isInteger(item.id)) byItemID.set(item.id, node);
     }
 
+    return { nodes, byKey, refsByKey };
+  },
+
+  /**
+   * 库内引用边：从每条记录解析目标条目并落成 cite 边；同时累计解析结果分桶
+   * （快照复用/重校验/恢复/失效/歧义/未解析、画外、已解析、冲突记录）。
+   */
+  _buildCiteEdges(nodes, byKey, refsByKey, ctx, coverage) {
     // ---- 库内引用边：从每条记录解析目标条目 ----
     const citePairs = new Map(); // 'src>dst' -> {edge, dirs:Set}
     for (const node of nodes) {
@@ -355,126 +397,103 @@ var ZoteroGraphOverview = {
       if (back) pair.mutual = true;
     }
 
-    const edges = [...citePairs.values()];
-    for (const edge of edges) {
-      if (edge.mutual) coverage.mutual++;
-      else coverage.oneSided++;
-    }
+    return [...citePairs.values()];
+  },
 
-    // ---- 耦合 / 共被引：只对「双方都抓过」的节点算 ----
-    // 复用 similarity 的倒排 + IDF 加权 Jaccard：同一套口径，且已经被单测钉住。
-    // 注意这两个指标只用到各自抓到的清单，所以缺记录的一侧必然算不出边 ——
-    // 这不是遗漏，是证据本身不存在，coverage 里的 unfetched 就是它的说明。
-    if (similarity && typeof similarity.sharedPairs === 'function') {
-      const candidates = nodes.filter(n => n.fetched && (n._refs.size || n._citedBy.size));
-      if (candidates.length > 1) {
-        const stats = similarity.buildDF(candidates);
-        const weights = {
-          ref: similarity.idfMap(stats.dfRef, stats.totalRef),
-          cite: similarity.idfMap(stats.dfCite, stats.totalCite)
-        };
-        const maxPer = Math.max(1, opts.maxEdgesPerNode);
-        // 候选对共享的 id 可能上百个，每对都 weights.get(id) 是重复查表；
-        // 每个候选预先算一份「id → 权重」，后续按预计算表累加（结果逐位一致）
-        const canPrecompute = typeof similarity.weightView === 'function'
-          && typeof similarity.weightedJaccardView === 'function';
-        const refViews = canPrecompute ? new Map() : null;
-        const citeViews = canPrecompute ? new Map() : null;
+  /**
+   * 耦合 / 共被引边：只对「双方都抓过」的节点算，复用 similarity 的倒排 + IDF
+   * 加权 Jaccard。每个节点的同类边按强度截断，避免 hub 把画面糊死。
+   */
+  _similarityEdges(nodes, similarity, opts) {
+    const simEdges = [];
+    const candidates = nodes.filter(n => n.fetched && (n._refs.size || n._citedBy.size));
+    if (candidates.length > 1) {
+      const stats = similarity.buildDF(candidates);
+      const weights = {
+        ref: similarity.idfMap(stats.dfRef, stats.totalRef),
+        cite: similarity.idfMap(stats.dfCite, stats.totalCite)
+      };
+      const maxPer = Math.max(1, opts.maxEdgesPerNode);
+      // 候选对共享的 id 可能上百个，每对都 weights.get(id) 是重复查表；
+      // 每个候选预先算一份「id → 权重」，后续按预计算表累加（结果逐位一致）
+      const canPrecompute = typeof similarity.weightView === 'function'
+        && typeof similarity.weightedJaccardView === 'function';
+      const refViews = canPrecompute ? new Map() : null;
+      const citeViews = canPrecompute ? new Map() : null;
+      if (canPrecompute) {
+        for (const n of candidates) {
+          refViews.set(n.id, similarity.weightView(n._refs, weights.ref));
+          citeViews.set(n.id, similarity.weightView(n._citedBy, weights.cite));
+        }
+      }
+      for (const [i, j] of similarity.sharedPairs(candidates, opts.minShared)) {
+        const a = candidates[i];
+        const b = candidates[j];
+        let sim;
         if (canPrecompute) {
-          for (const n of candidates) {
-            refViews.set(n.id, similarity.weightView(n._refs, weights.ref));
-            citeViews.set(n.id, similarity.weightView(n._citedBy, weights.cite));
-          }
+          const ref = similarity.weightedJaccardView(
+            a._refs, refViews.get(a.id), b._refs, refViews.get(b.id));
+          const cite = similarity.weightedJaccardView(
+            a._citedBy, citeViews.get(a.id), b._citedBy, citeViews.get(b.id));
+          sim = { ref: ref.score, cite: cite.score, sharedRef: ref.shared, sharedCite: cite.shared };
         }
-        for (const [i, j] of similarity.sharedPairs(candidates, opts.minShared)) {
-          const a = candidates[i];
-          const b = candidates[j];
-          let sim;
-          if (canPrecompute) {
-            const ref = similarity.weightedJaccardView(
-              a._refs, refViews.get(a.id), b._refs, refViews.get(b.id));
-            const cite = similarity.weightedJaccardView(
-              a._citedBy, citeViews.get(a.id), b._citedBy, citeViews.get(b.id));
-            sim = { ref: ref.score, cite: cite.score, sharedRef: ref.shared, sharedCite: cite.shared };
-          }
-          else {
-            sim = similarity.pairSimilarity(a, b, stats, weights);
-          }
-          if (sim.sharedRef >= opts.minShared) {
-            edges.push({
-              source: a.id,
-              target: b.id,
-              kind: 'coupling',
-              sim: sim.ref,
-              weight: sim.sharedRef,
-              sharedRef: sim.sharedRef,
-              sharedCite: 0,
-              mutual: true,
-              evidence: 'shared-refs',
-              recovered: false
-            });
-          }
-          if (sim.sharedCite >= opts.minShared) {
-            edges.push({
-              source: a.id,
-              target: b.id,
-              kind: 'cocitation',
-              sim: sim.cite,
-              weight: sim.sharedCite,
-              sharedRef: 0,
-              sharedCite: sim.sharedCite,
-              mutual: true,
-              evidence: 'shared-cites',
-              recovered: false
-            });
-          }
+        else {
+          sim = similarity.pairSimilarity(a, b, stats, weights);
         }
-        // 每个节点的同类边按强度截断，避免 hub 把画面糊死；截断只影响绘制，
-        // 度数在截断前算好（度数反映真实结构，不因显示配额而变）
-        const perNode = new Map();
-        for (const edge of edges) {
-          for (const id of [edge.source, edge.target]) {
-            if (!perNode.has(id)) perNode.set(id, []);
-            perNode.get(id).push(edge);
-          }
+        if (sim.sharedRef >= opts.minShared) {
+          simEdges.push({
+            source: a.id,
+            target: b.id,
+            kind: 'coupling',
+            sim: sim.ref,
+            weight: sim.sharedRef,
+            sharedRef: sim.sharedRef,
+            sharedCite: 0,
+            mutual: true,
+            evidence: 'shared-refs',
+            recovered: false
+          });
         }
-        const drop = new Set();
-        for (const list of perNode.values()) {
-          for (const kind of ['coupling', 'cocitation']) {
-            const same = list.filter(e => e.kind === kind).sort((a, b) => b.weight - a.weight);
-            for (const edge of same.slice(maxPer)) drop.add(edge);
-          }
-        }
-        for (let i = edges.length - 1; i >= 0; i--) {
-          if (drop.has(edges[i])) edges.splice(i, 1);
+        if (sim.sharedCite >= opts.minShared) {
+          simEdges.push({
+            source: a.id,
+            target: b.id,
+            kind: 'cocitation',
+            sim: sim.cite,
+            weight: sim.sharedCite,
+            sharedRef: 0,
+            sharedCite: sim.sharedCite,
+            mutual: true,
+            evidence: 'shared-cites',
+            recovered: false
+          });
         }
       }
-    }
-
-    // ---- 度数 / 孤立 ----
-    for (const edge of edges) {
-      const a = byKey.get(edge.source);
-      const b = byKey.get(edge.target);
-      if (!a || !b) continue;
-      a.degree++; b.degree++;
-      if (edge.kind === 'cite') {
-        const from = byKey.get(edge.source);
-        const to = byKey.get(edge.target);
-        if (from) from.outDegree++;
-        if (to) to.inDegree++;
+      // 每个节点的同类边按强度截断，避免 hub 把画面糊死；截断只影响绘制，
+      // 度数在截断前算好（度数反映真实结构，不因显示配额而变）
+      const perNode = new Map();
+      for (const edge of simEdges) {
+        for (const id of [edge.source, edge.target]) {
+          if (!perNode.has(id)) perNode.set(id, []);
+          perNode.get(id).push(edge);
+        }
+      }
+      const drop = new Set();
+      for (const list of perNode.values()) {
+        for (const kind of ['coupling', 'cocitation']) {
+          const same = list.filter(e => e.kind === kind).sort((a, b) => b.weight - a.weight);
+          for (const edge of same.slice(maxPer)) drop.add(edge);
+        }
+      }
+      for (let i = simEdges.length - 1; i >= 0; i--) {
+        if (drop.has(simEdges[i])) simEdges.splice(i, 1);
       }
     }
-    // 边数按最终留下的边统计（同类边被 per-node 配额裁掉的不能再算进去）
-    for (const edge of edges) {
-      if (edge.kind === 'cite') coverage.edges.cite++;
-      else if (edge.kind === 'coupling') coverage.edges.coupling++;
-      else if (edge.kind === 'cocitation') coverage.edges.cocitation++;
-    }
-    for (const node of nodes) {
-      node.isolated = node.degree === 0;
-      if (node.isolated) coverage.isolated++;
-    }
+    return simEdges;
+  },
 
+  /** 节点超过 maxNodes 时截断：连通节点优先、孤立节点按配额保留；裁完按保留图重算 */
+  _truncateGraph(nodes, edges, coverage, byKey, opts) {
     // ---- 截断（唯一一处丢弃，且必须报数）----
     coverage.truncated.total = nodes.length;
     const maxNodes = Math.max(1, opts.maxNodes);
@@ -507,11 +526,14 @@ var ZoteroGraphOverview = {
       this._recount(keptNodes, edges, coverage, byKey);
     }
 
-    // 可选：不显示「无记录」条目（库里在册、但从没抓过引用记录的条目）。它们图上只有
-    // 空心点、没有任何边，体量大时占掉近三成节点与整圈孤立环带，却提供不了关系信息。
-    // 放在截断之后剔除、不补位：否则 600 的上限会被它们重新填满，节点数降不下来。
-    // 剔除后度数、孤立、边数构成、kept/isolated 全部按最终图重算，隐藏数写进 coverage
-    // （界面必须如实报出来，这不是静默丢条目）。
+    return keptNodes;
+  },
+
+  /**
+   * 可选：不显示「无记录」条目（库里在册、但从没抓过引用记录的条目）。
+   * 放在截断之后剔除、不补位：否则上限会被它们重新填满；隐藏数写进 coverage 如实报数。
+   */
+  _hideUnfetched(keptNodes, edges, coverage, byKey, opts) {
     if (opts.hideUnfetched) {
       const visible = keptNodes.filter(n => n.fetched);
       const hidden = keptNodes.length - visible.length;
@@ -525,16 +547,7 @@ var ZoteroGraphOverview = {
         this._recount(keptNodes, edges, coverage, byKey);
       }
     }
-    coverage.kept = keptNodes.length;
-    coverage.isolated = keptNodes.filter(n => n.isolated).length;
-
-    return {
-      nodes: keptNodes,
-      edges,
-      coverage,
-      centerId: this.pickCenter(keptNodes, edges),
-      scope: 'overview'
-    };
+    return keptNodes;
   },
 
   yearValue(node) {
