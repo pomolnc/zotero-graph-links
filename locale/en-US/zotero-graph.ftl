@@ -77,9 +77,8 @@ zg-overview-filter-isolated = Isolated
 zg-legend-cite = In-library citation (directed)
 zg-legend-coupling = Bibliographic coupling (shared references)
 zg-legend-cocitation = Co-citation (shared citing papers)
-zg-legend-size-degree = Node size ∝ link count (larger = nearer the centre)
+zg-legend-seed-style = Uniform node size · opacity shows similarity to the seed (more opaque = closer)
 
-zg-detail-radius-degree = set by link count
 zg-detail-degree = Breakdown
 zg-detail-degree-value = cited by { $inCount } · cites { $outCount }
 zg-detail-fetched = Record state

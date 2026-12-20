@@ -53,7 +53,7 @@ r += ringStep                      累计 θ 满一圈（2π）就抬一圈，θ
 |---|---:|---|
 | `minArc` | 46 | 相邻节点的弧长间距；节点直径最大 50，还要留间隙 |
 | `ringStep` | 64 | 绕满一圈的半径增量，要放得下节点下方约 25px 的标签 |
-| `seedGap` | 140 | 种子到第一跳层的径向余量（种子半径 25 + 标签 + 一档） |
+| `seedGap` | 140 | 种子到第一跳层的径向余量（历史按种子半径 25 标定；节点统一 10px 后保留该余量） |
 | `seedSpread` | 72 | 多种子时种子所在圆的半径（8 个种子相邻弧长约 56，不压住 50px 的种子） |
 
 **为什么不是"每层一个正圆"**（初版设计，实现时推翻）：真实构图会给每个候选都补一条种子边，
@@ -148,8 +148,7 @@ yearX(y) = plotLeft + (y - minYear + 0.5) × yearW
 ### 3.3 年内点阵（同一年自底向上堆叠）
 
 ```
-dotR       = clamp(yearW × 0.16, 3.2, 4.6)              // 普通点半径
-dotRKey    = dotR + 1.4                                  // 关键点
+dotR       = clamp(yearW × 0.16, 3.2, 4.6)              // 所有点统一半径（关键点不再放大）
 slotColGap = 2 × dotR + tlRowPad(3)                      // 子列间距
 rowStep    = 2 × dotR + tlRowPad(3)                      // 行距
 slotCols   = clamp(floor((yearW - 2) / slotColGap), 1, 4) // 一年最多 4 个子列
@@ -176,7 +175,7 @@ y = axisY - tlBaselineGap(12) - row × rowStep
 | 种子视图（存在 `relation === 'seed'` 节点） | 种子，或 `tier 0`（`sim ≥ tierStrong=0.60`） | 种子优先 → `sim` 降序 → `citationCount` 降序 → 输入索引 |
 | 总览（无种子） | `spec.center`（中心），或 `degree > 0` | 中心优先 → `degree` 降序 → `citationCount` 降序 → 输入索引 |
 
-- 只有**有年份**的关键节点进 `callouts`；缺年份的关键点只加粗 `markRadius`，不拉引线；
+- 只有**有年份**的关键节点进 `callouts`；关键点不再放大 `markRadius`，只保留关键描边/标注，缺年份的关键点不拉引线；
 - 文案 = `timelineLabel(node)`：标题 trim 后截到 `tlKeyChars = 18` 字（超出保留 17 字 + `…`），
   不改数据，完整标题仍在 `node.title`；
 - 宽度 = `textWidth(label, 12) + tlKeyPad(10)`；`textWidth` 是确定性估算（码点 ≥ `0x2E80`
@@ -205,7 +204,7 @@ y = axisY - tlBaselineGap(12) - row × rowStep
   `x = plotLeft + tlUnknownPad(12) + dotR + col × slotColGap`，`y = firstRowY + row × rowStep`，
   `firstRowY = panelY + tlUnknownPad + tlUnknownTitleH(18) + dotR + 2`；
   几十上百个缺年份节点只占几行，不再垒成一根高柱；
-- 点大小/颜色/关键加粗与轴内一致；节点 `yearUnknown: true`、`column: null`、`columnYear: null`，
+- 点大小/颜色/关键描边与轴内一致；节点 `yearUnknown: true`、`column: null`、`columnYear: null`，
   `column` 在轴内为 `years[]` 下标、`row` 为槽内/附录行号、`slotCol` 为子列号。
 
 ### 3.6 布局对象与节点字段
@@ -231,7 +230,7 @@ timeline: {
 
 | 字段 | 说明 |
 |---|---|
-| `markRadius` | 绘制半径：普通点 `dotRadius`，关键点 `dotRadius + 1.4`；`node.r` 语义半径不动（CSV/详情「节点半径」不变） |
+| `markRadius` | 绘制半径：所有点统一 `dotRadius`（关键点不再 +1.4）；`node.r` 语义半径不动（CSV/详情「节点半径」为统一 10） |
 | `key` | 是否入选关键节点（≤12） |
 | `yearUnknown` | 是否属于未知年份附录 |
 | `column` | 所在年份槽下标（`years[]` 索引）；缺年份为 `null` |

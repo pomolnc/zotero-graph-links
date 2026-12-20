@@ -9,6 +9,11 @@
 
 ### 修复（2026-12-20）
 
+- **节点统一为圆点、文献图谱用透明度表示关联度、拖拽松手解除固定**（`content/graph.js`、`content/style.css`、`modules/layout-modes.js`、`content/graph.xhtml`、`locale/`、`offline/`）：
+  - **尺寸统一**：库总览与文献图谱（力导向/放射状/时间轴）所有节点统一半径 `ZoteroGraphNodeRadius = 10`，`nodeRadius()` 恒返回 10（移除 `state.maxDegree` 统计与按 degree / 关联度映射半径）；时间轴 `markRadius = dotR`，关键点不再 `+1.4`，只保留描边与上方标注。
+  - **关联度透明度**：文献图谱 `nodeOpacity()` 把与种子关联度映射到 `[0.25, 1]`（`t = clamp((sim-0.35)/0.50, 0, 1)`，`0.25 + 0.75t`，多种子取最大 `sim`）；只写 `<circle opacity>`（`<1` 才写属性），种子与总览恒 1，标签不淡出；选中态 CSS/导出强制 `opacity: 1`。
+  - **拖拽固定 BUG**：松手（或 `Shift`+方向键移动后）调用 `releaseNodePin()` 清 `pinned/fx/fy` 并 `reheat(0.25)`，拖过的节点继续参与力布局；拖拽中 `moveNode()` 仍临时固定跟随指针，`unpinAll()` 保留作滑块调参保险。
+  - 图例/详情/离线页同步：种子图例改为「节点大小统一 · 透明度表示与种子关联度（越不透明越相关）」，移除总览「节点大小按连线数」图例；详情「更多信息」显示统一半径与当前透明度。新增 `tests/graph-node-style.test.mjs`（3 条）与时间轴统一半径回归（1 条）；`npm test` **259/259**。
 - **全库总览力导向不再贴成矩形边框：专用受力档 + 方形模型框 + 孤立节点不钉死**（`modules/force-layout.js`、`content/graph.js`、`modules/overview.js`）：
   - `ZoteroGraphForce.OVERVIEW_DEFAULTS = { gravity: 0.02, chargeFactor: 0.0015 }`：总览（仅 `scope === 'overview'`）覆盖向心与斥力，种子视图默认档与 60 节点黄金轨迹不变。
   - 总览模型框改为正方形（`width = height = worldSize(N).width`，`scale` 不变），避免 4:3 竖边先撞墙；孤立节点不再用 `isolatedRing` 钉在框内散点，跟同一套力自然落到外围。

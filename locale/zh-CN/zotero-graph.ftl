@@ -76,9 +76,8 @@ zg-overview-filter-isolated = 孤立
 zg-legend-cite = 库内引用（有方向）
 zg-legend-coupling = 文献耦合（共享参考文献）
 zg-legend-cocitation = 共被引（共享施引文献）
-zg-legend-size-degree = 节点大小 ∝ 连线数（越大越靠中心）
+zg-legend-seed-style = 节点大小统一 · 透明度表示与种子关联度（越不透明越相关）
 
-zg-detail-radius-degree = 连线数决定
 zg-detail-degree = 连线构成
 zg-detail-degree-value = 被引 { $inCount } · 引用 { $outCount }
 zg-detail-fetched = 记录状态

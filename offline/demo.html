@@ -39,7 +39,7 @@
   .node circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
   .node.seed circle { stroke-width: 4; }
   .node text { pointer-events: none; fill: var(--fg); }
-  .node.selected circle { stroke: #fff; stroke-width: 3; }
+  .node.selected circle { stroke: #fff; stroke-width: 3; opacity: 1; }
   .card h3 { margin: 0 0 8px; font-size: 14px; }
   .card p { margin: 4px 0; }
   .card b { color: var(--muted); font-weight: 500; }
@@ -76,7 +76,7 @@
     <span><i style="background:var(--link)"></i>参考文献</span>
     <span><i style="background:#8b5cf6"></i>施引文献</span>
     <span><i style="background:#4b5563"></i>未关联</span>
-    <span class="size-legend">关联度：<i style="width:8px;height:8px"></i><i style="width:15px;height:15px"></i><i style="width:23px;height:23px"></i> 低 → 高</span>
+    <span class="size-legend">节点大小统一 · 透明度表示与种子关联度（越不透明越相关）</span>
   </span>
 </div>
 <div class="force-controls">
@@ -87,7 +87,7 @@
   <label>连线目标长度 <span id="linkDistanceValue">200</span></label>
   <input id="linkDistance" type="range" min="60" max="360" step="10" value="200">
   <button id="resetForces">重置力参数</button>
-  <span class="legend">拖动滑块即时重算并解除已固定节点；拖动节点时该节点固定，调整力参数后重新参与布局</span>
+  <span class="legend">拖动节点松手后回到力布局；拖动滑块即时重算并解除剩余固定</span>
 </div>
 <div class="layout">
   <div class="canvas-wrap">
@@ -99,8 +99,8 @@
     </div>
     <svg id="graph" viewBox="0 0 900 640" preserveAspectRatio="xMidYMid meet"></svg>
     <div class="help" id="help">
-      <div class="row"><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（实时重算力布局）· 单击选中 · 双击查看详情</div>
-      <div class="row"><b>键盘</b>：<kbd>+</kbd>/<kbd>-</kbd> 缩放 · <kbd>0</kbd> 重置 · <kbd>F</kbd> 适应 · <kbd>←↑→↓</kbd> 平移 · <kbd>Shift</kbd>+方向键移动节点 · <kbd>Tab</kbd> 切换节点 · <kbd>R</kbd> 重新布局（解除固定）· <kbd>?</kbd> 隐藏/显示</div>
+      <div class="row"><b>鼠标</b>：空白处拖拽平移 · 滚轮缩放 · 拖拽节点（实时重算，松手后重新参与力布局）· 单击选中 · 双击查看详情</div>
+      <div class="row"><b>键盘</b>：<kbd>+</kbd>/<kbd>-</kbd> 缩放 · <kbd>0</kbd> 重置 · <kbd>F</kbd> 适应 · <kbd>←↑→↓</kbd> 平移 · <kbd>Shift</kbd>+方向键移动节点 · <kbd>Tab</kbd> 切换节点 · <kbd>R</kbd> 重新布局 · <kbd>?</kbd> 隐藏/显示</div>
     </div>
   </div>
   <aside><div class="card" id="detail"><h3>点击节点查看详情</h3></div></aside>
@@ -125,7 +125,7 @@
     view: { x: 0, y: 0, k: 1 }, viewport: null, drag: null
   };
 
-  // 关联度归一化：实测种子边 0.35–0.85，映射到半径 6–24，放大差异
+  // 关联度归一化：实测种子边 0.35–0.85，映射到透明度 [0.25, 1]（越相关越不透明）
   function seedSim(id) {
     const seed = state.nodes.find(n => n.relation === 'seed');
     if (!seed) return 0;
@@ -134,10 +134,17 @@
       (e.source === seed.id && e.target === id) || (e.target === seed.id && e.source === id));
     return e ? clamp(e.sim || 0, 0, 1) : 0;
   }
-  function radiusFor(n) {
-    if (n.relation === 'seed') return 25;
+  // 所有节点统一尺寸圆点，不再按关联度区分大小
+  const NODE_R = 10;
+  function radiusFor() { return NODE_R; }
+  function nodeOpacity(n) {
+    if (n.relation === 'seed') return 1;
     const t = clamp((seedSim(n.id) - 0.35) / 0.5, 0, 1);
-    return 6 + 18 * Math.pow(t, 0.75);
+    return 0.25 + 0.75 * t;
+  }
+  function releasePin(n) {
+    if (!n) return;
+    n.pinned = false; n.fx = null; n.fy = null; n.vx = 0; n.vy = 0;
   }
 
   // 连线粗细/透明度随缩放比例动态调整：缩小视图时变细变淡，避免密集连线杂乱；
@@ -272,8 +279,8 @@
     document.getElementById('attractionValue').textContent = state.force.attraction.toFixed(3);
     document.getElementById('linkDistanceValue').textContent = state.force.linkDistance;
   }
-  // 拖动过的节点被固定（pinned），tick() 会跳过它。调整力参数时必须解除固定，
-  // 否则该节点永远停在 fx/fy，看起来像“参数对它无效”。正在拖拽的节点除外。
+  // 拖拽期间节点临时固定（pinned），松手即 releasePin 解除；调力参数时再保险解除一次，
+  // 正在拖拽的节点除外。
   function unpinAll() {
     for (const n of state.nodes) {
       if (state.drag && state.drag.type === 'node' && state.drag.id === n.id) continue;
@@ -326,7 +333,10 @@
                   : n.relation === 'citation' ? '#8b5cf6' : '#4b5563';
       n.r = radiusFor(n);
       const g = el('g', { class: 'node' + (n.relation === 'seed' ? ' seed' : '') });
-      g.appendChild(el('circle', { r: n.r, fill: color, stroke: color }));
+      const opacity = nodeOpacity(n);
+      const circleAttrs = { r: n.r, fill: color, stroke: color };
+      if (opacity < 1) circleAttrs.opacity = opacity.toFixed(2);
+      g.appendChild(el('circle', circleAttrs));
       const t = el('text', { x: 0, y: n.r + 13, 'text-anchor': 'middle', 'font-size': 10 });
       t.textContent = String(n.title || 'untitled').slice(0, 22);
       g.appendChild(t);
@@ -371,7 +381,8 @@
       `<p><b>DOI：</b>${escapeHtml(doi)}</p>` +
       `<p><b>与种子关联度：</b>${s === null ? '—' : (s * 100).toFixed(1) + '%'}</p>` +
       `<p><b>关系：</b>${n.relation === 'seed' ? '种子' : n.relation === 'reference' ? '种子参考文献' : '种子施引文献'}</p>` +
-      `<p><b>节点半径：</b>${n.r.toFixed(1)}（关联度决定）</p>`;
+      `<p><b>节点半径：</b>${n.r.toFixed(1)}（统一尺寸，不随关联度变化）</p>` +
+      (n.relation === 'seed' ? '' : `<p><b>节点透明度：</b>${nodeOpacity(n).toFixed(2)}（与种子关联度越高越明显）</p>`);
     if (focus) {
       const v = state.view;
       setView(W / 2 - n.x * v.k, H / 2 - n.y * v.k, v.k);
@@ -443,7 +454,10 @@
     const id = state.drag.id;
     state.drag = null;
     svg.classList.remove('panning');
-    if (moved && type === 'node') reheat(.55);
+    if (moved && type === 'node') {
+      releasePin(state.nodes.find(x => x.id === id));
+      reheat(.25);
+    }
     if (!moved && type === 'node' && id) select(id);
   });
   svg.addEventListener('wheel', evt => {
@@ -480,9 +494,9 @@
         if (n) {
           n.x = clamp(n.x + d[0] / state.view.k, 20, W - 20);
           n.y = clamp(n.y + d[1] / state.view.k, 20, H - 20);
-          n.fx = n.x; n.fy = n.y; n.pinned = true;
+          releasePin(n);
           paintLayout();
-          reheat(.6);
+          reheat(.25);
         }
       } else pan(d[0], d[1]);
     }

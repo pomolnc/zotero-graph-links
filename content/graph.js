@@ -4,6 +4,12 @@ var ZoteroGraphLabelThrottleMs = 120;
 // 大图连续手势（滚轮缩放/拖拽平移/拖节点）期间预览边上限：真机上 2937 条边整批重绘
 // 约 130ms/帧（Gecko 软件光栅），抽样到 240 条只剩十几毫秒；手势停下立刻换回全量边
 var ZoteroGraphEdgeLodMax = 240;
+// 关系图谱节点统一半径（模型 px）：库总览与文献图谱都用同一种小圆点，不再按连线数/关联度
+// 区分大小。文献图谱另用透明度编码与中心文献的关联度（见 ZoteroGraphUI#nodeOpacity）。
+var ZoteroGraphNodeRadius = 10;
+var ZoteroGraphOpacityFloor = 0.25;
+var ZoteroGraphSimMin = 0.35;
+var ZoteroGraphSimMax = 0.85;
 
 var ZoteroGraphUI = {
   state: {
@@ -55,8 +61,6 @@ var ZoteroGraphUI = {
     // 总览的统计口径（coverage/截断/中心），只在 overview 下有值
     overview: null,
     overviewCenterId: null,
-    // 总览里度数上限，节点半径按它归一化
-    maxDegree: 1,
     // 开窗时捕获的分类上下文 {id,name,libraryID}；没捕获到就只能看整库
     collection: null,
     // 筛选输入防抖句柄：搜索/年份/阈值连续输入时只重画最后一次
@@ -552,10 +556,6 @@ var ZoteroGraphUI = {
 
       this.state.overview = result.coverage;
       this.state.overviewCenterId = result.centerId;
-      this.state.maxDegree = 1;
-      for (const node of result.nodes) {
-        if (node.degree > this.state.maxDegree) this.state.maxDegree = node.degree;
-      }
       this.state.rawGraph = { nodes: result.nodes, edges: result.edges };
       this.state.selectedId = null;
       this.updateCoverage(result);
@@ -1472,12 +1472,15 @@ var ZoteroGraphUI = {
 
       const style = this.nodeStyle(level);
       const r = this.nodeRadius(node);
+      const opacity = this.nodeOpacity(node);
       node.r = r;
       if (chartMode) {
-        // 时间轴散点：点半径由布局给（关键节点略大），不再用关联度映射的 r；
+        // 时间轴散点：点半径由布局给（同图所有点同尺寸），不再用统一的节点 r；
         // node.r 仍保留语义半径，CSV/详情里的「节点半径」口径不变
         const markR = node.markRadius || r;
-        const circle = svgEl('circle', { r: String(markR), fill: style.fill, stroke: style.stroke });
+        const circleAttrs = { r: String(markR), fill: style.fill, stroke: style.stroke };
+        if (opacity < 1) circleAttrs.opacity = opacity.toFixed(2);
+        const circle = svgEl('circle', circleAttrs);
         if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '2 2');
         const title = svgEl('title');
         const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
@@ -1498,7 +1501,10 @@ var ZoteroGraphUI = {
         if (node.source) node.source.element = group;
         return group;
       }
-      const circle = svgEl('circle', { r: String(r), fill: style.fill, stroke: style.stroke });
+      const circleAttrs = { r: String(r), fill: style.fill, stroke: style.stroke };
+      // 文献图谱用点圆透明度编码与种子的关联度；总览与种子本身保持不透明
+      if (opacity < 1) circleAttrs.opacity = opacity.toFixed(2);
+      const circle = svgEl('circle', circleAttrs);
       if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '4 3');
 
       const text = svgEl('text', { x: '0', y: String(r + 14), 'text-anchor': 'middle', 'font-size': '11' });
@@ -1655,8 +1661,8 @@ var ZoteroGraphUI = {
         // 全库图没有种子，中心由构图阶段按「度数最大、并列取字典序」算好后传进来;
         // 不传就退回布局模块内部的度数兜底，绝不取数组第一个
         center: overview ? this.state.overviewCenterId : null,
-        // 总览的节点半径按度数涨到 25（种子视图最大 24），弧长间距 46 会压住 50px 的圆，
-        // 所以放到 62；小图（整圈放得下）整圈均分，三五篇别挤在一条弧上。
+        // 总览节点多、标签宽，弧长间距保留 62（节点统一半径 10 后仍给标签留空间）；
+        // 小图（整圈放得下）整圈均分，三五篇别挤在一条弧上。
         // 种子视图这两个字段不传，布局模块走原常数，一个像素都不变。
         minArc: overview ? 62 : undefined,
         spread: overview ? 'even' : undefined
@@ -1710,20 +1716,26 @@ var ZoteroGraphUI = {
     return 5;
   },
 
-  // 关联度 → 半径：实测种子边 0.35–0.85，映射到 6–24，放大视觉差异
-  nodeRadius(node) {
-    // 总览没有「与种子的关联度」，节点大小改为按度数：骨架大、边缘小、孤岛最小但可点。
-    // 用 sqrt 压缩：hub 的度数可能是孤岛的几十倍，线性映射会让小节点变成点阵。
-    if (this.state.scope === 'overview') {
-      const degree = Number(node.degree) || 0;
-      if (!degree) return 7;
-      const max = Math.max(1, this.state.maxDegree || 1);
-      return 8 + 17 * Math.sqrt(degree / max);
-    }
-    if (node.relation === 'seed') return 25;
+  /**
+   * 所有节点统一半径（圆点）：库总览不再按连线数区分大小，文献图谱也不再按关联度
+   * 区分大小。保留方法签名与节点.r，布局碰撞/命中/导出/详情仍按它取几何。
+   */
+  nodeRadius() {
+    return ZoteroGraphNodeRadius;
+  },
+
+  /**
+   * 文献图谱的节点透明度 = 与中心（种子）文献的关联度编码：关联度越高越不透明
+   * （越明显），越低越透明。总览没有这个口径，全部不透明；种子恒为 1。
+   * 实测种子边 0.35–0.85 线性映射到 [0.25, 1]：低于 0.35 或没有种子边同为 0.25。
+   */
+  nodeOpacity(node) {
+    if (this.state.scope === 'overview') return 1;
+    if (!node || node.relation === 'seed') return 1;
     const sim = this.state.simToSeed ? (this.state.simToSeed.get(node.id) || 0) : 0;
-    const t = Math.max(0, Math.min(1, (sim - 0.35) / 0.5));
-    return 6 + 18 * Math.pow(t, 0.75);
+    const t = Math.max(0, Math.min(1,
+      (sim - ZoteroGraphSimMin) / (ZoteroGraphSimMax - ZoteroGraphSimMin)));
+    return ZoteroGraphOpacityFloor + (1 - ZoteroGraphOpacityFloor) * t;
   },
 
   // 读当前主题下的 CSS 变量：内联 SVG 属性也要跟着浅色/深色走（导出 SVG 同理）
@@ -1772,8 +1784,8 @@ var ZoteroGraphUI = {
     document.getElementById('linkDistanceValue').textContent = String(this.state.force.linkDistance);
   },
 
-  // 拖动过的节点被 pinned，tick() 跳过它；调整力参数时必须解除固定，
-  // 否则该节点停在 fx/fy 不动。正在拖拽的节点除外。
+  // 拖拽中的节点临时 pinned，tick() 跳过它；调整力参数时解除其余节点的固定，
+  // 正在拖拽的节点除外（松手后由 releaseNodePin 解除，不再永久钉住）。
   unpinAll() {
     const layout = this.state.layout;
     if (!layout) return;
@@ -1892,7 +1904,7 @@ var ZoteroGraphUI = {
     this.setStatus(label + ' · ' + graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边');
   },
 
-  /** 当前落点，用于切回力导向时续算。带 pinned 一起给，拖过的节点仍然钉着 */
+  /** 当前落点，用于切回力导向时续算。带 pinned 一起给（拖拽中的临时固定）；松手已解除 */
   snapshotPositions() {
     const layout = this.state.layout;
     if (!layout || !layout.nodes || !layout.nodes.length) return null;
@@ -2333,8 +2345,8 @@ var ZoteroGraphUI = {
   /**
    * 图例随布局模式切换：
    * - 孤立项只在放射状/总览里出现孤立节点时显示（时间轴下「孤立」不是观察维度）；
-   * - 时间轴是散点图，不按关联度映射点大小：隐藏「节点大小 ∝ 关联度」，显示
-   *   「点 = 1 篇 + 关键节点标注」说明。
+   * - 文献图谱的种子图例写「节点大小统一 · 透明度表示与种子关联度」，总览与时间轴下隐藏；
+   *   时间轴另显示「点 = 1 篇 + 关键节点标注」说明。
    */
   applyLegend(layout) {
     const overview = this.state.scope === 'overview';
@@ -2405,6 +2417,19 @@ var ZoteroGraphUI = {
     this.paintEdges();
     // 拖拽节点时保持低而稳定的 alpha：邻居按当前力参数持续响应，但不再每次移动拉满
     this.wakeNodeDrag();
+  },
+
+  /**
+   * 解除节点的临时固定：拖拽或键盘移动结束后调用，节点重新参与力布局，
+   * 拖别的节点时也会跟着受力响应（修复「拖过一次就永久固定」）。
+   */
+  releaseNodePin(node) {
+    if (!node) return;
+    node.pinned = false;
+    node.fx = null;
+    node.fy = null;
+    node.vx = 0;
+    node.vy = 0;
   },
 
   /** 拖拽抓取态：节点提到最上层（记下原位，松手恢复），加抓取样式类 */
@@ -2501,10 +2526,17 @@ var ZoteroGraphUI = {
         UI.endNodeDrag(drag.node);
         UI.state.suppressClick = true;
         setTimeout(function () { UI.state.suppressClick = false; }, 0);
-        // 松手把目标 alpha 归零：不再 reheat(0.55)，低档 alpha 自然冷却；
-        // 拖过的节点保持 pinned（与原行为一致，调力参数或 R 才解除固定）。
-        UI.finishNodeDrag();
-        if (!drag.moved) UI.selectNode(drag.node.id);
+        if (drag.moved) {
+          // 松手解除临时固定并轻度加热：拖过的节点回到力布局里继续受力，
+          // 再拖别的节点时它会跟着响应，而不是停在落点不动
+          UI.releaseNodePin(drag.node);
+          UI.finishNodeDrag();
+          UI.reheat(0.25);
+        }
+        else {
+          UI.finishNodeDrag();
+          UI.selectNode(drag.node.id);
+        }
       }
     }, true);
 
@@ -2555,7 +2587,11 @@ var ZoteroGraphUI = {
           && UI.state.layout.mode !== 'timeline') {
           const n = UI.state.layout.nodes.find(x => x.id === UI.state.selectedId);
           const v = UI.state.view;
-          if (n) UI.moveNode(n, n.x + d[0] / v.k, n.y + d[1] / v.k);
+          if (n) {
+            UI.moveNode(n, n.x + d[0] / v.k, n.y + d[1] / v.k);
+            UI.releaseNodePin(n);
+            UI.reheat(0.25);
+          }
         }
         else UI.pan(d[0], d[1]);
       }
@@ -2761,9 +2797,12 @@ var ZoteroGraphUI = {
     const radius = (this.state.layout?.nodes.find(n => n.id === node.id)?.r
       || this.nodeRadius(node)).toFixed(1);
     const more = [];
-    more.push(['节点半径', radius + '（' + (overview
-      ? (this.text('zg-detail-radius-degree') || 'degree')
-      : '关联度决定') + '）']);
+    more.push(['节点半径', radius + '（统一尺寸，不随'
+      + (overview ? '连线数' : '关联度') + '变化）']);
+    if (!overview) {
+      more.push(['节点透明度', this.nodeOpacity(node).toFixed(2)
+        + '（与种子关联度越高越明显）']);
+    }
     if (overview) {
       more.push([label('zg-detail-degree'), this.textf('zg-detail-degree-value', {
         inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
@@ -2905,7 +2944,7 @@ var ZoteroGraphUI = {
       + '.zg-node.seed circle{stroke-width:4}'
       + '.zg-node text{fill:' + fg
       + ';font-family:' + font + '}'
-      + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4}'
+      + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4;opacity:1}'
       + '.zg-node.selected text{font-weight:600}'
       // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
       + '.zg-node.isolated circle{stroke-dasharray:2 4;stroke-width:2.5}'

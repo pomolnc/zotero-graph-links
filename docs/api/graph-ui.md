@@ -27,14 +27,15 @@
 
 | 方法 | 说明 |
 |---|---|
-| `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局。`chartMode = layout.mode === 'timeline'` 时分岔：不建边层/箭头层（`state.painter = state.arrows = null`），改调 `paintTimelineChart(layout)`；节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类），用 `circle` r = `node.markRadius`，**不建节点 `<text>`**，疑似节点 `stroke-dasharray="2 2"`；`<title>` 追加「· 年份」/「· 年份未知」与「· 关键节点」 |
+| `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局。`chartMode = layout.mode === 'timeline'` 时分岔：不建边层/箭头层（`state.painter = state.arrows = null`），改调 `paintTimelineChart(layout)`；节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类），用 `circle` r = `node.markRadius`（同图统一 `dotR`），圆点 `opacity` 取 `nodeOpacity(node)`（文献图谱按关联度，总览恒 1），**不建节点 `<text>`**，疑似节点 `stroke-dasharray="2 2"`；`<title>` 追加「· 年份」/「· 年份未知」与「· 关键节点」 |
 | `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算；总览分支再传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`，孤立节点不钉死）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8))` → `paintLayout(moved>0 或拖拽中)`；`!converged && !cutByBudget` 才续排 rAF；收敛且 `pendingFit` 时触发一次 `fitView`；总览另有 `overviewForceBudgetMs` 墙钟截停 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回 |
 | `paintTimelineChart(layout)` | 按 `layout.timeline` 建 `g.zg-tl-chart`：每年竖向网格线（仅 `labeled` 刻度）、刻度线（`major` 加长）、年份文字 `y = axisY + 17`、轴线（盖住网格底端）、未知年份面板 `rect.zg-tl-unknown-panel`（rx 8）与标题（`textf('zg-timeline-unknown-count', {count})`，回退 `zg-timeline-unknown` + 数量）。`chart` 用 `insertBefore(viewport.firstChild)` 插在点层之下（网格/轴线不盖住点）；再建 `g.zg-tl-callouts` 追加到 `viewport` 末尾（标注与引线在点之上），每条 `g.zg-tl-callout` 含 `line.zg-tl-leader` + `text.zg-tl-label`（`text-anchor: middle`，坐标取 callout），并把 `id → group` 写入 `state.timelineCallouts` |
 | `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
-| `nodeRadius(node)` | 分段幂次映射：`6 + 18·t^0.75`，种子固定 25 |
+| `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius = 10`（库总览与文献图谱不再区分大小；碰撞/命中/CSV/详情都按它） |
+| `nodeOpacity(node)` | 仅文献图谱：按与种子关联度映射到 `[0.25, 1]`（`t=clamp((sim-0.35)/0.50,0,1)`，`0.25+0.75t`，越高越不透明）；种子恒 1；总览恒 1 |
 | `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
 | `applyLegend(layout)` | 按布局显隐图例：孤立项仅「存在 `isolated` 节点且（总览或放射状）」时显示；种子项在总览或时间轴下隐藏；`.zg-legend-timeline` 仅时间轴显示（`render` 每次都会调用） |
 | `refreshEdgeStyles()` | 按缩放系数重算三层 path 的线宽与透明度（不再逐条边写属性） |
@@ -45,11 +46,12 @@
 |---|---|
 | `bindGraphEvents()` | 滚轮缩放、拖拽平移/拖节点、点击选中、双击打开、键盘快捷键。时间轴下 mousedown 不命中节点（`node = null`）→ 整图拖拽都是平移；`Shift`+方向键在该模式下跳过 |
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
-| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态；`showDetail` 分主信息（标题、元信息行、状态徽标、关键数字）与默认折叠的 `<details>`「更多信息」（节点半径、连线构成、抓取详情、孤立原因、记录保存于、本地条目、DOI、匹配依据），开合状态记在 `state.detailMoreOpen` |
+| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态；`showDetail` 分主信息（标题、元信息行、状态徽标、关键数字）与默认折叠的 `<details>`「更多信息」（节点半径统一值、文献图谱节点透明度、连线构成、抓取详情、孤立原因、记录保存于、本地条目、DOI、匹配依据），开合状态记在 `state.detailMoreOpen` |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
-| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与节点位移（写 `fx/fy` + `pinned`）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
-| `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类 |
-| `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`，让图按 quiet/alphaMin 静默（不再 `reheat(0.55)`） |
+| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
+| `releaseNodePin(node)` | 松手或 `Shift`+方向键移动后解除临时固定（清 `pinned/fx/fy`、`vx=vy=0`），节点回到力布局；`mouseup` 随后 `finishNodeDrag()` + `reheat(0.25)` |
+| `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类。松手时对拖过的节点调用 `releaseNodePin`，不再永久固定 |
+| `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`；拖动过的节点由 `releaseNodePin` 解除固定后再 `reheat(0.25)` 回到布局 |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
 | `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布；缩放条（`+ − 适应 ⟲`）是唯一的视图操作入口，`resetView` 方法保留给 `0` 键与内部调用 |
 | `cancelAutoFit()` | 用户接管视图时清 `state.pendingFit`；平移/缩放/`0`/`F` 入口统一先调 |
@@ -61,7 +63,7 @@
 | `readForces()` | 读三个滑块（排斥力/吸引力/目标长度）到 `state.force` |
 | `bindForceControls()` | `input` 事件 → 更新 + `unpinAll()` + `reheat(0.9)` |
 | `applyLayoutModeUi()` | 确定性布局下整行隐藏力参数（`#forcePanel.hidden` + `.zg-app.zg-no-forces` 换网格模板），并更新提示文案 |
-| `unpinAll()` | 清 `pinned`/`fx`/`fy`，正在拖拽的节点除外 |
+| `unpinAll()` | 调力参数/重置时清 `pinned`/`fx`/`fy`（正在拖拽的节点除外）；正常拖拽松手已由 `releaseNodePin` 解除 |
 
 ## 筛选与导出
 
@@ -73,7 +75,7 @@
 | `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
 | `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |
 | `exportSvgString()` | 克隆 DOM + 内联 `exportStyleSheet()` + 补背景，返回完整 SVG 文本；bench 也走这条 |
-| `exportStyleSheet()` | 导出件内联样式：节点/边/选中/孤立/总览边类；**仅当 `state.layout.mode === 'timeline'`** 时追加 `.zg-tl-*`（轴、网格、刻度、未知区面板与标题、`.zg-tl-mark` 的描边/疑似虚线/关键加粗/选中、`.zg-tl-label` 纸底描边、`.zg-tl-leader` 与标注选中态） |
+| `exportStyleSheet()` | 导出件内联样式：节点/边/选中（`opacity:1` 覆盖节点关联度透明）/孤立/总览边类；**仅当 `state.layout.mode === 'timeline'`** 时追加 `.zg-tl-*`（轴、网格、刻度、未知区面板与标题、`.zg-tl-mark` 的描边/疑似虚线/关键加粗/选中、`.zg-tl-label` 纸底描边、`.zg-tl-leader` 与标注选中态） |
 | `saveExport(name, text)` | 落盘到 `<Zotero 数据目录>/export/`，重名加 `-2/-3`，成功后状态栏回显完整路径 |
 
 导出**不弹保存对话框**：`<a download>` 在 Zotero 的 chrome 窗口里被吞（点击不报错也不产生文件），`nsIFilePicker` 在部分桌面会话里 `show()` 永远不 resolve（Zotero 自带的「导出文献库」同样弹不出）。直接写盘是唯一两条环境都成立的路。详见 [troubleshooting](../troubleshooting.md)。

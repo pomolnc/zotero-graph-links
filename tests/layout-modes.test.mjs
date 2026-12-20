@@ -361,6 +361,16 @@ test('时间轴：关键节点有限标注，标注不越界且同行不重叠',
   }
 });
 
+test('时间轴：所有点统一尺寸，关键点不再放大 markRadius', () => {
+  const { Modes, Bench } = cached;
+  const graph = Bench.makeGraph(60);
+  const layout = Modes.timeline({ nodes: graph.nodes, edges: graph.edges });
+  assert.ok(layout.nodes.some(n => n.key), '样本里应有关键点');
+  assert.ok(layout.nodes.some(n => !n.key), '样本里应有普通点');
+  const radii = new Set(layout.nodes.map(n => n.markRadius));
+  assert.equal(radii.size, 1, '同图所有点半径应一致：' + Array.from(radii).join(','));
+});
+
 test('时间轴：总览无种子口径按连线数选关键节点，中心必标', () => {
   const { Modes } = cached;
   const nodes = [

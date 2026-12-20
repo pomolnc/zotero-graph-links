@@ -72,7 +72,7 @@ ZoteroGraphUI.paintLayout()                →  一次写进 SVG
 | `isolated` | `hop < 0`，绘制层加 `.zg-node.isolated` 虚线 | 恒 `false`（不画边，不表达孤立） |
 | `column` / `row` | — | 年份槽下标（`years[]` 索引，缺年份 `null`）/ 槽内或附录内行号（0 = 贴轴线 / 最上一行） |
 | `columnYear` | — | 该槽年份，缺年份为 `null` |
-| `markRadius` | — | 点绘制半径：普通 `dotRadius`，关键 `dotRadius + 1.4`；`r` 语义半径不变 |
+| `markRadius` | — | 点绘制半径：所有点统一 `dotRadius`（关键点不再放大）；`r` 语义半径不变 |
 | `key` | — | 是否入选关键节点（≤ `tlKeyMax`） |
 | `yearUnknown` | — | 是否在未知年份附录 |
 | `slotCol` | — | 槽内/附录内子列号 |
@@ -104,7 +104,7 @@ ZoteroGraphUI.paintLayout()                →  一次写进 SVG
 | `yearMin` / `yearMax` | 1000 / 2200 | 合理年份区间，之外算缺年份 |
 | `tlPlotBudget` / `tlPlotMinW` / `tlPlotMaxW` | 1080 / 520 / 1600 | 时间轴绘图区宽：每年基础宽度 = clamp(1080/span, 12, 30)，总宽夹在 520–1600 |
 | `tlYearWMin` / `tlYearWMax` | 12 / 30 | 每年宽度上下限（无有年份节点时取 30） |
-| `tlDotRMin` / `tlDotRMax` | 3.2 / 4.6 | 普通点半径 = clamp(yearW × 0.16, 3.2, 4.6)；关键点多 1.4 |
+| `tlDotRMin` / `tlDotRMax` | 3.2 / 4.6 | 点半径 = clamp(yearW × 0.16, 3.2, 4.6)，关键点同尺寸 |
 | `tlPlotMinH` | 170 | 绘图区最小高度（节点少时不塌成细线） |
 | `tlBaselineGap` / `tlRowPad` | 12 / 3 | 第 0 行点中心离轴线的高度 / 子列与行间的额外间隙（`slotColGap = rowStep = 2·dotR + 3`） |
 | `tlTickGapPx` / `tlTickLabelGapPx` | 52 / 34 | 年份标签步长阈值 / 相邻标签最小 x 间距 |

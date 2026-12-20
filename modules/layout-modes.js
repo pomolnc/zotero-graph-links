@@ -493,8 +493,8 @@ var ZoteroGraphLayoutModes = {
     const plotLeft = cfg.tlMarginX;
     const plotRight = plotLeft + plotW;
     const yearX = year => plotLeft + ((year - minYear) + 0.5) * yearW;
+    // 所有点统一同尺寸（不再给关键点加半径）：关键性由图上方标注 + 更粗描边表达
     const dotR = Math.max(cfg.tlDotRMin, Math.min(cfg.tlDotRMax, yearW * 0.16));
-    const dotRKey = dotR + 1.4;
     const slotColGap = 2 * dotR + cfg.tlRowPad;
     const rowStep = 2 * dotR + cfg.tlRowPad;
     const slotCols = Math.max(1, Math.min(4, Math.floor((yearW - 2) / slotColGap)));
@@ -572,7 +572,7 @@ var ZoteroGraphLayoutModes = {
           yearUnknown: false,
           slotCol: col,
           key: isKey,
-          markRadius: isKey ? dotRKey : dotR,
+          markRadius: dotR,
           isolated: false,
           ringRadius: 0,
           angle: 0
@@ -618,7 +618,7 @@ var ZoteroGraphLayoutModes = {
           yearUnknown: true,
           slotCol: col,
           key: isKey,
-          markRadius: isKey ? dotRKey : dotR,
+          markRadius: dotR,
           isolated: false,
           ringRadius: 0,
           angle: 0

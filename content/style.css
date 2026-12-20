@@ -547,7 +547,7 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-node.matched circle { fill: var(--zg-node-ok); stroke: var(--zg-node-ok-stroke); }
 .zg-node.ambiguous circle { fill: var(--zg-node-amb); stroke: var(--zg-node-amb-stroke); stroke-dasharray: calc(4px * var(--zg-stroke-scale, 1)) calc(3px * var(--zg-stroke-scale, 1)); }
 .zg-node.missing circle { fill: var(--zg-node-miss); stroke: var(--zg-node-miss-stroke); }
-.zg-node.selected circle { stroke: var(--zg-focus); stroke-width: calc(4px * var(--zg-stroke-scale, 1)); }
+.zg-node.selected circle { stroke: var(--zg-focus); stroke-width: calc(4px * var(--zg-stroke-scale, 1)); opacity: 1; }
 .zg-node.selected text { font-weight: 600; }
 /* 放射状的孤立节点（没有任何连线）。与「疑似」的 dasharray 用不同节奏，避免看混 */
 .zg-node.isolated circle { stroke-dasharray: calc(2px * var(--zg-stroke-scale, 1)) calc(4px * var(--zg-stroke-scale, 1)); stroke-width: calc(2.5px * var(--zg-stroke-scale, 1)); }

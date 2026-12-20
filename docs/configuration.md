@@ -44,7 +44,7 @@
 | 吸引力 | 0.002–0.120 | 0.025 | `forceLink().strength(attraction)`（弹簧强度） |
 | 连线目标长度 | 60–360 | 200 | `forceLink().distance(linkDistance × scale × (1 - 0.6 × similarity))` |
 
-滑块 `input` 事件即时更新 `state.force` 并 `reheat(0.9)`；每次力参数变化会调用 `unpinAll()` 解除拖拽留下的固定，正在拖拽的节点除外。适配层按 `params` 引用在下一轮 `syncParams` 把新值写进 d3 力对象（不重建 simulation、不重置坐标），详见 [`specs/graph-canvas.md`](specs/graph-canvas.md)。碰撞不是滑块：`forceCollide` 半径固定为「节点半径 + 6px 间隙」的一半补偿（中心距目标 `r1+r2+6`），强度 0.5、迭代 1。
+滑块 `input` 事件即时更新 `state.force` 并 `reheat(0.9)`；拖拽节点在松手时已用 `releaseNodePin()` 解除固定，滑块每次变化仍调用 `unpinAll()` 作为手工固定残留的保险（正在拖拽的节点除外）。适配层按 `params` 引用在下一轮 `syncParams` 把新值写进 d3 力对象（不重建 simulation、不重置坐标），详见 [`specs/graph-canvas.md`](specs/graph-canvas.md)。碰撞不是滑块：`forceCollide` 半径固定为「节点半径 + 6px 间隙」的一半补偿（中心距目标 `r1+r2+6`），强度 0.5、迭代 1。
 
 **这三个滑块只影响力导向布局。** 布局下拉框切到「放射状」或「时间轴」时，三个滑块与"重置力参数"一起禁用，
 下方提示改为"放射状与时间轴是确定性排法，没有物理过程，力参数在这两种模式下不生效"；
@@ -64,7 +64,7 @@ charge       = -repulsion × scale × 0.005
 linkDistance × scale       // 连线目标长度按线性放大
 gravity      / scale       // 回中力（forceX/forceY）减弱，否则大图被压成一团
 attraction   不变           // forceLink 强度不随规模变
-collide      半径 + 6px    // 不随规模变；半径本身已按度数/关联度映射
+collide      半径 + 6px    // 不随规模变；节点半径已统一为 10（不按度数/关联度区分）
 ```
 
 所以用户把"连线目标长度"从 200 调到 450 时，60 节点图与 300 节点图的**相对松紧**是一致的；不需要按 `maxNodes` 分档记忆不同数值。世界尺寸 `800×600×scale` 也随之放大，`适应视图` 会将整个模型空间装进画布。
