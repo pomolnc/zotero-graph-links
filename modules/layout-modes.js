@@ -12,6 +12,14 @@
  * 确定性手段：无随机数、无时间依赖、无对象键遍历顺序依赖；所有排序都以输入索引
  * 升序作为最终 tie-break；角度只由 Math.cos/sin 与索引算术得出。
  */
+// 排名数组逐位比较（数值升序）：确定性布局的全部排序都以输入索引收尾，不依赖惰性键序
+function compareRank(a, b) {
+  for (let k = 0; k < a.length; k++) {
+    if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1;
+  }
+  return 0;
+}
+
 var ZoteroGraphLayoutModes = {
   MODES: ['force', 'radial', 'timeline'],
 
@@ -416,25 +424,9 @@ var ZoteroGraphLayoutModes = {
     const { srcNodes, count, seedSet } = prep;
 
     // ---- 1. 分桶：已知年份进连续时间轴；缺年份进独立附录 ----
-    const buckets = new Map();
-    const unknownIdx = [];
-    for (let i = 0; i < count; i++) {
-      const year = this.yearOf(srcNodes[i]);
-      if (year == null) { unknownIdx.push(i); continue; }
-      if (!buckets.has(year)) buckets.set(year, []);
-      buckets.get(year).push(i);
-    }
-    const dataYears = Array.from(buckets.keys()).sort((a, b) => a - b);
-    const minYear = dataYears.length ? dataYears[0] : null;
-    const maxYear = dataYears.length ? dataYears[dataYears.length - 1] : null;
-    const span = dataYears.length ? (maxYear - minYear + 1) : 0;
+    const { buckets, unknownIdx, dataYears, minYear, maxYear, span } =
+      this._timelineBuckets(srcNodes, count);
 
-    const cmpRank = (a, b) => {
-      for (let k = 0; k < a.length; k++) {
-        if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1;
-      }
-      return 0;
-    };
     const seedMode = srcNodes.some(n => n && n.relation === 'seed');
     const centerIndex = spec.center != null && prep.indexOf.has(spec.center)
       ? prep.indexOf.get(spec.center) : -1;
@@ -445,30 +437,10 @@ var ZoteroGraphLayoutModes = {
     const citeOfIndex = i => Number(srcNodes[i].citationCount) || 0;
 
     // ---- 2. 关键节点：种子/中心 + 强关联（种子视图）或高连线（总览），最多 tlKeyMax ----
-    const candidateRank = new Map();
-    const candidates = [];
-    for (let i = 0; i < count; i++) {
-      const seed = isSeedIndex(i);
-      const center = isCenterIndex(i);
-      let qualified;
-      let rank;
-      if (seedMode) {
-        const sim = simOfIndex(i);
-        qualified = seed || this.tierOf(sim) === 0;
-        rank = [seed ? 0 : 1, -sim, -citeOfIndex(i), i];
-      }
-      else {
-        const degree = degreeOfIndex(i);
-        qualified = center || degree > 0;
-        rank = [center ? 0 : 1, -degree, -citeOfIndex(i), i];
-      }
-      if (!qualified) continue;
-      candidateRank.set(i, rank);
-      candidates.push(i);
-    }
-    candidates.sort((a, b) => cmpRank(candidateRank.get(a), candidateRank.get(b)));
-    const keyList = candidates.slice(0, cfg.tlKeyMax);
-    const keySet = new Set(keyList);
+    const { keyList, keySet } = this._timelineKeys(count, {
+      seedMode, keyMax: cfg.tlKeyMax,
+      isSeedIndex, isCenterIndex, simOfIndex, degreeOfIndex, citeOfIndex
+    });
 
     // ---- 3. 年内/未知区内的堆叠顺序：关键在前（贴近轴线），其后按关联度/度数、被引、输入索引 ----
     const orderRank = new Map();
@@ -479,7 +451,7 @@ var ZoteroGraphLayoutModes = {
       orderRank.set(i, [primary, tier,
         -(seedMode ? simOfIndex(i) : degreeOfIndex(i)), -citeOfIndex(i), i]);
     }
-    const cmpOrder = (a, b) => cmpRank(orderRank.get(a), orderRank.get(b));
+    const cmpOrder = (a, b) => compareRank(orderRank.get(a), orderRank.get(b));
     for (const bucket of buckets.values()) bucket.sort(cmpOrder);
     unknownIdx.sort(cmpOrder);
 
@@ -553,29 +525,15 @@ var ZoteroGraphLayoutModes = {
         const col = k - rowStart;
         const x = cx + (col - (rowCount - 1) / 2) * slotColGap;
         const y = axisY - cfg.tlBaselineGap - row * rowStep;
-        const isKey = keySet.has(i);
-        nodeByIndex[i] = Object.assign({}, srcNodes[i], {
-          source: srcNodes[i],
-          id: srcNodes[i].id,
-          x,
-          y,
-          vx: 0,
-          vy: 0,
-          pinned: false,
-          fx: null,
-          fy: null,
-          hop: null,
+        nodeByIndex[i] = this._timelineNode(srcNodes, i, x, y, {
           tier: seedMode && isSeedIndex(i) ? 0 : this.tierOf(simOfIndex(i)),
           column: yi,
           row,
           columnYear: year,
           yearUnknown: false,
           slotCol: col,
-          key: isKey,
-          markRadius: dotR,
-          isolated: false,
-          ringRadius: 0,
-          angle: 0
+          key: keySet.has(i),
+          markRadius: dotR
         });
       }
     }
@@ -599,29 +557,15 @@ var ZoteroGraphLayoutModes = {
         const row = Math.floor(k / cols);
         const x = plotLeft + panelPad + dotR + col * slotColGap;
         const y = firstRowY + row * rowStep;
-        const isKey = keySet.has(i);
-        nodeByIndex[i] = Object.assign({}, srcNodes[i], {
-          source: srcNodes[i],
-          id: srcNodes[i].id,
-          x,
-          y,
-          vx: 0,
-          vy: 0,
-          pinned: false,
-          fx: null,
-          fy: null,
-          hop: null,
+        nodeByIndex[i] = this._timelineNode(srcNodes, i, x, y, {
           tier: this.tierOf(simOfIndex(i)),
           column: null,
           row,
           columnYear: null,
           yearUnknown: true,
           slotCol: col,
-          key: isKey,
-          markRadius: dotR,
-          isolated: false,
-          ringRadius: 0,
-          angle: 0
+          key: keySet.has(i),
+          markRadius: dotR
         });
       }
       unknown = {
@@ -640,30 +584,7 @@ var ZoteroGraphLayoutModes = {
     }
 
     // ---- 7. 刻度：每个年份都有刻度线；有数据/间隔够的位置加年份数字与网格线 ----
-    const ticks = [];
-    if (dataYears.length) {
-      const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
-      let step = steps[steps.length - 1];
-      for (const candidate of steps) {
-        if (candidate * yearW >= cfg.tlTickGapPx) { step = candidate; break; }
-      }
-      const labelSet = new Set();
-      let lastLabelX = -Infinity;
-      const consider = year => {
-        const x = yearX(year);
-        if (x - lastLabelX >= cfg.tlTickLabelGapPx) {
-          labelSet.add(year);
-          lastLabelX = x;
-        }
-      };
-      consider(minYear);
-      const start = Math.ceil(minYear / step) * step;
-      for (let y = start; y <= maxYear; y += step) consider(y);
-      consider(maxYear);
-      for (let y = minYear; y <= maxYear; y++) {
-        ticks.push({ year: y, x: yearX(y), labeled: labelSet.has(y) });
-      }
-    }
+    const ticks = this._timelineTicks(dataYears, minYear, maxYear, yearX, yearW);
 
     // ---- 8. 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 ----
     const callouts = pendingCallouts.map(item => {
@@ -711,6 +632,113 @@ var ZoteroGraphLayoutModes = {
       },
       contentBox: { minX: 0, minY: 0, maxX: width, maxY: height }
     });
+  },
+
+  /** 时间轴分桶：已知年份按年分组，缺年份的保留输入索引进独立附录 */
+  _timelineBuckets(srcNodes, count) {
+    const buckets = new Map();
+    const unknownIdx = [];
+    for (let i = 0; i < count; i++) {
+      const year = this.yearOf(srcNodes[i]);
+      if (year == null) { unknownIdx.push(i); continue; }
+      if (!buckets.has(year)) buckets.set(year, []);
+      buckets.get(year).push(i);
+    }
+    const dataYears = Array.from(buckets.keys()).sort((a, b) => a - b);
+    const minYear = dataYears.length ? dataYears[0] : null;
+    const maxYear = dataYears.length ? dataYears[dataYears.length - 1] : null;
+    const span = dataYears.length ? (maxYear - minYear + 1) : 0;
+    return { buckets, unknownIdx, dataYears, minYear, maxYear, span };
+  },
+
+  /** 关键节点：种子/中心 + 强关联（种子视图）或高连线（总览），按排名取前 tlKeyMax 个 */
+  _timelineKeys(count, ctx) {
+    const { seedMode, keyMax, isSeedIndex, isCenterIndex,
+      simOfIndex, degreeOfIndex, citeOfIndex } = ctx;
+    const candidateRank = new Map();
+    const candidates = [];
+    for (let i = 0; i < count; i++) {
+      const seed = isSeedIndex(i);
+      const center = isCenterIndex(i);
+      let qualified;
+      let rank;
+      if (seedMode) {
+        const sim = simOfIndex(i);
+        qualified = seed || this.tierOf(sim) === 0;
+        rank = [seed ? 0 : 1, -sim, -citeOfIndex(i), i];
+      }
+      else {
+        const degree = degreeOfIndex(i);
+        qualified = center || degree > 0;
+        rank = [center ? 0 : 1, -degree, -citeOfIndex(i), i];
+      }
+      if (!qualified) continue;
+      candidateRank.set(i, rank);
+      candidates.push(i);
+    }
+    candidates.sort((a, b) => compareRank(candidateRank.get(a), candidateRank.get(b)));
+    const keyList = candidates.slice(0, keyMax);
+    return { keyList, keySet: new Set(keyList) };
+  },
+
+  /** 时间轴节点：已知年份与未知附录共用同一结构，只差 column/yearUnknown 等元信息 */
+  _timelineNode(srcNodes, i, x, y, extra) {
+    const src = srcNodes[i];
+    return Object.assign({}, src, {
+      source: src,
+      id: src.id,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      pinned: false,
+      fx: null,
+      fy: null,
+      hop: null,
+      tier: extra.tier,
+      column: extra.column,
+      row: extra.row,
+      columnYear: extra.columnYear,
+      yearUnknown: extra.yearUnknown,
+      slotCol: extra.slotCol,
+      key: extra.key,
+      markRadius: extra.markRadius,
+      isolated: false,
+      ringRadius: 0,
+      angle: 0
+    });
+  },
+
+  /**
+   * 年份刻度：每个年份都有刻度线；年份数字与网格线按步长挑（步长×年宽 ≥ 间隔像素），
+   * 首尾年份必标，且相邻标签间距不足时丢弃后者，避免年份数字叠在一起。
+   */
+  _timelineTicks(dataYears, minYear, maxYear, yearX, yearW) {
+    const ticks = [];
+    if (!dataYears.length) return ticks;
+    const cfg = this.CONST;
+    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
+    let step = steps[steps.length - 1];
+    for (const candidate of steps) {
+      if (candidate * yearW >= cfg.tlTickGapPx) { step = candidate; break; }
+    }
+    const labelSet = new Set();
+    let lastLabelX = -Infinity;
+    const consider = year => {
+      const x = yearX(year);
+      if (x - lastLabelX >= cfg.tlTickLabelGapPx) {
+        labelSet.add(year);
+        lastLabelX = x;
+      }
+    };
+    consider(minYear);
+    const start = Math.ceil(minYear / step) * step;
+    for (let y = start; y <= maxYear; y += step) consider(y);
+    consider(maxYear);
+    for (let y = minYear; y <= maxYear; y++) {
+      ticks.push({ year: y, x: yearX(y), labeled: labelSet.has(y) });
+    }
+    return ticks;
   },
 
   /** 关键节点标签用的短标题：截断但不改数据（完整标题仍在 node.title 与悬停提示里） */
