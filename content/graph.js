@@ -2821,6 +2821,9 @@ var ZoteroGraphUI = {
     while (box.firstChild) box.removeChild(box.firstChild);
 
     const overview = this.state.scope === 'overview';
+    const degree = Number(node.degree) || 0;
+    const sim = this.similarityToSeed(node, graph);
+
     const h = document.createElement('h3');
     h.textContent = node.title || '(untitled)';
     box.appendChild(h);
@@ -2835,7 +2838,13 @@ var ZoteroGraphUI = {
       box.appendChild(meta);
     }
 
-    // 状态徽标：把「收录没有、抓过没有、是不是孤岛」做成色块，比冒号句好扫
+    box.appendChild(this.buildDetailBadges(node, overview, degree));
+    box.appendChild(this.buildDetailStats(node, overview, degree, sim));
+    box.appendChild(this.buildDetailMore(node, overview, degree));
+  },
+
+  /** 详情状态徽标：收录状态 + 总览的有记录/孤立标记 */
+  buildDetailBadges(node, overview, degree) {
     const badges = document.createElement('div');
     badges.className = 'zg-detail-badges';
     const addBadge = (text, kind, tip) => {
@@ -2849,16 +2858,16 @@ var ZoteroGraphUI = {
     addBadge(level === 'matched' ? '库内' : level === 'ambiguous' ? '疑似库内' : '未收录',
       level === 'matched' ? 'ok' : level === 'ambiguous' ? 'warn' : 'miss',
       node.local?.reason || '');
-    const degree = Number(node.degree) || 0;
     if (overview) {
       addBadge(node.fetched === false ? '无记录' : '有记录',
         node.fetched === false ? 'miss' : 'ok');
       if (degree === 0) addBadge('孤立', 'miss');
     }
-    box.appendChild(badges);
+    return badges;
+  },
 
-    // 关键数字一行：被引（外部元数据）+ 种子视图的关联度 / 总览的连线数
-    const sim = this.similarityToSeed(node, graph);
+  /** 详情关键数字一行：被引数 + 总览连线数或种子视图的关联度 */
+  buildDetailStats(node, overview, degree, sim) {
     const stats = document.createElement('div');
     stats.className = 'zg-detail-stats';
     const addStat = (label, value) => {
@@ -2872,9 +2881,11 @@ var ZoteroGraphUI = {
     addStat('被引', String(node.citationCount ?? 0));
     if (overview) addStat('连线数', String(degree));
     else if (sim !== null) addStat('与种子关联度', (sim * 100).toFixed(1) + '%');
-    box.appendChild(stats);
+    return stats;
+  },
 
-    // 折叠区：解释「为什么是这个大小、这条记录从哪来」的诊断字段
+  /** 详情折叠区「更多信息」：节点口径、记录来源与匹配依据 */
+  buildDetailMore(node, overview, degree) {
     const label = key => this.text(key) || key.replace(/^zg-/, '');
     const radius = (this.state.layout?.nodes.find(n => n.id === node.id)?.r
       || this.nodeRadius(node)).toFixed(1);
@@ -2924,7 +2935,7 @@ var ZoteroGraphUI = {
       p.appendChild(document.createTextNode(value));
       details.appendChild(p);
     }
-    box.appendChild(details);
+    return details;
   },
 
   similarityToSeed(node, graph) {
