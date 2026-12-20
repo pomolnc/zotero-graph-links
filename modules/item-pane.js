@@ -805,17 +805,7 @@ var ZoteroGraphItemPane = {
     cits.slice(0, citCount).forEach(rec => rowsSpec.push({ rec, dir: 'in' }));
 
     const geo = ZoteroGraphLayout.listGeometry(panelWidth, rowsSpec.length);
-    const width = geo.width;
-    const height = geo.height;
-    const trunkX = geo.trunkX;
-    const dotX = geo.dotX;
-    const dotR = geo.dotR;
-    const labelX = geo.labelX;
-    const seedX = geo.seedX;
-    const seedY = geo.seedY;
-    const seedR = geo.seedR;
-    const labelPx = geo.labelPx;
-    const seedPx = geo.seedPx;
+    const { width, height, trunkX, dotX, dotR, seedY, seedR } = geo;
     const yFor = geo.rowY;
 
     const svg = doc.createElementNS(SVGNS, 'svg');
@@ -841,41 +831,61 @@ var ZoteroGraphItemPane = {
 
     rowsSpec.forEach((row, i) => {
       const y = yFor(i);
-      const rec = row.rec;
       // 短横线只占干线到圆点之间那 22px，不进标签区
       addLine(trunkX, y, dotX - dotR - 2, y, row.dir);
-
-      const g = doc.createElementNS(SVGNS, 'g');
-      g.setAttribute('class', 'zgp-node '
-        + (row.dir === 'out' ? 'zgp-ref' : 'zgp-cit')
-        + (rec.localLevel === 'missing' ? ' zgp-miss' : ''));
-      const title = doc.createElementNS(SVGNS, 'title');
-      title.textContent = (rec.title || '')
-        + (rec.year ? ' (' + rec.year + ')' : '')
-        + (rec.type === 'reference' ? ' · 本文引用' : ' · 引用本文')
-        + (rec.localLevel === 'matched' ? ' · 库内' : '');
-      g.appendChild(title);
-
-      const circle = doc.createElementNS(SVGNS, 'circle');
-      circle.setAttribute('cx', dotX); circle.setAttribute('cy', y);
-      circle.setAttribute('r', dotR);
-      g.appendChild(circle);
-
-      const text = doc.createElementNS(SVGNS, 'text');
-      text.setAttribute('x', labelX);
-      text.setAttribute('y', y + 3.5);
-      text.setAttribute('text-anchor', 'start');
-      // 方向标记直接写进标签首字：单列后没有「左右两栏」可依，颜色又不能单独承载语义
-      text.textContent = ZoteroGraphLayout.fitText(
-        (row.dir === 'out' ? '→ ' : '← ') + String(rec.title || '(untitled)'),
-        labelPx);
-      g.appendChild(text);
-
-      g.addEventListener('click', () => this.openRecord(rec));
-      svg.appendChild(g);
+      svg.appendChild(this._networkNodeGroup(doc, row, geo, y));
     });
 
-    // 种子放最后画，压在干线之上
+    svg.appendChild(this._networkSeedGroup(doc, seedTitle, geo));
+    return svg;
+  },
+
+  /** 关系图里单个邻接节点：圆点 + 方向标签 + 悬停提示，点击打开该条记录 */
+  _networkNodeGroup(doc, row, geo, y) {
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const rec = row.rec;
+    const dotX = geo.dotX;
+    const dotR = geo.dotR;
+    const labelX = geo.labelX;
+    const labelPx = geo.labelPx;
+    const g = doc.createElementNS(SVGNS, 'g');
+    g.setAttribute('class', 'zgp-node '
+      + (row.dir === 'out' ? 'zgp-ref' : 'zgp-cit')
+      + (rec.localLevel === 'missing' ? ' zgp-miss' : ''));
+    const title = doc.createElementNS(SVGNS, 'title');
+    title.textContent = (rec.title || '')
+      + (rec.year ? ' (' + rec.year + ')' : '')
+      + (rec.type === 'reference' ? ' · 本文引用' : ' · 引用本文')
+      + (rec.localLevel === 'matched' ? ' · 库内' : '');
+    g.appendChild(title);
+
+    const circle = doc.createElementNS(SVGNS, 'circle');
+    circle.setAttribute('cx', dotX); circle.setAttribute('cy', y);
+    circle.setAttribute('r', dotR);
+    g.appendChild(circle);
+
+    const text = doc.createElementNS(SVGNS, 'text');
+    text.setAttribute('x', labelX);
+    text.setAttribute('y', y + 3.5);
+    text.setAttribute('text-anchor', 'start');
+    // 方向标记直接写进标签首字：单列后没有「左右两栏」可依，颜色又不能单独承载语义
+    text.textContent = ZoteroGraphLayout.fitText(
+      (row.dir === 'out' ? '→ ' : '← ') + String(rec.title || '(untitled)'),
+      labelPx);
+    g.appendChild(text);
+
+    g.addEventListener('click', () => this.openRecord(rec));
+    return g;
+  },
+
+  /** 关系图种子节点：放在最后画，压在干线之上 */
+  _networkSeedGroup(doc, seedTitle, geo) {
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const trunkX = geo.trunkX;
+    const seedX = geo.seedX;
+    const seedY = geo.seedY;
+    const seedR = geo.seedR;
+    const seedPx = geo.seedPx;
     const seedG = doc.createElementNS(SVGNS, 'g');
     seedG.setAttribute('class', 'zgp-node zgp-seed');
     const seedTip = doc.createElementNS(SVGNS, 'title');
@@ -891,9 +901,8 @@ var ZoteroGraphItemPane = {
     seedText.setAttribute('text-anchor', 'start');
     seedText.textContent = ZoteroGraphLayout.fitText(seedTitle, seedPx, { wide: 11.5, narrow: 6.2 });
     seedG.appendChild(seedText);
-    svg.appendChild(seedG);
 
-    return svg;
+    return seedG;
   },
 
   /**
