@@ -1311,21 +1311,9 @@ var ZoteroGraphUI = {
     svg.appendChild(this.state.viewport);
     const viewport = this.state.viewport;
 
-    // 半径按“与种子的关联度”映射，先建好 sim 查询表，再交给布局引擎做碰撞半径。
-    // 顺序很关键：碰撞要用真实节点半径，而半径又依赖 simToSeed；都只读图数据，不碰 DOM。
-    // 多种子时所有种子节点都参与，simToSeed 取「任一」种子边上的最大值
-    const seedNodes = graph.nodes.filter(n => n.relation === 'seed');
-    const seedIDSet = new Set(seedNodes.map(n => n.id));
-    const seedID = seedNodes.length ? seedNodes[0].id : null;
-    const simToSeed = new Map();
-    for (const edge of graph.edges) {
-      if (seedIDSet.has(edge.source)) {
-        simToSeed.set(edge.target, Math.max(simToSeed.get(edge.target) || 0, edge.sim || 0));
-      }
-      if (seedIDSet.has(edge.target)) {
-        simToSeed.set(edge.source, Math.max(simToSeed.get(edge.source) || 0, edge.sim || 0));
-      }
-    }
+    // 先建好种子关联度查询表（透明度与悬停提示用），再交给布局引擎算碰撞：
+    // 碰撞也要用真实节点半径；两者都只读图数据，不碰 DOM
+    const { seedID, seedIDSet, simToSeed } = this.seedSimilarityMap(graph);
     this.state.simToSeed = simToSeed;
     this.state.seedID = seedID;
     this.state.seedIDSet = seedIDSet;
@@ -1483,24 +1471,14 @@ var ZoteroGraphUI = {
       const r = this.nodeRadius(node);
       const opacity = this.nodeOpacity(node);
       node.r = r;
+      const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
+      const title = svgEl('title');
+      title.textContent = this.nodeTooltip(node, sim, { isOverview, chartMode });
+      let circle;
       if (chartMode) {
         // 时间轴散点：点半径由布局给（同图所有点同尺寸），不再用统一的节点 r；
         // node.r 仍保留语义半径，CSV/详情里的「节点半径」口径不变
-        const markR = node.markRadius || r;
-        const circleAttrs = { r: String(markR), fill: style.fill, stroke: style.stroke };
-        if (opacity < 1) circleAttrs.opacity = opacity.toFixed(2);
-        const circle = svgEl('circle', circleAttrs);
-        if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '2 2');
-        const title = svgEl('title');
-        const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
-        const yearText = node.yearUnknown ? ' · 年份未知'
-          : (node.year != null ? ' · ' + node.year : '');
-        title.textContent = isOverview
-          ? (node.title || '') + ' · 连线数 ' + (node.degree || 0)
-            + (node.fetched === false ? ' · 无记录' : '') + yearText
-            + (node.key ? ' · 关键节点' : '')
-          : (node.title || '') + ' · 关联度 ' + (sim * 100).toFixed(1) + '%'
-            + yearText + (node.key ? ' · 关键节点' : '');
+        circle = this.makeNodeCircle(node.markRadius || r, style, opacity, level, '2 2');
         group.appendChild(circle);
         group.appendChild(title);
         viewport.appendChild(group);
@@ -1510,22 +1488,9 @@ var ZoteroGraphUI = {
         if (node.source) node.source.element = group;
         return group;
       }
-      const circleAttrs = { r: String(r), fill: style.fill, stroke: style.stroke };
-      // 文献图谱用点圆透明度编码与种子的关联度；总览与种子本身保持不透明
-      if (opacity < 1) circleAttrs.opacity = opacity.toFixed(2);
-      const circle = svgEl('circle', circleAttrs);
-      if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', '4 3');
-
+      circle = this.makeNodeCircle(r, style, opacity, level, '4 3');
       const text = svgEl('text', { x: '0', y: String(r + 14), 'text-anchor': 'middle', 'font-size': '11' });
       text.textContent = this.nodeLabel(node);
-      const title = svgEl('title');
-      const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
-      // 总览里「关联度」没有意义（没有种子），换成连线数与抓取状态 —— 那才是判骨架的依据
-      title.textContent = isOverview
-        ? (node.title || '') + ' · 连线数 ' + (node.degree || 0)
-          + (node.fetched === false ? ' · 无记录' : '')
-        : (node.title || '') + ' · 关联度 ' + (sim * 100).toFixed(1) + '%';
-
       group.appendChild(circle);
       group.appendChild(text);
       group.appendChild(title);
@@ -1757,6 +1722,57 @@ var ZoteroGraphUI = {
     const t = Math.max(0, Math.min(1,
       (sim - ZoteroGraphSimMin) / (ZoteroGraphSimMax - ZoteroGraphSimMin)));
     return ZoteroGraphOpacityFloor + (1 - ZoteroGraphOpacityFloor) * t;
+  },
+
+  /**
+   * 从边数据算种子关联度查询表：只读 graph，不碰 DOM。
+   * 多种子时所有种子节点都参与，simToSeed 取「任一」种子边上的最大值；
+   * seedID 取第一个种子，仅作单种子视图的展示锚点。
+   */
+  seedSimilarityMap(graph) {
+    const seedNodes = graph.nodes.filter(n => n.relation === 'seed');
+    const seedIDSet = new Set(seedNodes.map(n => n.id));
+    const seedID = seedNodes.length ? seedNodes[0].id : null;
+    const simToSeed = new Map();
+    for (const edge of graph.edges) {
+      if (seedIDSet.has(edge.source)) {
+        simToSeed.set(edge.target, Math.max(simToSeed.get(edge.target) || 0, edge.sim || 0));
+      }
+      if (seedIDSet.has(edge.target)) {
+        simToSeed.set(edge.source, Math.max(simToSeed.get(edge.source) || 0, edge.sim || 0));
+      }
+    }
+    return { seedID, seedIDSet, simToSeed };
+  },
+
+  /**
+   * 节点悬停提示（<title>）：总览没有关联度，报连线数与抓取状态；
+   * 文献图谱报与种子的关联度；时间轴追加年份与关键节点标记。
+   */
+  nodeTooltip(node, sim, { isOverview, chartMode }) {
+    let text = (node.title || '');
+    if (isOverview) {
+      text += ' · 连线数 ' + (node.degree || 0)
+        + (node.fetched === false ? ' · 无记录' : '');
+    }
+    else {
+      text += ' · 关联度 ' + (sim * 100).toFixed(1) + '%';
+    }
+    if (chartMode) {
+      if (node.yearUnknown) text += ' · 年份未知';
+      else if (node.year != null) text += ' · ' + node.year;
+      if (node.key) text += ' · 关键节点';
+    }
+    return text;
+  },
+
+  /** 节点圆点：半径由调用方给，透明度 <1 才写属性，疑似条目用虚线描边 */
+  makeNodeCircle(radius, style, opacity, level, dashArray) {
+    const attrs = { r: String(radius), fill: style.fill, stroke: style.stroke };
+    if (opacity < 1) attrs.opacity = opacity.toFixed(2);
+    const circle = svgEl('circle', attrs);
+    if (level === 'ambiguous') circle.setAttribute('stroke-dasharray', dashArray);
+    return circle;
   },
 
   // 读当前主题下的 CSS 变量：内联 SVG 属性也要跟着浅色/深色走（导出 SVG 同理）
