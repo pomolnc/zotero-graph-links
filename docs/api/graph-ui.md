@@ -27,16 +27,21 @@
 
 | 方法 | 说明 |
 |---|---|
-| `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局。`chartMode = layout.mode === 'timeline'` 时分岔：不建边层/箭头层（`state.painter = state.arrows = null`），改调 `paintTimelineChart(layout)`；节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类），用 `circle` r = `node.markRadius`（同图统一 `dotR`），圆点 `opacity` 取 `nodeOpacity(node)`（文献图谱按关联度，总览恒 1），**不建节点 `<text>`**，疑似节点 `stroke-dasharray="2 2"`；`<title>` 追加「· 年份」/「· 年份未知」与「· 关键节点」 |
+| `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → 确定性布局一次画完或 `startForceLoop` → 恢复选中/空态。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
+| `buildEdgeLayers(layout, isOverview)` | 按类别建边 `<path>`（相似/种子/高亮，总览加 `cite`/`cocitation`），挂到 `viewport` 并登记 `state.painter`；大种子图另建 `.zg-edge-preview` 与抽样表 `previewEdges`（不烘焙 `d`） |
+| `buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed })` | 建节点 `<g>`（圆点、标签、`<title>`、点击/双击/总览悬停事件）并挂到 `viewport`；圆点经 `makeNodeCircle`，`node.r` 仍写统一半径 |
+| `startForceLoop(layout)` | 力导向 rAF 循环：`ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('layoutFrameBudgetMs', 8))` → `paintLayout(step.moved > 0 \|\| layout.dragging)`；`!converged && !cutByBudget` 才续排；收敛且 `pendingFit` 时 `fitView`；总览受 `overviewForceBudgetMs` 墙钟截停并 `appendOverviewLine` 报未收敛 |
 | `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算，坐标先经 `ZoteroGraphForce.centerPositions` 平移到力场中心；总览分支传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`；≥`LARGE_MIN_NODES` 的种子图传 `config: LARGE_DEFAULTS`）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
-| `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8))` → `paintLayout(moved>0 或拖拽中)`；`!converged && !cutByBudget` 才续排 rAF；收敛且 `pendingFit` 时触发一次 `fitView`；总览另有 `overviewForceBudgetMs` 墙钟截停 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回；`state.edgeLod` 开启且 `moved !== false` 时再调 `paintPreviewEdges()` 刷新预览边 |
 | `paintTimelineChart(layout)` | 按 `layout.timeline` 建 `g.zg-tl-chart`：每年竖向网格线（仅 `labeled` 刻度）、刻度线（`major` 加长）、年份文字 `y = axisY + 17`、轴线（盖住网格底端）、未知年份面板 `rect.zg-tl-unknown-panel`（rx 8）与标题（`textf('zg-timeline-unknown-count', {count})`，回退 `zg-timeline-unknown` + 数量）。`chart` 用 `insertBefore(viewport.firstChild)` 插在点层之下（网格/轴线不盖住点）；再建 `g.zg-tl-callouts` 追加到 `viewport` 末尾（标注与引线在点之上），每条 `g.zg-tl-callout` 含 `line.zg-tl-leader` + `text.zg-tl-label`（`text-anchor: middle`，坐标取 callout），并把 `id → group` 写入 `state.timelineCallouts` |
 | `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
 | `setEdgeLod(on)` / `paintPreviewEdges()` | 切换 `#graph.zg-edge-lod` 并记 `state.edgeLod`；**开启时按节点当前坐标重算**抽样预览边 `d`（`painter.previewEdges` 只在 `render` 存抽样表，不烘焙初值坐标）；布局推进且 LOD 开启时也刷新预览边 |
-| `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius = 10`（库总览与文献图谱不再区分大小；碰撞/命中/CSV/详情都按它） |
-| `nodeOpacity(node)` | 仅文献图谱：按与种子关联度映射到 `[0.25, 1]`（`t=clamp((sim-0.35)/0.50,0,1)`，`0.25+0.75t`，越高越不透明）；种子恒 1；总览恒 1 |
+| `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius`（取自 `ZoteroGraphStyle.NODE_RADIUS = 10`；碰撞/命中/CSV/详情都按它） |
+| `nodeOpacity(node)` | 仅文献图谱：按与种子关联度经 `ZoteroGraphStyle.opacityFromSim(sim)` 映射（`sim≤0.35→0.25`，`≥0.85→1`，中间线性）；种子恒 1；总览恒 1 |
+| `seedSimilarityMap(graph)` | 纯方法：从边算 `{ seedID, seedIDSet, simToSeed }`（多种子取任一最大 `sim`；非种子边不进表） |
+| `nodeTooltip(node, sim, { isOverview, chartMode })` | 纯方法：节点 `<title>` 文案（总览报连线数/抓取状态，文献图谱报关联度，时间轴追加年份与关键节点） |
+| `makeNodeCircle(radius, style, opacity, level, dashArray)` | 建节点圆点：`<circle r fill stroke>`，`opacity < 1` 才写 `opacity` 属性，`ambiguous` 加 `stroke-dasharray` |
 | `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
 | `applyLegend(layout)` | 按布局显隐图例：孤立项仅「存在 `isolated` 节点且（总览或放射状）」时显示；种子项在总览或时间轴下隐藏；`.zg-legend-timeline` 仅时间轴显示（`render` 每次都会调用） |
 | `refreshEdgeStyles()` | 按缩放系数重算三层 path 的线宽与透明度（不再逐条边写属性） |
@@ -45,9 +50,9 @@
 
 | 方法 | 说明 |
 |---|---|
-| `bindGraphEvents()` | 滚轮缩放、拖拽平移/拖节点、点击选中、双击打开、键盘快捷键。时间轴下 mousedown 不命中节点（`node = null`）→ 整图拖拽都是平移；`Shift`+方向键在该模式下跳过 |
+| `bindGraphEvents()` | 只注册 `mousedown` / `mousemove` / `mouseup` / `wheel` / `keydown` 五个监听，逻辑分派到 `beginCanvasDrag(evt)`（左键起手；时间轴不命中节点 → 整图平移）、`onCanvasPointerMove(evt)`（拖过 3px 才切边 LOD）、`onCanvasPointerUp()`（拖过的节点 `releaseNodePin` + `finishNodeDrag` + `reheat(0.25)`，未拖动按单击选中；`suppressClick` 压掉后续 click）、`onCanvasWheel(evt)`（缩放 + 160ms 手势节流）、`onGraphKeyDown(evt)`（缩放/适应/重排/Tab 轮选/方向键平移；时间轴下跳过 `Shift`+方向键） |
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
-| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 无选中与筛选为空时的空态；`showDetail` 分主信息（标题、元信息行、状态徽标、关键数字）与默认折叠的 `<details>`「更多信息」（节点半径统一值、文献图谱节点透明度、连线构成、抓取详情、孤立原因、记录保存于、本地条目、DOI、匹配依据），开合状态记在 `state.detailMoreOpen` |
+| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 空态；`showDetail` 编排标题+元信息，并依次挂 `buildDetailBadges(node, overview, degree)`（收录/有记录/孤立徽标）、`buildDetailStats(node, overview, degree, sim)`（被引/连线数或关联度）、`buildDetailMore(node, overview, degree)`（默认折叠的 `<details>`「更多信息」，开合状态记在 `state.detailMoreOpen`） |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
 | `releaseNodePin(node)` | 松手或 `Shift`+方向键移动后解除临时固定（清 `pinned/fx/fy`、`vx=vy=0`），节点回到力布局；`mouseup` 随后 `finishNodeDrag()` + `reheat(0.25)` |
@@ -71,7 +76,7 @@
 | 方法 | 说明 |
 |---|---|
 | `bindFilterControls()` / `scheduleApplyFilters(delay)` | 筛选即时生效：下拉 change 立即筛；文本/年份/滑块输入防抖后筛 |
-| `filteredGraph()` / `applyFilters()` / `clearFilters()` | 关键字、库内状态、`minSim` 边权阈值（**只过滤边**）；筛选结果只写状态栏 |
+| `filteredGraph()` / `filterGraph(source, opts)` / `applyFilters()` / `clearFilters()` | `filteredGraph()` 读控件值后调纯方法 `filterGraph(source, {status,text,minSim,from,to,overview,coverage})`（不碰 DOM，可单测；种子节点无条件保留、年份未知不参与年份筛选、`minSim` **只过滤边**）；筛选结果只写状态栏 |
 | `hasActiveFilters()` / `updateFilterControls()` | 判断是否有生效条件，控制「清除」按钮禁用态 |
 | `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
 | `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |

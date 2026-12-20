@@ -21,7 +21,7 @@
 | `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
 | `renderRow(doc, rec, index)` | 单行：行首方向 `→/←` + 标题/年份/venue + 库内状态/互引徽标（`localConflicts > 1` 时追加 `重复候选 ×N` 警告徽标与说明）+ 行尾 `↗ 打开`；`role="button"` 支持 Enter/空格 |
 | `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |
-| `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md) |
+| `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md)；每个邻接节点由 `_networkNodeGroup(doc, row, geo, y)` 建、种子由 `_networkSeedGroup(doc, seedTitle, geo)` 建 |
 | `paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width)` | 缩略图谱：`loadNeighborhood` + `buildGraph`（与独立窗口同一份缓存、同一个构图函数），节点预算 `MINI_NODES=16` |
 | `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG；边与节点样式取自 `ZoteroGraphLayout.miniEdgeStyle` / `miniNodeStyle` |
 | `layoutMiniGraph(nodes, edges, box)` | 薄包装：调 `ZoteroGraphLayout.layoutMiniGraph` 拿坐标再就地写回 `x/y`，保留旧契约 |

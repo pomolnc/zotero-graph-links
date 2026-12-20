@@ -58,7 +58,9 @@ if (hit.level === 'matched') { /* hit.item 即目标库已有条目 */ }
 
 ## 标题模糊匹配的快速路径
 
-`match()` 的标题兜底不再扫描全部 `titleEntries`：
+`_matchUncached` 只做编排：`_matchByExternalId`（DOI → S2 paperId → OpenAlex → PMID → arXiv 精确命中）未命中后进入标题匹配 `_matchByTitle`，有倒排表走 `_matchByTitleIndexed`、否则退回 `_matchByTitleScan`。
+
+标题兜底不再扫描全部 `titleEntries`：
 
 - `buildIndex()` 为每个标题条目预计算 `order`（原始下标）与排序后的 bigram 码表 `codes`
   （UTF-16 两字符编码成一个 `uint32`，与 `bigrams()` 的多重集同构），并建两张倒排表：

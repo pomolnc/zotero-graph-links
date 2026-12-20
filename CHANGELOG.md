@@ -7,6 +7,15 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 重构（2026-12-21）
+
+行为不变的结构整理（每步 `node --check` + `npm test` 通过后单独提交），`npm test` **265 → 270/270**：
+
+- **图谱窗口 `content/graph.js`**：偏好键统一走 `ZoteroGraphPrefPrefix` 常量、年份上限哨兵 `ZoteroGraphYearMax`；新增纯方法 `seedSimilarityMap(graph)` / `nodeTooltip(node, sim, {isOverview, chartMode})` / `makeNodeCircle(radius, style, opacity, level, dashArray)` / `filterGraph(source, opts)`；`render` 拆为 `buildEdgeLayers` / `buildNodeElements` / `startForceLoop`；`bindGraphEvents` 拆为 `beginCanvasDrag` / `onCanvasPointerMove` / `onCanvasPointerUp` / `onCanvasWheel` / `onGraphKeyDown` 五个处理器；`showDetail` 拆出 `buildDetailBadges` / `buildDetailStats` / `buildDetailMore`。
+- **共用样式模块 `modules/graph-style.js`**：抽出 `ZoteroGraphStyle`（`NODE_RADIUS=10`、`OPACITY_FLOOR=0.25`、`SIM_MIN=0.35`、`SIM_MAX=0.85`、`nodeRadius()`、`opacityFromSim(sim)`），图谱窗口与 `offline/{graph-template,demo}.html` 共用同一份半径/透明度公式；`bootstrap.js` 加载并发布、`core-registry.js` 登记为窗口必需模块（`style`）。
+- **数据与布局模块**：`overview.build` 拆为 `_collectNodes` / `_buildCiteEdges` / `_similarityEdges` / `_truncateGraph` / `_hideUnfetched`；`layout-modes.timeline` 拆出 `_timelineBuckets` / `_timelineKeys` / `_timelineNode` / `_timelineTicks`；`identity._matchUncached` 拆为精确 ID 匹配（`_matchByExternalId`）与标题匹配（`_matchByTitleIndexed` / `_matchByTitleScan`）；`item-pane.buildNetworkSvg` 拆出 `_networkNodeGroup` / `_networkSeedGroup`。
+- **测试与文档**：新增 `tests/graph-style.test.mjs`（2 条）与 `tests/graph-helpers.test.mjs`（4 条，`seedSimilarityMap` / `nodeTooltip` / `filterGraph`）；相关 vm 测试按依赖顺序补加载 `graph-style.js`，`tests/module-registry.test.mjs` 补 `style` 桩；新增 `docs/api/graph-style.md`，同步 `AGENTS.md` 与 `docs/api/{README,graph-ui,overview,layout-modes,identity,item-pane}.md`。真机冒烟（Zotero 10.0.6，`build/probe-refactor-smoke.js`）：窗口与插件作用域共享同一 `ZoteroGraphStyle` 实例、方法齐全、半径 10、`filterGraph` 与筛选前一致、详情面板 `.zg-detail-more` 正常产出。
+
 ### 修复（2026-12-20）
 
 - **大种子图不再贴边 + 缩放 LOD 不再出现“幽灵边”**（`modules/force-layout.js`、`content/graph.js`）：
