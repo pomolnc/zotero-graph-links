@@ -9,7 +9,9 @@
 
 ### 重构（2026-12-21）
 
-行为不变的结构整理（每步 `node --check` + `npm test` 通过后单独提交），`npm test` **265 → 270/270**：
+重构部分不改变行为（每步 `node --check` + `npm test` 通过后单独提交），`npm test` **265 → 270/270**；真机事件回归中另发现并修复一处拖拽缺陷，测试增至 **271/271**：
+
+- **修：放射状布局拖节点把坐标写成 NaN**（`content/graph.js#moveNode`）：`moveNode` 直接读 `layout.config.marginX/marginY`，而放射状等确定性布局的 `config` 只有 `alphaMin/quietRounds`，`undefined + 占位` 得 `NaN`，拖动后节点圆点与标签整个消失。改为先把 `layout.config` 并到 `ZoteroGraphForce.DEFAULTS` 再取几何参数；`tests/graph-node-style.test.mjs` 新增回归用例（`npm test` **271/271**）。
 
 - **图谱窗口 `content/graph.js`**：偏好键统一走 `ZoteroGraphPrefPrefix` 常量、年份上限哨兵 `ZoteroGraphYearMax`；新增纯方法 `seedSimilarityMap(graph)` / `nodeTooltip(node, sim, {isOverview, chartMode})` / `makeNodeCircle(radius, style, opacity, level, dashArray)` / `filterGraph(source, opts)`；`render` 拆为 `buildEdgeLayers` / `buildNodeElements` / `startForceLoop`；`bindGraphEvents` 拆为 `beginCanvasDrag` / `onCanvasPointerMove` / `onCanvasPointerUp` / `onCanvasWheel` / `onGraphKeyDown` 五个处理器；`showDetail` 拆出 `buildDetailBadges` / `buildDetailStats` / `buildDetailMore`。
 - **共用样式模块 `modules/graph-style.js`**：抽出 `ZoteroGraphStyle`（`NODE_RADIUS=10`、`OPACITY_FLOOR=0.25`、`SIM_MIN=0.35`、`SIM_MAX=0.85`、`nodeRadius()`、`opacityFromSim(sim)`），图谱窗口与 `offline/{graph-template,demo}.html` 共用同一份半径/透明度公式；`bootstrap.js` 加载并发布、`core-registry.js` 登记为窗口必需模块（`style`）。

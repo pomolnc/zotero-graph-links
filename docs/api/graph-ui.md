@@ -54,7 +54,7 @@
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
 | `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 空态；`showDetail` 编排标题+元信息，并依次挂 `buildDetailBadges(node, overview, degree)`（收录/有记录/孤立徽标）、`buildDetailStats(node, overview, degree, sim)`（被引/连线数或关联度）、`buildDetailMore(node, overview, degree)`（默认折叠的 `<details>`「更多信息」，开合状态记在 `state.detailMoreOpen`） |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
-| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
+| `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 先把 `layout.config` 并到 `ZoteroGraphForce.DEFAULTS` 上再读 `marginX/marginY`（放射状布局的 config 只有 `alphaMin/quietRounds`，直接读会得到 `undefined` 把坐标算成 `NaN`）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
 | `releaseNodePin(node)` | 松手或 `Shift`+方向键移动后解除临时固定（清 `pinned/fx/fy`、`vx=vy=0`），节点回到力布局；`mouseup` 随后 `finishNodeDrag()` + `reheat(0.25)` |
 | `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类。松手时对拖过的节点调用 `releaseNodePin`，不再永久固定 |
 | `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`；拖动过的节点由 `releaseNodePin` 解除固定后再 `reheat(0.25)` 回到布局 |
