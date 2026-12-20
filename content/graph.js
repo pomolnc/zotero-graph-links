@@ -10,6 +10,10 @@ var ZoteroGraphNodeRadius = 10;
 var ZoteroGraphOpacityFloor = 0.25;
 var ZoteroGraphSimMin = 0.35;
 var ZoteroGraphSimMax = 0.85;
+// 偏好键统一前缀：调用处只写短键名，不在每行重复拼 'extensions.zotero-graph.'
+var ZoteroGraphPrefPrefix = 'extensions.zotero-graph.';
+// 筛选年份的“无上限”哨兵：年份上限输入框留空时用它，年份未知节点不再命中
+var ZoteroGraphYearMax = 9999;
 
 var ZoteroGraphUI = {
   state: {
@@ -543,9 +547,9 @@ var ZoteroGraphUI = {
         match: (paper, opts) => ZoteroGraphIdentity.match(paper, index, opts),
         similarity: typeof ZoteroGraphSimilarity !== 'undefined' ? ZoteroGraphSimilarity : null,
         options: {
-          maxNodes: prefNum('extensions.zotero-graph.overviewMaxNodes', 600),
-          maxEdgesPerNode: prefNum('extensions.zotero-graph.maxEdgesPerNode', 6),
-          minShared: prefNum('extensions.zotero-graph.minShared', 2),
+          maxNodes: prefNum('overviewMaxNodes', 600),
+          maxEdgesPerNode: prefNum('maxEdgesPerNode', 6),
+          minShared: prefNum('minShared', 2),
           // 全库/分类总览不显示「无记录」条目（图上只有空心点、没有边）：截断后剔除，
           // 不拿它们补位。隐藏数由 coverage.hiddenUnfetched 如实报在覆盖面板上
           hideUnfetched: true
@@ -712,9 +716,9 @@ var ZoteroGraphUI = {
 
       // 选择数据源：OpenAlex 免 key、无 429，作为默认优先源；
       // Semantic Scholar 仅在设置里明确指定且提供 API Key 时作为首选，否则仅作为降级源。
-      let provider = prefStr('extensions.zotero-graph.provider', 'openalex');
+      let provider = prefStr('provider', 'openalex');
       if (provider !== 'semanticScholar' && provider !== 'openalex') provider = 'openalex';
-      const apiKey = prefStr('extensions.zotero-graph.apiKey', '');
+      const apiKey = prefStr('apiKey', '');
       if (provider === 'semanticScholar' && !apiKey) provider = 'openalex';
       const argProvider = this.state.args && this.state.args.provider;
       if (argProvider === 'semanticScholar' && apiKey) provider = 'semanticScholar';
@@ -879,9 +883,9 @@ var ZoteroGraphUI = {
         ? '计算 ' + seeds.length + ' 篇种子的共引与文献耦合…'
         : '计算共引与文献耦合…');
       const graph = ZoteroGraphSimilarity.buildGraph(raw, seedIds, {
-        maxNodes: prefNum('extensions.zotero-graph.maxNodes', 300),
-        minShared: prefNum('extensions.zotero-graph.minShared', 2),
-        maxEdgesPerNode: prefNum('extensions.zotero-graph.maxEdgesPerNode', 6)
+        maxNodes: prefNum('maxNodes', 300),
+        minShared: prefNum('minShared', 2),
+        maxEdgesPerNode: prefNum('maxEdgesPerNode', 6)
       });
 
       // 用数据源返回的真实种子元数据替换占位节点
@@ -1129,7 +1133,7 @@ var ZoteroGraphUI = {
     const text = document.getElementById('searchInput').value.trim().toLowerCase();
     const minSim = Number(document.getElementById('minSim').value) / 100;
     const from = Number(document.getElementById('yearFrom').value) || 0;
-    const to = Number(document.getElementById('yearTo').value) || 9999;
+    const to = Number(document.getElementById('yearTo').value) || ZoteroGraphYearMax;
     const overview = this.state.scope === 'overview';
     const coverageEl = document.getElementById('coverageFilter');
     const coverage = coverageEl ? coverageEl.value : 'all';
@@ -1150,12 +1154,12 @@ var ZoteroGraphUI = {
       if (text && !String(node.title || '').toLowerCase().includes(text)) return false;
       // 年份条件一旦生效，年份未知的节点不参与（保留它们会让人以为筛选漏了）；
       // 两个框都是空时年份未知的节点照常显示。
-      const yearActive = from > 0 || to < 9999;
+      const yearActive = from > 0 || to < ZoteroGraphYearMax;
       const year = Number(node.year) || 0;
       if (yearActive) {
         if (!year) return false;
         if (from && year < from) return false;
-        if (to < 9999 && year > to) return false;
+        if (to < ZoteroGraphYearMax && year > to) return false;
       }
       return true;
     });
@@ -1568,7 +1572,7 @@ var ZoteroGraphUI = {
       // 不如在预算处停住并在面板上写明「没收敛」——不假装已经排好了。
       // 种子视图预算是 0，走原来的收敛判定，一个字节都不变。
       const budgetMs = this.state.scope === 'overview'
-        ? prefNum('extensions.zotero-graph.overviewForceBudgetMs', 3000)
+        ? prefNum('overviewForceBudgetMs', 3000)
         : 0;
       let cutByBudget = false;
       const tick = () => {
@@ -1581,7 +1585,7 @@ var ZoteroGraphUI = {
         const step = ZoteroGraphForce.tick(
           layout,
           this.iterationsPerFrame(layout),
-          prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8)
+          prefNum('layoutFrameBudgetMs', 8)
         );
         // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
         this.paintLayout(step.moved > 0 || layout.dragging);
@@ -3074,7 +3078,7 @@ var ZoteroGraphUI = {
 
 function prefNum(name, fallback) {
   try {
-    const value = Zotero.Prefs.get(name, true);
+    const value = Zotero.Prefs.get(ZoteroGraphPrefPrefix + name, true);
     return Number.isFinite(value) ? value : fallback;
   }
   catch (e) {
@@ -3084,7 +3088,7 @@ function prefNum(name, fallback) {
 
 function prefStr(name, fallback) {
   try {
-    const value = Zotero.Prefs.get(name, true);
+    const value = Zotero.Prefs.get(ZoteroGraphPrefPrefix + name, true);
     return value ? String(value) : fallback;
   }
   catch (e) {
