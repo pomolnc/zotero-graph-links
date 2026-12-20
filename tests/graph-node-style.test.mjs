@@ -88,6 +88,32 @@ test('文献图谱节点透明度随与种子关联度升高而降低（越相�
   assert.equal(overview.nodeOpacity({ id: 'n', relation: 'reference' }), 1);
 });
 
+test('放射状布局里拖节点仍保持有限坐标（布局 config 缺力导向几何参数也不出 NaN）', () => {
+  const { UI } = cached;
+  // 确定性布局的 config 只有 alphaMin/quietRounds，没有 marginX/marginY
+  const layout = {
+    mode: 'radial', deterministic: true, width: 1680, height: 1680,
+    config: { alphaMin: 0.02, quietRounds: 3 },
+    nodes: [{ id: 'a', title: 'Alpha', relation: 'reference', x: 400, y: 500, r: 10 }],
+    _extents: []
+  };
+  const ui = uiWith(UI, { layout, layoutTick: null, drag: null, painter: null });
+  const node = layout.nodes[0];
+  ui.moveNode(node, 412.5, 377.25);
+  assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y),
+    `拖拽落点必须有限，实际 (${node.x}, ${node.y})`);
+  assert.equal(node.x, 412.5);
+  assert.equal(node.y, 377.25);
+  assert.equal(node.fx, node.x);
+  assert.equal(node.pinned, true);
+
+  // 拖出模型框仍按 DEFAULTS 的 margin 与占位夹回框内
+  ui.moveNode(node, 1e6, -1e6);
+  assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y));
+  assert.ok(node.x < layout.width && node.x > 0 && node.y > 0 && node.y < layout.height,
+    `夹取后应落在模型框内，实际 (${node.x}, ${node.y})`);
+});
+
 test('拖拽松手即解除固定，之后拖别的节点时前一个节点会重新受力活动', () => {
   const { UI, Force } = cached;
   const graph = {

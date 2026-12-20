@@ -2475,7 +2475,11 @@ var ZoteroGraphUI = {
     // 拖拽落点同样按节点占位（半径/描边/标签）内缩，不能让手动拖的节点把标签拖出模型框
     const width = this.state.layout ? this.state.layout.width : 800;
     const height = this.state.layout ? this.state.layout.height : 600;
-    const cfg = (this.state.layout && this.state.layout.config) || ZoteroGraphForce.DEFAULTS;
+    // 确定性布局（放射状）自己的 config 只有 alphaMin/quietRounds，不带上力导向的
+    // margin/strokePad 等几何参数；直接读 cfg.marginX 会得到 undefined，夹取算成 NaN
+    // 把节点坐标写成 NaN（整个圆从画布上消失）。必须并上 DEFAULTS 再读。
+    const cfg = Object.assign({}, ZoteroGraphForce.DEFAULTS,
+      (this.state.layout && this.state.layout.config) || {});
     const extent = ZoteroGraphForce.nodeExtents(node, cfg);
     const minX = cfg.marginX + extent.half;
     const maxX = width - cfg.marginX - extent.half;
