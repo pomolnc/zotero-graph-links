@@ -423,7 +423,7 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 - **A 视图提交 rAF 合帧**（`scheduleView`）：`setView` 只更新 `state.view` 并调度一帧一次 `applyView`；`svgPoint` 走 `<svg>` 自身 CTM，不依赖 viewport 组 transform，下一帧换算不会用到过期视图。
 - **B 标签/描边按 k 节流**（`applyLabelScale`）：`appliedLabelK === k` 直接返回（平移、选中不写标签）；连续缩放（滚轮）期间最多每 `ZoteroGraphLabelThrottleMs = 120ms` 落一次，停手 160ms 后补最终 k。
 - **C 节点圆描边去 `non-scaling-stroke`**：`applyLabelScale` 把 `1/k` 写到 `#graph` 的 `--zg-stroke-scale`，`style.css` 各档描边宽度/虚线改 `calc(2px * var(--zg-stroke-scale, 1))` 等（含 `seed/selected/isolated/ambiguous/unfetched` 与时间轴 `.zg-tl-mark`）；导出件 CSS 仍用 `non-scaling-stroke`，不受影响。
-- **D 大图边 LOD**（`setEdgeLod`，`ZoteroGraphEdgeLodMax = 240`）：`render` 时对边数 >240 的图按 stride 抽样（真机 2937 → 226 条）预建 `.zg-edge-preview`（模型坐标静态 d，每帧零几何计算）；滚轮缩放、拖拽平移、拖节点（位移 >3px 才切，单击选中不切）期间给 `#graph` 加 `zg-edge-lod`：全量 `.zg-edge` 层 `display:none`、预览边 `display:inline`；停手/松手（含滚轮与拖拽重叠的交接）切回全量边。小图不建预览层，行为不变。
+- **D 大图边 LOD**（`setEdgeLod`，`ZoteroGraphEdgeLodMax = 240`）：`render` 时对边数 >240 的图按 stride 抽样（真机 2937 → 226 条）预建 `.zg-edge-preview`（初版把路径 d 烘焙在 render 初值上，缩放时出现一簇与节点脱节的“幽灵边”，2026-12-20 改为开 LOD 时按节点当前坐标重算，见 §18）；滚轮缩放、拖拽平移、拖节点（位移 >3px 才切，单击选中不切）期间给 `#graph` 加 `zg-edge-lod`：全量 `.zg-edge` 层 `display:none`、预览边 `display:inline`；停手/松手（含滚轮与拖拽重叠的交接）切回全量边。小图不建预览层，行为不变。
 
 ### 14.3 真机实测（`build/svg-zoom-probe.js`，600 节点 / 2937 边，k0=0.2219）
 
@@ -570,3 +570,28 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 
 同脚本跑合成极端图（全孤立 100、50% 孤立 300、600 节点稠密）：总览档 + 方框均 0 贴边，团幅占边长 32%–78%。
 `npm test` **255/255**。
+
+## 18. 种子图贴边与 LOD 幽灵边修复（2026-12-20）
+
+用户反馈 DOI `10.1016/j.jmsy.2023.05.026` 种子图仍有明显边界，且缩放时左上角出现一簇不连节点的边。两个独立问题：
+
+### 18.1 种子图贴边
+
+- 复现：真实 221 节点 / 1116 边，默认 `DEFAULTS` 下 6 处贴边；从时间轴/放射状切回力导向续算时 61 处贴边（确定性布局模型框 926×636 / 1296×1296 与力场 1535×1152 原点尺寸都不同，照抄坐标使整团偏在左上/右下，弱向心拉不回，扩展后顶墙成直线）。
+- 修复：`Force.LARGE_DEFAULTS = { gravity: 0.01, chargeFactor: 0.002 }`，`LARGE_MIN_NODES = 100`，`makeLayout` 种子分支在节点数 ≥100 时覆盖 `spec.config`；续算坐标经 `Force.centerPositions()` 平移到力场中心（只平移）。60 节点默认档与黄金轨迹不变。
+- 真机（221 节点 / 1116 边，Zotero 10.0.6）：
+
+| 场景 | 贴边 | 团尺寸（占模型框宽/高） | 说明 |
+|---|---:|---|---|
+| 新开（旧默认档） | 6 | 1219×1053（79%/91%） | 顶/底触墙 |
+| 新开（新大图档） | **0** | 863×819（56%/71%） | 自由排布，零重叠 |
+| 时间轴 → 力导向（新） | **0** | 895×758（58%/66%） | 居中后续算 |
+| 放射状 → 力导向（新） | **0** | 962×825（63%/72%） | 居中后续算 |
+
+### 18.2 LOD 预览边“幽灵边”
+
+- 根因：`render` 建 `.zg-edge-preview` 时立刻用 `edgePath(sample)` 把 `d` 写死；此时布局节点还在螺旋初值（scale 1.92 时半径可到 1920，远超模型框），物理收敛后预览 `d` 从未更新。滚轮缩放开启 `zg-edge-lod` 时显示的就是这簇旧初值边，落在适应视图后的画布角落，与最终节点毫无关系。
+- 修复：`render` 不再写预览 `d`，只存 `painter.previewEdges`；`setEdgeLod(true)` 调用 `paintPreviewEdges()` 按节点当前坐标重算；`paintLayout` 在 `state.edgeLod` 开启时随布局推进同步刷新。
+- 真机：新开图 `preview.d` 为 `null`；派发滚轮后 `zg-edge-lod=true`，224 段 / 448 个端点全部落在节点当前坐标上（最大偏差 **0.007** 模型 px），越出模型框 0 个，预览 bbox 362–1128 × 209–992 落在节点外包内；停手后 `zg-edge-lod` 自动撤掉。
+
+测试：`tests/graph-edge-lod.test.mjs` 4 条 + `tests/force-layout.test.mjs` 新增 2 条；`npm test` **265/265**。

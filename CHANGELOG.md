@@ -9,6 +9,10 @@
 
 ### 修复（2026-12-20）
 
+- **大种子图不再贴边 + 缩放 LOD 不再出现“幽灵边”**（`modules/force-layout.js`、`content/graph.js`）：
+  - 新增 `ZoteroGraphForce.LARGE_DEFAULTS = { gravity: 0.01, chargeFactor: 0.002 }` 与 `LARGE_MIN_NODES = 100`：种子图节点数 ≥100 时 `makeLayout` 覆盖 `spec.config`，默认 60 节点档与黄金轨迹不变；新增 `centerPositions(positions, width, height)`，从放射状/时间轴切回力导向时把续算坐标平移到力场中心（只平移不缩放）。真实 221 节点种子图（DOI `10.1016/j.jmsy.2023.05.026`）：新开贴边 6 → **0**，时间轴/放射状续算 61 → **0**，团 863×819（占框 56%/71%）。
+  - `.zg-edge-preview` 的 `d` 不再在 `render` 时烘焙（当时节点还是螺旋初值，收敛后停在旧坐标）：`render` 只存 `painter.previewEdges`，`setEdgeLod(true)` 与 `edgeLod` 开启期间的 `paintLayout` 调 `paintPreviewEdges()` 按节点当前坐标重算。真机滚轮缩放后 224 段预览边 448 个端点全部落在节点当前坐标上（最大偏差 0.007 模型 px，越出模型框 0 个）。
+  - 新增 `tests/graph-edge-lod.test.mjs`（4 条）与 `tests/force-layout.test.mjs` 2 条（大种子图 0 贴边与居中的团幅断言、`centerPositions`）；`npm test` **265/265**。
 - **节点统一为圆点、文献图谱用透明度表示关联度、拖拽松手解除固定**（`content/graph.js`、`content/style.css`、`modules/layout-modes.js`、`content/graph.xhtml`、`locale/`、`offline/`）：
   - **尺寸统一**：库总览与文献图谱（力导向/放射状/时间轴）所有节点统一半径 `ZoteroGraphNodeRadius = 10`，`nodeRadius()` 恒返回 10（移除 `state.maxDegree` 统计与按 degree / 关联度映射半径）；时间轴 `markRadius = dotR`，关键点不再 `+1.4`，只保留描边与上方标注。
   - **关联度透明度**：文献图谱 `nodeOpacity()` 把与种子关联度映射到 `[0.25, 1]`（`t = clamp((sim-0.35)/0.50, 0, 1)`，`0.25 + 0.75t`，多种子取最大 `sim`）；只写 `<circle opacity>`（`<1` 才写属性），种子与总览恒 1，标签不淡出；选中态 CSS/导出强制 `opacity: 1`。

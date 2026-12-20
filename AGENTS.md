@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 259/259） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 265/265） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -65,6 +65,8 @@
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、所有点统一 markRadius、无 DOM 可跑 | — |
 | `tests/graph-node-style.test.mjs` | 图谱节点样式：库总览/文献图谱统一半径 10、文献节点透明度随与种子关联度升高而降低（种子/总览恒 1）、拖拽松手 releaseNodePin 后节点重新受力活动 | — |
+| `tests/graph-edge-lod.test.mjs` | 边 LOD 预览与 makeLayout 配置：开启 LOD 按节点当前坐标重算预览边（不沿用 render 旧坐标）、布局推进时同步刷新、≥100 节点用大图受力档小图保持默认、续算坐标平移到力场中心 | — |
+| `tests/force-layout.test.mjs` | 力导向适配层：60 节点黄金轨迹逐位一致、确定性、钉死/边界/碰撞/缺失端点/参数引用、拖拽 alpha 稳态、大种子图受力档 0 贴边、centerPositions 平移居中 | — |
 | `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、中心规则、耦合边只对双方都抓过的成立、快照库归属/DOI 校验与旧记录兼容、冲突计数、similarity 旧接口回退与预计算路径逐字段一致 | — |
 | `tests/similarity-build.test.mjs` | 相似度构图回归：黄金样本逐位比对、sharedPairs 与暴力解一致、`weightView`+`weightedJaccardView` 与 `weightedJaccard` 逐位相同 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |

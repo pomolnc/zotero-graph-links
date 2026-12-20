@@ -538,3 +538,67 @@ test('拖拽按住不动时靠 quiet 判据停住，不空转', () => {
   assert.equal(Force.shouldStop(sim), true);
   assert.ok(sim.alpha > Force.DEFAULTS.alphaMin, '应按 quiet 判据停住，而不是等 alpha 衰到底');
 });
+
+test('大种子图受力档：200+ 节点不再贴边，团留在框内且居中', () => {
+  const { Force, Bench } = cached;
+  const settle = config => {
+    const graph = Bench.makeGraph(221);
+    const spec = {
+      nodes: graph.nodes, edges: graph.edges, config,
+      params: { repulsion: 2600, attraction: 0.025, linkDistance: 200 }
+    };
+    const sim = Force.create(spec);
+    let ticks = 0;
+    while (!Force.shouldStop(sim) && ticks < 500) { Force.tick(sim, 1); ticks++; }
+    let hits = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < sim.nodes.length; i++) {
+      const node = sim.nodes[i];
+      const ext = sim._extents[i];
+      minX = Math.min(minX, node.x); maxX = Math.max(maxX, node.x);
+      minY = Math.min(minY, node.y); maxY = Math.max(maxY, node.y);
+      const loX = Force.DEFAULTS.marginX + ext.half;
+      const hiX = sim.width - Force.DEFAULTS.marginX - ext.half;
+      const loY = Force.DEFAULTS.marginY + ext.top;
+      const hiY = sim.height - Force.DEFAULTS.marginY - ext.bottom;
+      if (node.x <= loX + 0.5 || node.x >= hiX - 0.5 || node.y <= loY + 0.5 || node.y >= hiY - 0.5) hits++;
+    }
+    return { hits, width: sim.width, height: sim.height, minX, maxX, minY, maxY };
+  };
+  const baseline = settle(Object.assign({}, Force.DEFAULTS));
+  assert.ok(baseline.hits > 0, '对照：默认 60 节点档在 221 节点应贴边（否则失去判据），实际 ' + baseline.hits);
+  assert.ok(Force.LARGE_MIN_NODES <= 221, '221 节点应落在大图档阈值内');
+  const large = settle(Object.assign({}, Force.DEFAULTS, Force.LARGE_DEFAULTS));
+  assert.equal(large.hits, 0, '大种子图不应有节点贴边，实际 ' + large.hits);
+  const bw = large.maxX - large.minX;
+  const bh = large.maxY - large.minY;
+  assert.ok(bw > large.width * 0.35 && bw < large.width * 0.85, '横向团幅异常：' + bw.toFixed(0));
+  assert.ok(bh > large.height * 0.35 && bh < large.height * 0.85, '纵向团幅异常：' + bh.toFixed(0));
+  const cx = (large.minX + large.maxX) / 2;
+  const cy = (large.minY + large.maxY) / 2;
+  assert.ok(Math.abs(cx - large.width / 2) < large.width * 0.12, '团横向没居中：' + cx.toFixed(0));
+  assert.ok(Math.abs(cy - large.height / 2) < large.height * 0.12, '团纵向没居中：' + cy.toFixed(0));
+});
+
+test('centerPositions 把外部坐标整体平移到模型框中心，保持相对位置与 pinned', () => {
+  const { Force } = cached;
+  const raw = [
+    { id: 'a', x: 0, y: 0 },
+    { id: 'b', x: 100, y: 50, pinned: true },
+    { id: 'c', x: 40, y: 200 }
+  ];
+  const out = Force.centerPositions(raw, 1000, 800);
+  const byId = Object.fromEntries(out.map(p => [p.id, p]));
+  const xs = out.map(p => p.x);
+  const ys = out.map(p => p.y);
+  assert.equal((Math.min(...xs) + Math.max(...xs)) / 2, 500);
+  assert.equal((Math.min(...ys) + Math.max(...ys)) / 2, 400);
+  // 相对差不变
+  assert.equal(byId.b.x - byId.a.x, 100);
+  assert.equal(byId.b.y - byId.a.y, 50);
+  assert.equal(byId.c.x - byId.a.x, 40);
+  assert.equal(byId.c.y - byId.a.y, 200);
+  assert.equal(byId.b.pinned, true);
+  assert.equal(Force.centerPositions([], 1000, 800).length, 0);
+  assert.equal(Force.centerPositions(null, 1000, 800).length, 0);
+});

@@ -111,6 +111,11 @@ opacity = 0.25 + 0.75 * t      // 0.35 及以下（含没有种子边）为 0.25
   - 点击（未拖动）不写 `pinned`，不影响布局。
 - `snapshotPositions()` 仍携带 `pinned`，用于切布局续算；正常松手后不会有遗留的固定节点。
 
+### 4.2 大种子图受力档与续算居中（2026-12-20 补）
+
+- 种子图节点数 ≥ `ZoteroGraphForce.LARGE_MIN_NODES`（100）时，`makeLayout` 传 `config = LARGE_DEFAULTS { gravity: 0.01, chargeFactor: 0.002 }`；小图仍走 `DEFAULTS`，60 节点黄金轨迹与滑块手感不变。默认 60 节点档在 200+ 节点时平衡尺寸撑满模型框，节点被夹取到上下/左右边成直线；实测 221 节点（DOI 10.1016/j.jmsy.2023.05.026）贴边从 6 处降为 0，团 863×819（占模型框 56%/71%）。
+- 从放射状/时间轴切回力导向时，`state.layoutResume` 坐标先经 `ZoteroGraphForce.centerPositions(positions, width, height)` 平移到力场中心（只平移不缩放，保持相对排布连续）；否则确定性布局的原点/尺寸与力场不同，整团偏到一侧后被斥力推到墙边（221 节点实测续算 61 处贴边）。真机时间轴/放射状续算均 0 处贴边。
+
 ## 5. 连线宽度随缩放自适应
 
 固定 `stroke-width` 在小比例下会让密集边糊成一片。`refreshEdgeStyles()` 由 `applyView()` 在每次视图变化时按缩放系数 `k` 重算：
@@ -147,6 +152,8 @@ opacity       = baseOpacity * opacityFactor     // path 边保持 opacity 1
 | 重置视图 | 把整个模型空间装进画布（`k = min(1, 800/width, 600/height)`），不再固定 `0,0,1` |
 | 迭代数随规模上调 | 每帧 2（≤90）/ 3（≤220）/ 4（≤380）/ 5 轮，叠加 `layoutFrameBudgetMs=8` 的单帧时间预算（超预算只拆帧、总步进序列不变）；d3-force 的 alpha 每 tick ×0.9772，约 170 轮到 `alphaMin=0.02`（旧实现 0.986 / 277 轮） |
 | 调度收口 | 收敛后 `shouldStop` 为真即不排 rAF；d3 自带 timer 在 `create()` 里 `stop()`，不会后台空转 |
+
+边数 > `ZoteroGraphEdgeLodMax`（240）的种子图另建 `.zg-edge-preview` 抽样预览层，连续缩放/平移/拖节点期间替换全量边层。**预览边的 `d` 不在 `render` 时烘焙**：那时节点还在螺旋初值上，物理收敛后烘焙路径会停在旧坐标，缩放时就在画布角上出现一簇与任何节点都不相连的“幽灵边”。`render` 只存 `painter.previewEdges` 抽样表，`setEdgeLod(true)` 时调 `paintPreviewEdges()` 按节点当前坐标重算，`paintLayout` 在 `state.edgeLod` 开启时随布局推进同步刷新。真机 221 节点图开启 LOD 后 224 段预览边 448 个端点全部落在节点当前坐标上（最大偏差 0.007 模型 px，越出模型框 0 个）。
 
 导出 SVG 仍为矢量：三层 `<path>` 原样序列化，浏览器可直接打开，视觉与屏幕一致；不生成位图，也不静默丢标签或边。导出件内联样式与背景（非缩放描边 / 标签颜色 / 选中环 / 底色），脱离 `style.css` 也成立。
 时间轴导出件额外内联 `.zg-tl-*`（轴、网格、刻度文字、未知区面板与标题、点描边/疑似虚线/关键加粗/选中、

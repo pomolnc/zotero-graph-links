@@ -38,6 +38,8 @@ var ZoteroGraphUI = {
     zoomTimer: null,
     labelTimer: null,
     labelAt: 0,
+    // 边 LOD 是否开启：开启时只显示抽样预览边，布局推进要顺带刷新它的 d
+    edgeLod: false,
     drag: null,
     // 力导向参数：滑块实时修改，tick() 每帧读取
     force: { repulsion: 2600, attraction: 0.025, linkDistance: 200 },
@@ -1296,6 +1298,7 @@ var ZoteroGraphUI = {
     const svg = document.getElementById('graph');
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.classList.remove('zg-edge-lod');
+    this.state.edgeLod = false;
     this.state.hoverId = null;
     this.state.timelineCallouts = null;
 
@@ -1410,11 +1413,12 @@ var ZoteroGraphUI = {
       viewport.appendChild(edgeLayers.seed);
       if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
       viewport.appendChild(edgeLayers.highlight);
-      // 大图：预先算一条抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
-      // 几何按模型坐标静态写好，跟着 viewport 一起缩放平移，手势期间零几何计算。
-      // 总览默认不画全量边（只画焦点节点的邻边），不需要抽样预览边与 LOD 切换；
-      // 种子视图仍保留这套连续手势降载
+      // 大图：抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
+      // 几何不能在这里烘焙：render 刚建好布局时节点还在螺旋初值上，之后物理会把它们搬走；
+      // 烘焙下来缩放时就会在画布角上出现一簇和任何节点都不相连的“幽灵边”。
+      // 这里只留抽样表，开 LOD 与布局推进时由 paintPreviewEdges() 按当前坐标重算。
       const allEdges = layout.edges || [];
+      let previewEdges = null;
       if (!isOverview && allEdges.length > ZoteroGraphEdgeLodMax) {
         const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
         const sample = [];
@@ -1426,9 +1430,9 @@ var ZoteroGraphUI = {
           'stroke-width': '1.4',
           'stroke-opacity': '0.6'
         });
-        preview.setAttribute('d', this.edgePath(sample));
         viewport.appendChild(preview);
         edgeLayers.preview = preview;
+        previewEdges = sample;
       }
       this.state.painter = {
         layers: edgeLayers,
@@ -1436,6 +1440,7 @@ var ZoteroGraphUI = {
         seedEdges,
         citeEdges,
         coEdges,
+        previewEdges,
         pathEdges: []
       };
     }
@@ -1697,6 +1702,18 @@ var ZoteroGraphUI = {
       const world = ZoteroGraphForce.worldSize(graph.nodes.length);
       spec.width = world.width;
       spec.height = world.width;
+    }
+    else if (graph.nodes.length >= ZoteroGraphForce.LARGE_MIN_NODES) {
+      // 大种子图也用专用受力档：默认 60 节点档在 200+ 节点时平衡尺寸撑满模型框，
+      // 边界夹取会把节点压成直线；改档后团留在框内五到七成，小图手感不变。
+      spec.config = Object.assign({}, ZoteroGraphForce.LARGE_DEFAULTS);
+    }
+    // 从确定性布局续算的坐标各在不同模型空间：先平移到力场中心再跑物理，
+    // 否则整团偏在一侧，弱向心拉不回中心，扩展后顶到边墙堆成直线。
+    if (spec.positions && spec.positions.length) {
+      const world = ZoteroGraphForce.worldSize(graph.nodes.length);
+      spec.positions = ZoteroGraphForce.centerPositions(
+        spec.positions, spec.width || world.width, spec.height || world.height);
     }
     return ZoteroGraphForce.create(spec);
   },
@@ -1981,13 +1998,22 @@ var ZoteroGraphUI = {
 
   /**
    * 大图连续手势期间切换边 LOD：全量边层隐藏，改画抽样预览边（≤ ZoteroGraphEdgeLodMax 条）。
-   * 只切 class，不重建几何；小图（没有预览层）调用无效果。
+   * 预览边的几何每次开启时按节点当前坐标重算——render 阶段的初值坐标还不是最终位置。
    */
   setEdgeLod(on) {
     const painter = this.state.painter;
     if (!painter || !painter.layers || !painter.layers.preview) return;
+    this.state.edgeLod = !!on;
     const svg = document.getElementById('graph');
     if (svg) svg.classList.toggle('zg-edge-lod', !!on);
+    if (on) this.paintPreviewEdges();
+  },
+
+  /** 按当前节点坐标重写抽样预览边的 d（只在 LOD 显示时调用/刷新） */
+  paintPreviewEdges() {
+    const painter = this.state.painter;
+    if (!painter || !painter.layers || !painter.layers.preview || !painter.previewEdges) return;
+    painter.layers.preview.setAttribute('d', this.edgePath(painter.previewEdges));
   },
 
   // ---- 视图变换与交互 ----
@@ -2176,6 +2202,8 @@ var ZoteroGraphUI = {
     // 时间轴图没有 painter（不画边），但同样要把点组写到各自坐标上
     if (!layout) return;
     if (moved !== false) this.paintEdges();
+    // 拖拽节点时布局仍在推进：LOD 预览边跟着当前坐标刷新，停手前就不会落后于节点
+    if (this.state.edgeLod && moved !== false) this.paintPreviewEdges();
     for (const node of layout.nodes) {
       const el = node.element;
       if (!el) continue;
@@ -2364,7 +2392,8 @@ var ZoteroGraphUI = {
   },
 
   /** 一批线段合成一条 path 的 d：两点坐标各保留 2 位小数（0.005px，肉眼不可见） */
-  edgePath(edges) {    if (!edges || !edges.length) return '';
+  edgePath(edges) {
+    if (!edges || !edges.length) return '';
     let d = '';
     for (const edge of edges) {
       d += 'M' + edge.a.x.toFixed(2) + ' ' + edge.a.y.toFixed(2)

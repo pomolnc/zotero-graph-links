@@ -91,6 +91,20 @@ var ZoteroGraphForce = {
     chargeFactor: 0.0015
   },
 
+  /**
+   * 大种子图（节点数 ≥ LARGE_MIN_NODES）专用受力档。
+   *
+   * 默认档是 60 节点手感：节点上百后 1/r 斥力随节点数累加，平衡尺寸很快撑满模型框，
+   * 被边界夹取后沿上下边堆成直线（221 节点真实种子图 6 处贴边、300 节点 25 处）。
+   * 向心略加强、斥力减到 2/5，团落在框内约五到七成，不碰边界也不缩成一点。
+   * 小图（尤其 60 节点黄金轨迹）仍走 DEFAULTS，滑块手感与既有形状不变。
+   */
+  LARGE_MIN_NODES: 100,
+  LARGE_DEFAULTS: {
+    gravity: 0.01,
+    chargeFactor: 0.002
+  },
+
   algorithms: ['auto', 'd3', 'd3-force'],
 
   /** 引擎依赖是否完整；缺 bundle 时 create 会明确抛错，由 UI 写到可见横幅 */
@@ -328,6 +342,33 @@ var ZoteroGraphForce = {
       map.set(item.id, { x: item.x, y: item.y, pinned: item.pinned });
     }
     return map;
+  },
+
+  /**
+   * 把一批外部坐标平移到目标模型框中心（保持相对布局不变）。
+   *
+   * 放射状/时间轴有自己的模型尺寸与原点，切回力导向时直接照抄坐标会把整团偏到框的
+   * 一侧；弱向心拉不回来，随后扩展开来就顶到某两条边堆成直线（221 节点实测 61 处贴边）。
+   * 只做平移不做缩放：相对排布仍连续，只是把外包框中心对齐到力场中心，让各向同性
+   * 斥力从中心向四周均匀展开。
+   */
+  centerPositions(raw, width, height) {
+    const map = this.normalizePositions(raw);
+    if (!map.size) return [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of map.values()) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const dx = (Number.isFinite(width) ? width / 2 : 0) - (minX + maxX) / 2;
+    const dy = (Number.isFinite(height) ? height / 2 : 0) - (minY + maxY) / 2;
+    const out = [];
+    for (const [id, p] of map) {
+      out.push({ id, x: p.x + dx, y: p.y + dy, pinned: p.pinned });
+    }
+    return out;
   },
 
   /** 固定 LCG：d3 的 jiggle 在节点重合/零向量时取它，避免引入 Math.random 抖动 */

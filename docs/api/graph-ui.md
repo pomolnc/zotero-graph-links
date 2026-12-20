@@ -28,12 +28,13 @@
 | 方法 | 说明 |
 |---|---|
 | `render(graph)` | 建 SVG 元素（节点 + 三层边 path）、图例、详情栏，触发布局。`chartMode = layout.mode === 'timeline'` 时分岔：不建边层/箭头层（`state.painter = state.arrows = null`），改调 `paintTimelineChart(layout)`；节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类），用 `circle` r = `node.markRadius`（同图统一 `dotR`），圆点 `opacity` 取 `nodeOpacity(node)`（文献图谱按关联度，总览恒 1），**不建节点 `<text>`**，疑似节点 `stroke-dasharray="2 2"`；`<title>` 追加「· 年份」/「· 年份未知」与「· 关键节点」 |
-| `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算；总览分支再传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`，孤立节点不钉死）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
+| `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算，坐标先经 `ZoteroGraphForce.centerPositions` 平移到力场中心；总览分支传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`；≥`LARGE_MIN_NODES` 的种子图传 `config: LARGE_DEFAULTS`）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `tick()` | `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('extensions.zotero-graph.layoutFrameBudgetMs', 8))` → `paintLayout(moved>0 或拖拽中)`；`!converged && !cutByBudget` 才续排 rAF；收敛且 `pendingFit` 时触发一次 `fitView`；总览另有 `overviewForceBudgetMs` 墙钟截停 |
-| `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回 |
+| `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回；`state.edgeLod` 开启且 `moved !== false` 时再调 `paintPreviewEdges()` 刷新预览边 |
 | `paintTimelineChart(layout)` | 按 `layout.timeline` 建 `g.zg-tl-chart`：每年竖向网格线（仅 `labeled` 刻度）、刻度线（`major` 加长）、年份文字 `y = axisY + 17`、轴线（盖住网格底端）、未知年份面板 `rect.zg-tl-unknown-panel`（rx 8）与标题（`textf('zg-timeline-unknown-count', {count})`，回退 `zg-timeline-unknown` + 数量）。`chart` 用 `insertBefore(viewport.firstChild)` 插在点层之下（网格/轴线不盖住点）；再建 `g.zg-tl-callouts` 追加到 `viewport` 末尾（标注与引线在点之上），每条 `g.zg-tl-callout` 含 `line.zg-tl-leader` + `text.zg-tl-label`（`text-anchor: middle`，坐标取 callout），并把 `id → group` 写入 `state.timelineCallouts` |
 | `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
+| `setEdgeLod(on)` / `paintPreviewEdges()` | 切换 `#graph.zg-edge-lod` 并记 `state.edgeLod`；**开启时按节点当前坐标重算**抽样预览边 `d`（`painter.previewEdges` 只在 `render` 存抽样表，不烘焙初值坐标）；布局推进且 LOD 开启时也刷新预览边 |
 | `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius = 10`（库总览与文献图谱不再区分大小；碰撞/命中/CSV/详情都按它） |
 | `nodeOpacity(node)` | 仅文献图谱：按与种子关联度映射到 `[0.25, 1]`（`t=clamp((sim-0.35)/0.50,0,1)`，`0.25+0.75t`，越高越不透明）；种子恒 1；总览恒 1 |
 | `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
