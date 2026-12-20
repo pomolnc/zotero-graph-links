@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const bundleFile = fileURLToPath(new URL('../modules/d3-force.bundle.js', import.meta.url));
 const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
+const styleFile = fileURLToPath(new URL('../modules/graph-style.js', import.meta.url));
 const uiFile = fileURLToPath(new URL('../content/graph.js', import.meta.url));
 
 function load() {
@@ -28,6 +29,7 @@ function load() {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(bundleFile, 'utf8'), context, { filename: bundleFile });
   vm.runInContext(fs.readFileSync(forceFile, 'utf8'), context, { filename: forceFile });
+  vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
   vm.runInContext(fs.readFileSync(uiFile, 'utf8'), context, { filename: uiFile });
   return {
     UI: context.ZoteroGraphUI,

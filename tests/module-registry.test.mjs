@@ -97,6 +97,7 @@ function allModules(relations, cache) {
   // cache / relations 用真实例（它们的内部状态才是这次要单例化的东西），
   // 其余用哑对象占位：本组用例只关心引用是否同一份
   return {
+    style: { kind: 'style' },
     cache: cache,
     identity: { kind: 'identity' },
     relations,

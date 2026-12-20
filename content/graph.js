@@ -4,12 +4,12 @@ var ZoteroGraphLabelThrottleMs = 120;
 // 大图连续手势（滚轮缩放/拖拽平移/拖节点）期间预览边上限：真机上 2937 条边整批重绘
 // 约 130ms/帧（Gecko 软件光栅），抽样到 240 条只剩十几毫秒；手势停下立刻换回全量边
 var ZoteroGraphEdgeLodMax = 240;
-// 关系图谱节点统一半径（模型 px）：库总览与文献图谱都用同一种小圆点，不再按连线数/关联度
-// 区分大小。文献图谱另用透明度编码与中心文献的关联度（见 ZoteroGraphUI#nodeOpacity）。
-var ZoteroGraphNodeRadius = 10;
-var ZoteroGraphOpacityFloor = 0.25;
-var ZoteroGraphSimMin = 0.35;
-var ZoteroGraphSimMax = 0.85;
+// 节点样式常量与公式来自共用模块 modules/graph-style.js：图谱窗口与离线查看器同一份，
+// 不再两处各写一遍；文献图谱用透明度编码与中心文献的关联度（见 ZoteroGraphUI#nodeOpacity）
+var ZoteroGraphNodeRadius = ZoteroGraphStyle.NODE_RADIUS;
+var ZoteroGraphOpacityFloor = ZoteroGraphStyle.OPACITY_FLOOR;
+var ZoteroGraphSimMin = ZoteroGraphStyle.SIM_MIN;
+var ZoteroGraphSimMax = ZoteroGraphStyle.SIM_MAX;
 // 偏好键统一前缀：调用处只写短键名，不在每行重复拼 'extensions.zotero-graph.'
 var ZoteroGraphPrefPrefix = 'extensions.zotero-graph.';
 // 筛选年份的“无上限”哨兵：年份上限输入框留空时用它，年份未知节点不再命中
@@ -1752,9 +1752,7 @@ var ZoteroGraphUI = {
     if (this.state.scope === 'overview') return 1;
     if (!node || node.relation === 'seed') return 1;
     const sim = this.state.simToSeed ? (this.state.simToSeed.get(node.id) || 0) : 0;
-    const t = Math.max(0, Math.min(1,
-      (sim - ZoteroGraphSimMin) / (ZoteroGraphSimMax - ZoteroGraphSimMin)));
-    return ZoteroGraphOpacityFloor + (1 - ZoteroGraphOpacityFloor) * t;
+    return ZoteroGraphStyle.opacityFromSim(sim);
   },
 
   /**

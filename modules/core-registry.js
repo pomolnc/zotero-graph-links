@@ -20,6 +20,7 @@ var ZoteroGraphCore = {
 
   /** 逻辑名 → 全局名。publish / bind 都按这张表走，新增模块只改这里 + bootstrap 的 map。 */
   NAMES: {
+    style: 'ZoteroGraphStyle',
     cache: 'ZoteroGraphCache',
     identity: 'ZoteroGraphIdentity',
     relations: 'ZoteroGraphRelations',
@@ -40,7 +41,7 @@ var ZoteroGraphCore = {
   /** 面板（插件作用域）真正依赖的模块；缺了就不是"少个功能"，而是画不出来。 */
   PANEL_REQUIRED: ['cache', 'identity', 'relations', 'openalex', 'layout', 'itemPane'],
   /** 图谱窗口真正依赖的模块（不含 panel 专属的 layout / item-pane）。 */
-  WINDOW_REQUIRED: ['cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex',
+  WINDOW_REQUIRED: ['style', 'cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex',
     'force', 'layoutModes'],
 
   root() {

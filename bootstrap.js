@@ -60,6 +60,8 @@ function startup({ id, version, rootURI }, reason) {
   const modules = [
     // 登记表本身必须最先加载：后面 publish 要用它
     'modules/core-registry.js',
+    // 样式常量/映射（纯算术）：图谱窗口与离线查看器共用一份公式，最先加载
+    'modules/graph-style.js',
     'modules/cache.js',
     'modules/identity.js',
     'modules/relations.js',
@@ -99,6 +101,7 @@ function startup({ id, version, rootURI }, reason) {
     }
     else {
       const slot = ZoteroGraphCore.publish(Zotero, {
+        style: typeof ZoteroGraphStyle !== 'undefined' ? ZoteroGraphStyle : null,
         cache: typeof ZoteroGraphCache !== 'undefined' ? ZoteroGraphCache : null,
         identity: typeof ZoteroGraphIdentity !== 'undefined' ? ZoteroGraphIdentity : null,
         relations: typeof ZoteroGraphRelations !== 'undefined' ? ZoteroGraphRelations : null,

@@ -193,6 +193,7 @@ test('candidatesFromRaw keeps cached references and citations', () => {
 
 test('graph can be built from locally saved relations when network has nothing', () => {
   const file = fileURLToPath(new URL('../content/graph.js', import.meta.url));
+  const styleFile = fileURLToPath(new URL('../modules/graph-style.js', import.meta.url));
   const store = {
     '1-KEY1': {
       seed: { paperId: 'Wseed', title: 'Seed Paper', year: 2007, doi: '10.1/seed' },
@@ -210,6 +211,7 @@ test('graph can be built from locally saved relations when network has nothing',
     },
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   const UI = context.ZoteroGraphUI;
   const item = { id: 42, libraryID: 1, key: 'KEY1', getField: () => 'Seed Paper' };
