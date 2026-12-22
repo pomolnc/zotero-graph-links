@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 279/279） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 285/285） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -45,7 +45,7 @@
 | `prefs.js` | `extensions.zotero-graph.*` 默认值 | 运行时读写 |
 | `content/graph.xhtml` | 独立图谱窗口 UI；只引 `graph-boot.js`，不再自己加载模块 | 业务计算 |
 | `content/graph-boot.js` | 窗口启动器：取 `Zotero.__zoteroGraph` → `bind(window)` → 加载 `content/graph.js` | 模块加载与绑定 |
-| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、总览默认隐藏连线（悬停/选中显示邻边）、导出、主题 | 数据抓取细节 |
+| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、边数阈值默认显隐连线（`edgeCountThreshold`，可手动切换）、总览焦点邻边、导出、主题 | 数据抓取细节 |
 | `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
 | `content/preferences.xhtml\|.js` | 设置面板 | — |
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
@@ -66,6 +66,7 @@
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、所有点统一 markRadius、无 DOM 可跑 | — |
 | `tests/graph-style.test.mjs` | 共用样式模块：节点统一半径 10、关联度→透明度映射边界/单调性/NaN 回落 | — |
+| `tests/edge-threshold.test.mjs` | 边数阈值显隐：`edgeVisibilityFor` ≤/＞/手动优先/非法阈值回落、`applyEdgeVisibility` 读配置与时间轴/无边禁用、种子与总览图层隐藏/显示、`paintPreviewEdges` 隐藏态清空、`setEdgesVisible` 不触发 `render` 且布局/选中不变 | — |
 | `tests/graph-helpers.test.mjs` | `graph.js` 纯辅助方法：`seedSimilarityMap` 多种子取最大、`nodeTooltip` 总览/文献/时间轴文案、`filterGraph` 种子豁免/年份未知/阈值只作用于边/总览覆盖筛选、`overviewEmptyKind` 全无记录/筛选空态区分 | — |
 | `tests/graph-node-style.test.mjs` | 图谱节点样式：库总览/文献图谱统一半径 10、文献节点透明度随与种子关联度升高而降低（种子/总览恒 1）、拖拽松手 releaseNodePin 后节点重新受力活动 | — |
 | `tests/graph-edge-lod.test.mjs` | 边 LOD 预览与 makeLayout 配置：开启 LOD 按节点当前坐标重算预览边（不沿用 render 旧坐标）、布局推进时同步刷新、≥100 节点用大图受力档小图保持默认、续算坐标平移到力场中心 | — |

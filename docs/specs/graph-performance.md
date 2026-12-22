@@ -454,6 +454,8 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 
 ### 15.2 做法
 
+> 2026-12-22 起总览默认显隐改由 `edgeCountThreshold` 统一控制（见 §19）：边数 ≤ 阈值显示全部边，> 阈值默认隐藏；以下悬停/选中焦点邻边作为隐藏态交互保留。
+
 - **隐藏无记录节点**（`modules/overview.js`，`options.hideUnfetched`；界面 `content/graph.js` 传 `true`）：
   在 `maxNodes` 截断**之后**剔除 `fetched === false` 的节点（不回填名额，否则 600 上限会被它们重新填满）；
   再按最终保留子图统一 `_recount()`：节点 degree/inDegree/outDegree、`isolated`、`coverage.edges.*`、`mutual`/`oneSided`、
@@ -598,3 +600,34 @@ overview/similarity/normalizeDOI；交替各跑 7 次取中位）：
 - 真机：新开图 `preview.d` 为 `null`；派发滚轮后 `zg-edge-lod=true`，224 段 / 448 个端点全部落在节点当前坐标上（最大偏差 **0.007** 模型 px），越出模型框 0 个，预览 bbox 362–1128 × 209–992 落在节点外包内；停手后 `zg-edge-lod` 自动撤掉。
 
 测试：`tests/graph-edge-lod.test.mjs` 4 条 + `tests/force-layout.test.mjs` 新增 2 条；`npm test` **265/265**。
+
+## 19. 可配置边数阈值：按边数决定默认显隐（2026-12-22）
+
+### 19.1 规则
+
+图谱窗口（种子视图与总览共用）新增首选项 `edgeCountThreshold`（默认 **240**）与工具栏「显示连线」复选框：
+
+- 当前图（筛选后的实际边数）`edges.length <= threshold` → 默认显示全部连线；
+- `edges.length > threshold` → 默认隐藏全部连线（基础边层 `d=''`，不生成 path；大种子图的
+  抽样预览边在连续手势期间也保持为空，不会在隐藏态重新冒出）；
+- 手动勾选优先于阈值，只影响本次窗口；新建图 / 重新统计重置为按阈值判定；筛选、换布局、
+  重新布局保持手动选择；时间轴不画连线，勾选框禁用；
+- 隐藏态保留既有交互：总览悬停/选中仍显示焦点节点的邻边；种子图选中仍显示路径高亮。
+
+### 19.2 默认阈值 240 的依据（不能卡顿）
+
+沿用 §14 的 Gecko 软件光栅实测账：600 节点 / 2937 边连续缩放 ~165ms/帧（≈6fps，边光栅占
+~130ms/帧），抽样到 ≤240 条边后 ~31ms/帧（该环境空 rAF 上限 33.6fps）；§15 无基础边时
+20.3ms/帧（49.3fps，悬停 34 边时 50.5fps）。「不卡顿」按帧预算留给边的增量不超过
+~1–10ms 划界，对应批量 path 的边数上限约 240，因此默认取 `240`（与 `ZoteroGraphEdgeLodMax`
+同档）。阈值可在 Zotero 设置 → Zotero Graph Links 或 `about:config` 调整：加速光栅桌面可
+试 500 起步，老机器/大库可降到 100–200。阈值只决定默认显隐，不改构图/节点/CSV/统计口径。
+
+### 19.3 流畅切换
+
+`setEdgesVisible()` 只改 `state.edgesManual/edgesVisible` 并原地重写已有 path 层的 `d`
+（隐藏时清空基础层、保留高亮层），不调用 `render()`、不重建布局/视图/选中，不打断力循环
+与拖拽；`paintEdges()` / `paintPreviewEdges()` 直接读 `state.edgesVisible`。单测
+`tests/edge-threshold.test.mjs` 6 条覆盖边界（≤/＞/手动优先/非法阈值/时间轴/无边）、
+种子与总览两类图层的隐藏与显示、预览边清空，以及切换不触发 `render()`、布局与选中不变；
+`npm test` **285/285**。

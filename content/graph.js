@@ -4,6 +4,11 @@ var ZoteroGraphLabelThrottleMs = 120;
 // 大图连续手势（滚轮缩放/拖拽平移/拖节点）期间预览边上限：真机上 2937 条边整批重绘
 // 约 130ms/帧（Gecko 软件光栅），抽样到 240 条只剩十几毫秒；手势停下立刻换回全量边
 var ZoteroGraphEdgeLodMax = 240;
+// 边数阈值默认值（pref `edgeCountThreshold`）：图里边数 <= 阈值时默认显示全部连线，
+// > 阈值时默认隐藏全部连线（可勾选「显示连线」临时强制显示）。
+// 240 取自 Gecko 软件光栅实测（600 节点/2937 边整批重绘约 130ms/帧；抽样到 ~240 条边后
+// 回到空 rAF 上限附近，见 docs/specs/graph-performance.md §14/§19）；可按硬件自行调整。
+var ZoteroGraphDefaultEdgeThreshold = 240;
 // 节点样式常量与公式来自共用模块 modules/graph-style.js：图谱窗口与离线查看器同一份，
 // 不再两处各写一遍；文献图谱用透明度编码与中心文献的关联度（见 ZoteroGraphUI#nodeOpacity）
 var ZoteroGraphNodeRadius = ZoteroGraphStyle.NODE_RADIUS;
@@ -84,6 +89,13 @@ var ZoteroGraphUI = {
     // 总览是否把无记录条目也画出来（默认 false = 隐藏，见 buildOverview 的 hideUnfetched）。
     // 整个范围一条记录都没有时，用户至少能勾上它看到节点清单，不至于对着一块空画布猜
     showUnfetched: false,
+    // 连线显隐：edgesManual 是用户本次窗口里手动勾选的结果（null = 跟随阈值默认规则，
+    // 新建图/重新统计时重置）；edgesVisible 是当前实际是否画全量连线（render 算好，
+    // paintEdges 只读它）。edgeCount/edgeThreshold 供开关提示与状态栏回显。
+    edgesVisible: false,
+    edgesManual: null,
+    edgeCount: 0,
+    edgeThreshold: ZoteroGraphDefaultEdgeThreshold,
     // 详情栏「更多信息」是否展开：换选节点时不让折叠区自己弹回
     detailMoreOpen: false,
     // toast 的自动消失定时器（toast 元素 → timer id）；全部走 clearTimeout 收尾
@@ -255,7 +267,7 @@ var ZoteroGraphUI = {
       'searchInput', 'yearFrom', 'yearTo', 'statusFilter',
       'repulsion', 'repulsionValue', 'attraction', 'attractionValue',
       'linkDistance', 'linkDistanceValue', 'resetForces',
-      'layoutMode', 'forcePanel', 'forceHint',
+      'layoutMode', 'forcePanel', 'forceHint', 'showEdgesToggle',
       // 总览栏：口径选择、重算按钮、覆盖率文本、统计详情折叠区、覆盖状态筛选
       'overviewBar', 'overviewScope', 'overviewReload', 'overviewCoverage',
       'overviewDetail', 'overviewDetailLines', 'toastHost',
@@ -282,12 +294,14 @@ var ZoteroGraphUI = {
       this.bindDisclosure('legendToggle', 'legendPanel', 'zg-legend-toggle');
       this.bindForceControls();
       this.bindLayoutControls();
+      this.bindEdgeToggle();
       this.readForces();
       // 文案必须在绑定之后、首帧之前填：初始化失败时也能看到控件上的字
       this.applyLabels();
       this.applyLayoutModeUi();
       this.updateActionButtons(null);
       this.updateFilterControls();
+      this.updateEdgeToggleUi();
 
       this.bindGraphEvents();
       this.drawPlaceholder();
@@ -438,6 +452,94 @@ var ZoteroGraphUI = {
     }
   },
 
+  /** 「显示连线」复选框：改状态后原地重画边层，不重建布局/视图/选中 */
+  bindEdgeToggle() {
+    const toggle = document.getElementById('showEdgesToggle');
+    if (!toggle) return;
+    toggle.checked = !!this.state.edgesVisible;
+    toggle.addEventListener('change', () => this.setEdgesVisible(!!toggle.checked));
+  },
+
+  /**
+   * 纯规则：按当前图边数与阈值决定默认是否画全量连线（不碰 DOM，可单测）。
+   * 边数 <= 阈值默认显示，> 阈值默认隐藏；manual 非 null 时以用户手动选择优先。
+   */
+  edgeVisibilityFor(edgeCount, threshold, manual) {
+    const count = Math.max(0, Math.floor(Number(edgeCount) || 0));
+    const limit = Number.isFinite(Number(threshold))
+      ? Math.max(0, Math.floor(Number(threshold)))
+      : ZoteroGraphDefaultEdgeThreshold;
+    const auto = count <= limit;
+    return {
+      visible: manual == null ? auto : !!manual,
+      auto,
+      edgeCount: count,
+      threshold: limit
+    };
+  },
+
+  /**
+   * render 时按 `edgeCountThreshold` 与当前图边数定默认显隐（用户本次手动选择优先）。
+   * 阈值与边数都写进 state，供「显示连线」勾选框提示与状态栏回显。
+   */
+  applyEdgeVisibility(layout, chartMode) {
+    const edges = (layout && layout.edges) || [];
+    const threshold = prefNum('edgeCountThreshold', ZoteroGraphDefaultEdgeThreshold);
+    const info = this.edgeVisibilityFor(edges.length, threshold, this.state.edgesManual);
+    this.state.edgeCount = info.edgeCount;
+    this.state.edgeThreshold = info.threshold;
+    this.state.edgesVisible = chartMode ? false : info.visible;
+    this.updateEdgeToggleUi();
+    return info;
+  },
+
+  /** 同步「显示连线」勾选框：状态、禁用（时间轴/无边/无图）与说明提示 */
+  updateEdgeToggleUi() {
+    let toggle = null;
+    try { toggle = document.getElementById('showEdgesToggle'); }
+    catch (e) { toggle = null; }
+    if (!toggle) return;
+    const layout = this.state.layout;
+    const chartMode = !!(layout && layout.mode === 'timeline');
+    const count = this.state.edgeCount || 0;
+    const threshold = this.state.edgeThreshold == null
+      ? ZoteroGraphDefaultEdgeThreshold : this.state.edgeThreshold;
+    toggle.checked = !chartMode && count > 0 && !!this.state.edgesVisible;
+    toggle.disabled = !layout || chartMode || count === 0;
+    let title = '';
+    if (chartMode) title = this.text('zg-show-edges-timeline');
+    else if (layout) title = this.textf('zg-show-edges-title', { edges: count, threshold });
+    toggle.title = title || '';
+  },
+
+  /**
+   * 显示/隐藏全部连线（手动优先）。只原地重写边层 path 的 d，不重新布局、
+   * 不动视图与选中、不打断正在跑的力循环/拖拽；切到总览由 updateFocusEdges 接管。
+   */
+  setEdgesVisible(visible) {
+    const next = !!visible;
+    if (this.state.edgesVisible === next && this.state.edgesManual === next) return next;
+    this.state.edgesManual = next;
+    this.state.edgesVisible = next;
+    if (this.state.scope === 'overview' && typeof this.updateFocusEdges === 'function') {
+      this.updateFocusEdges();
+    }
+    else {
+      this.paintEdges();
+    }
+    if (this.state.edgeLod && typeof this.paintPreviewEdges === 'function') {
+      this.paintPreviewEdges();
+    }
+    this.updateEdgeToggleUi();
+    if (typeof this.setStatus === 'function') {
+      const count = this.state.edgeCount || 0;
+      this.setStatus(next
+        ? '已显示全部连线（' + count + ' 条）'
+        : '已隐藏全部连线（' + count + ' 条）');
+    }
+    return next;
+  },
+
   toggleOverviewDetails(open) {
     const next = open == null ? !this.state.overviewDetailsOpen : !!open;
     this.state.overviewDetailsOpen = next;
@@ -584,6 +686,8 @@ var ZoteroGraphUI = {
 
       this.state.overview = result.coverage;
       this.state.overviewCenterId = result.centerId;
+      // 新的一次总览统计：回到「按边数阈值判定默认显隐」，不沿用上一次手动勾选
+      this.state.edgesManual = null;
       this.state.rawGraph = { nodes: result.nodes, edges: result.edges };
       this.state.selectedId = null;
       this.updateCoverage(result);
@@ -1105,6 +1209,8 @@ var ZoteroGraphUI = {
 
       Zotero.debug('Zotero Graph Links UI: graph nodes=' + graph.nodes.length
         + ' edges=' + graph.edges.length);
+      // 新建图默认按边数阈值决定连线显隐，不继承上一张图的手动勾选
+      this.state.edgesManual = null;
       this.state.rawGraph = graph;
       this.render(graph);
       const suffix = seeds.length > 1 ? '（' + seeds.length + ' 篇种子）' : '';
@@ -1504,6 +1610,9 @@ var ZoteroGraphUI = {
     // paintTimelineChart() 按 layout.timeline 的几何画
     const chartMode = layout.mode === 'timeline';
     const isOverview = this.state.scope === 'overview';
+    // 边数阈值：≤ 阈值默认显示全部边，> 阈值默认隐藏（用户手动勾选优先）。
+    // 必须在建边层/节点之前定下来，paintEdges 与后续布局推进只读 state.edgesVisible。
+    this.applyEdgeVisibility(layout, chartMode);
     // 布局落位后自动铺满视图；用户一旦自己缩放/平移就作废（见 cancelAutoFit）
     this.state.pendingFit = true;
 
@@ -2239,6 +2348,11 @@ var ZoteroGraphUI = {
   paintPreviewEdges() {
     const painter = this.state.painter;
     if (!painter || !painter.layers || !painter.layers.preview || !painter.previewEdges) return;
+    // 手动/阈值隐藏全部边时，手势期间也不能把抽样预览边放出来
+    if (this.state.edgesVisible === false) {
+      painter.layers.preview.setAttribute('d', '');
+      return;
+    }
     painter.layers.preview.setAttribute('d', this.edgePath(painter.previewEdges));
   },
 
@@ -2445,21 +2559,40 @@ var ZoteroGraphUI = {
   paintEdges() {
     const painter = this.state.painter;
     if (!painter) return;
+    const full = this.state.edgesVisible !== false;
     if (this.state.scope === 'overview') {
-      // 总览默认一条边都不写：全量 2900+ 段路径的光栅化和重绘是缩放/首屏卡顿的大头。
-      // 只有焦点节点（悬停或选中）的相邻边按类型落到各自图层，离开/取消即清空。
-      const focus = painter.focus || {};
-      painter.layers.sim.setAttribute('d', this.edgePath(focus.coupling));
-      painter.layers.seed.setAttribute('d', '');
-      if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(focus.cite));
-      if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(focus.cocitation));
+      // 边数超过阈值时默认一条边都不写（全量 2900+ 段路径的光栅化和重绘是缩放/首屏卡顿的大头），
+      // 只有焦点节点（悬停或选中）的相邻边按类型落到各自图层，离开/取消即清空；
+      // 边数 ≤ 阈值或用户勾选「显示连线」时直接画全量三类边，悬停不再需要换层。
+      if (full) {
+        painter.layers.sim.setAttribute('d', this.edgePath(painter.simEdges));
+        painter.layers.seed.setAttribute('d', '');
+        if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(painter.citeEdges));
+        if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(painter.coEdges));
+      }
+      else {
+        const focus = painter.focus || {};
+        painter.layers.sim.setAttribute('d', this.edgePath(focus.coupling));
+        painter.layers.seed.setAttribute('d', '');
+        if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(focus.cite));
+        if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(focus.cocitation));
+      }
       painter.layers.highlight.setAttribute('d', this.edgePath(painter.pathEdges));
       return;
     }
-    painter.layers.sim.setAttribute('d', this.edgePath(painter.simEdges));
-    painter.layers.seed.setAttribute('d', this.edgePath(painter.seedEdges));
-    if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(painter.citeEdges));
-    if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(painter.coEdges));
+    if (full) {
+      painter.layers.sim.setAttribute('d', this.edgePath(painter.simEdges));
+      painter.layers.seed.setAttribute('d', this.edgePath(painter.seedEdges));
+      if (painter.layers.cite) painter.layers.cite.setAttribute('d', this.edgePath(painter.citeEdges));
+      if (painter.layers.co) painter.layers.co.setAttribute('d', this.edgePath(painter.coEdges));
+    }
+    else {
+      // 隐藏全部连线：清空基础边层，只保留选中路径的绿色高亮（交互反馈，不是全量边）
+      painter.layers.sim.setAttribute('d', '');
+      painter.layers.seed.setAttribute('d', '');
+      if (painter.layers.cite) painter.layers.cite.setAttribute('d', '');
+      if (painter.layers.co) painter.layers.co.setAttribute('d', '');
+    }
     painter.layers.highlight.setAttribute('d', this.edgePath(painter.pathEdges));
   },
 

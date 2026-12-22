@@ -153,6 +153,8 @@ opacity       = baseOpacity * opacityFactor     // path 边保持 opacity 1
 | 迭代数随规模上调 | 每帧 2（≤90）/ 3（≤220）/ 4（≤380）/ 5 轮，叠加 `layoutFrameBudgetMs=8` 的单帧时间预算（超预算只拆帧、总步进序列不变）；d3-force 的 alpha 每 tick ×0.9772，约 170 轮到 `alphaMin=0.02`（旧实现 0.986 / 277 轮） |
 | 调度收口 | 收敛后 `shouldStop` 为真即不排 rAF；d3 自带 timer 在 `create()` 里 `stop()`，不会后台空转 |
 
+默认显隐由 `edgeCountThreshold`（默认 240，见 [`configuration.md` §7](../configuration.md#7-边数阈值默认显隐与性能建议)）统一决定：边数 ≤ 阈值默认显示全部边，> 阈值默认隐藏（基础层 `d=''`）；工具栏「显示连线」可手动静默切换，不重排、不动视图/选中。
+
 边数 > `ZoteroGraphEdgeLodMax`（240）的种子图另建 `.zg-edge-preview` 抽样预览层，连续缩放/平移/拖节点期间替换全量边层。**预览边的 `d` 不在 `render` 时烘焙**：那时节点还在螺旋初值上，物理收敛后烘焙路径会停在旧坐标，缩放时就在画布角上出现一簇与任何节点都不相连的“幽灵边”。`render` 只存 `painter.previewEdges` 抽样表，`setEdgeLod(true)` 时调 `paintPreviewEdges()` 按节点当前坐标重算，`paintLayout` 在 `state.edgeLod` 开启时随布局推进同步刷新。真机 221 节点图开启 LOD 后 224 段预览边 448 个端点全部落在节点当前坐标上（最大偏差 0.007 模型 px，越出模型框 0 个）。
 
 导出 SVG 仍为矢量：三层 `<path>` 原样序列化，浏览器可直接打开，视觉与屏幕一致；不生成位图，也不静默丢标签或边。导出件内联样式与背景（非缩放描边 / 标签颜色 / 选中环 / 底色），脱离 `style.css` 也成立。

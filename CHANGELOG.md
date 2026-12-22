@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 功能（2026-12-22）
+
+- **属性边数阈值：边多时默认隐藏全部连线，边少时默认显示，可配置**（`content/graph.js`、`content/graph.xhtml`、`prefs.js`、`content/preferences.xhtml`、`locale/`）：
+  - 新增首选项 `extensions.zotero-graph.edgeCountThreshold`（默认 **240**，设置面板可改，每次 `render` 实时读取）：图里边数 ≤ 阈值默认显示全部连线，> 阈值默认隐藏全部连线。默认值依据 Gecko 软件光栅实测：2937 边约 130ms/帧（≈6fps），≤240 边预览约 31ms/帧（贴空 rAF 上限 33.6fps），240 与现有 `ZoteroGraphEdgeLodMax` 同档；可在 100–500+ 按硬件调整（见 `docs/configuration.md` §7、`docs/specs/graph-performance.md` §19）。
+  - 工具栏新增「显示连线」复选框（`#showEdgesToggle`）：手动强制显示/隐藏全部连线；只原地重写已有边层 path 的 `d`（`setEdgesVisible`），不调用 `render()`、不重排、不动视图/选中、不打断力循环；筛选/换布局保持手动选择，新建图/重新统计回到阈值默认；时间轴（不画边）与 0 边图禁用；`title` 提示当前边数与阈值，切换后状态栏回显条数。
+  - 隐藏态保留既有交互：总览悬停/选中仍显示焦点邻边，种子图选中仍显示路径高亮；大种子图连续手势的抽样预览边在隐藏态写空，不会重新冒出；`paintEdges()` 在总览显示时写全部三类边，隐藏时仍走焦点邻边。
+  - 测试新增 `tests/edge-threshold.test.mjs`（6 条：边界/手动优先/非法阈值/时间轴/无边/图层隐藏显示/预览边清空/切换不 render 不动布局选中）；`npm test` **285/285**。文档同步 `docs/configuration.md`、`docs/specs/graph-performance.md` §19、`docs/specs/library-overview.md`、`docs/api/graph-ui.md`、`AGENTS.md`。
+
 ### 修复（2026-12-22）
 
 - **总览提醒移出工具栏改为自动消失 toast；连续调参不再误报力导向未收敛**（`content/graph.js`、`content/graph.xhtml`、`content/style.css`、`locale/`）：

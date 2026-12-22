@@ -30,6 +30,9 @@
     <html:label for="zg-max-nodes">Maximum nodes in graph (default 300)</html:label>
     <html:input id="zg-max-nodes" type="number" min="10" max="800" preference="extensions.zotero-graph.maxNodes"/>
 
+    <html:label for="zg-edge-threshold">Edge count threshold: above this many edges, hide all edges by default (default 240; ≤ shows edges)</html:label>
+    <html:input id="zg-edge-threshold" type="number" min="0" max="20000" preference="extensions.zotero-graph.edgeCountThreshold"/>
+
     <html:label for="zg-min-shared">Minimum shared references/citations for an edge (default 2)</html:label>
     <html:input id="zg-min-shared" type="number" min="1" max="10" preference="extensions.zotero-graph.minShared"/>
 

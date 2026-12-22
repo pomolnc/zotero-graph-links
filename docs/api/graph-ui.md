@@ -17,6 +17,11 @@
 |---|---|
 | `buildOverview()` | 强制 `Relations.reload()` → `Identity.buildIndex(libraryIDs)` → `collectOverviewItems` → `ZoteroGraphOverview.build({ ..., options: { hideUnfetched: !state.showUnfetched } })` → 写 `state.overview` / `rawGraph` → `updateCoverage` → `render(rawGraph)` |
 | `bindOverviewControls()` | 绑定范围下拉、`#overviewReload`（重新统计）、`#overviewDetailsToggle`、`#overviewShowUnfetched`（切换 `state.showUnfetched` 后重建，默认隐藏无记录） |
+| `bindEdgeToggle()` | 绑定工具栏「显示连线」`#showEdgesToggle` 的 `change` → `setEdgesVisible(checked)`（只重画边层，不触发 `render`） |
+| `edgeVisibilityFor(edgeCount, threshold, manual)` | 纯规则：`edgeCount <= threshold` 默认显示、`>` 阈值默认隐藏；`manual` 非 null 时优先；返回 `{ visible, auto, edgeCount, threshold }`；阈值非法回落 240、负数夹 0 |
+| `applyEdgeVisibility(layout, chartMode)` | `render` 中调用：读 `prefNum('edgeCountThreshold', ZoteroGraphDefaultEdgeThreshold)` 与 `layout.edges.length`，把 `edgesVisible/edgeCount/edgeThreshold` 写进 `state`（`chartMode` 时间轴恒 `edgesVisible=false`），并 `updateEdgeToggleUi()` |
+| `updateEdgeToggleUi()` | 同步 `#showEdgesToggle` 的 `checked`（时间轴/无边不勾）、`disabled`（无图/时间轴/0 边）与 `title`（`zg-show-edges-title` 报边数与阈值；时间轴用 `zg-show-edges-timeline`） |
+| `setEdgesVisible(visible)` | 手动显隐全部连线：写 `state.edgesManual/edgesVisible` → 总览走 `updateFocusEdges()`（隐藏态焦点邻边）、种子走 `paintEdges()`；`edgeLod` 开启时同步 `paintPreviewEdges()`；更新勾选框并在状态栏回显条数；**不调用 `render()`、不重排、不动视图/选中、不打断力循环** |
 | `updateCoverage(result)` | 写覆盖标题行 `#overviewCoverage`；截断 / 身份冲突 / 无骨架提醒用 `showToast` 弹出（key `overview-truncated` / `overview-conflicts` / `overview-no-center`），并在统计详情 `#overviewDetailLines` 留一份同文；重排先 `clearToasts('overview-')` |
 | `showToast(text, { key, kind, timeoutMs })` | 往窗口右下角 `#toastHost` 弹临时通知（`div.zg-toast` 内含 `.zg-toast-text` 与 `.zg-toast-close`）。带 `key` 时按 `[data-toast-key="key"]` 原地更新并重新计时；默认 `ZoteroGraphToastMs = 6000` 自动消失；不占工具栏 |
 | `dismissToast(key, toast)` / `clearToasts(prefix)` | 关掉一条（可传 toast 元素）并清定时器；`clearToasts` 按 `data-toast-key` 前缀清（`overview-` / 全部） |
@@ -38,7 +43,7 @@
 
 | 方法 | 说明 |
 |---|---|
-| `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → 确定性布局一次画完或 `startForceLoop` → 恢复选中/空态。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
+| `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `applyEdgeVisibility(layout, chartMode)`（按 `edgeCountThreshold` 与当前图边数定默认显隐，手动选择优先；时间轴恒隐藏边）→ `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → 确定性布局一次画完或 `startForceLoop` → 恢复选中/空态。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
 | `buildEdgeLayers(layout, isOverview)` | 按类别建边 `<path>`（相似/种子/高亮，总览加 `cite`/`cocitation`），挂到 `viewport` 并登记 `state.painter`；大种子图另建 `.zg-edge-preview` 与抽样表 `previewEdges`（不烘焙 `d`） |
 | `buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed })` | 建节点 `<g>`（圆点、标签、`<title>`、点击/双击/总览悬停事件）并挂到 `viewport`；圆点经 `makeNodeCircle`，`node.r` 仍写统一半径 |
 | `startForceLoop(layout)` | 力导向 rAF 循环：`ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('layoutFrameBudgetMs', 8))` → `paintLayout(step.moved > 0 \|\| layout.dragging)`；`!converged && !cutByBudget` 才续排；收敛且 `pendingFit` 时 `fitView`；总览受 `overviewForceBudgetMs` 墙钟截停——每帧按 `state.layoutBudgetStart` 现算 `cutByBudget`（不得把截停结果留在闭包里），截停时 `showToast(..., { key: 'force-budget' })` 弹未收敛 toast（轮数只报 `layout.iterations - state.layoutBudgetIterStart` 本轮值）；`render` 重排前 `dismissToast('force-budget')` |
@@ -46,8 +51,8 @@
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回；`state.edgeLod` 开启且 `moved !== false` 时再调 `paintPreviewEdges()` 刷新预览边 |
 | `paintTimelineChart(layout)` | 按 `layout.timeline` 建 `g.zg-tl-chart`：每年竖向网格线（仅 `labeled` 刻度）、刻度线（`major` 加长）、年份文字 `y = axisY + 17`、轴线（盖住网格底端）、未知年份面板 `rect.zg-tl-unknown-panel`（rx 8）与标题（`textf('zg-timeline-unknown-count', {count})`，回退 `zg-timeline-unknown` + 数量）。`chart` 用 `insertBefore(viewport.firstChild)` 插在点层之下（网格/轴线不盖住点）；再建 `g.zg-tl-callouts` 追加到 `viewport` 末尾（标注与引线在点之上），每条 `g.zg-tl-callout` 含 `line.zg-tl-leader` + `text.zg-tl-label`（`text-anchor: middle`，坐标取 callout），并把 `id → group` 写入 `state.timelineCallouts` |
-| `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按需求只重画有变化的图层 |
-| `setEdgeLod(on)` / `paintPreviewEdges()` | 切换 `#graph.zg-edge-lod` 并记 `state.edgeLod`；**开启时按节点当前坐标重算**抽样预览边 `d`（`painter.previewEdges` 只在 `render` 存抽样表，不烘焙初值坐标）；布局推进且 LOD 开启时也刷新预览边 |
+| `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按 `state.edgesVisible` 写边层：种子图显示时写 `sim/seed` 全量边、隐藏时清空基础层（保留选中 `highlight` 路径）；总览显示时写 `sim/cite/co` 全量边、隐藏时只写 `painter.focus` 的焦点邻边；`edgePath` 对空/缺省边集返回 `''` |
+| `setEdgeLod(on)` / `paintPreviewEdges()` | 切换 `#graph.zg-edge-lod` 并记 `state.edgeLod`；**开启时按节点当前坐标重算**抽样预览边 `d`（`painter.previewEdges` 只在 `render` 存抽样表，不烘焙初值坐标）；布局推进且 LOD 开启时也刷新预览边；`state.edgesVisible === false` 时预览层写 `''`，隐藏态手势不会冒出预览边 |
 | `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius`（取自 `ZoteroGraphStyle.NODE_RADIUS = 10`；碰撞/命中/CSV/详情都按它） |
 | `nodeOpacity(node)` | 仅文献图谱：按与种子关联度经 `ZoteroGraphStyle.opacityFromSim(sim)` 映射（`sim≤0.35→0.25`，`≥0.85→1`，中间线性）；种子恒 1；总览恒 1 |
 | `seedSimilarityMap(graph)` | 纯方法：从边算 `{ seedID, seedIDSet, simToSeed }`（多种子取任一最大 `sim`；非种子边不进表） |

@@ -42,6 +42,9 @@
           <option value="radial" data-l10n-id="zg-layout-radial"></option>
           <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
         </select>
+        <!-- 连线显隐：边数超过阈值 edgeCountThreshold 时默认不勾（隐藏全部连线），
+             否则默认勾上显示全部；手动勾选只重画边层不重排，时间轴/无边时禁用 -->
+        <label class="zg-overview-check" for="showEdgesToggle"><input type="checkbox" id="showEdgesToggle"/><span data-l10n-id="zg-show-edges"></span></label>
         <!-- 统计明细：边的证据构成、截断规则、记录侧异常、身份重算与只读口径。
              默认折叠，点「统计详情」展开；截断/冲突/toast 文案也在这里留档 -->
         <div class="zg-overview-detail" id="overviewDetail" hidden="hidden">

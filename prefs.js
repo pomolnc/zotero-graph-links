@@ -19,3 +19,7 @@ pref("extensions.zotero-graph.overviewForceBudgetMs", 3000);
 // 每帧力导向步进的时间预算（毫秒）：每帧迭代轮数还有 2–5 的上限，这里再兜住
 // 单帧墙钟，避免大图遇到慢机器时掉帧；超预算只把本帧拆成多帧，总步进序列不变。
 pref("extensions.zotero-graph.layoutFrameBudgetMs", 8);
+// 边数阈值：图里边数 <= 阈值默认显示全部连线，> 阈值默认隐藏全部连线（可在工具栏
+// 「显示连线」临时强制显示）。默认 240 对应 Gecko 软件光栅实测的流畅上限：240 条边
+// 以内一帧绘制增量约 1ms，2937 条边会到 ~130ms/帧（见 docs/specs/graph-performance.md §14/§19）
+pref("extensions.zotero-graph.edgeCountThreshold", 240);
