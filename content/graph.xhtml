@@ -42,10 +42,8 @@
           <option value="radial" data-l10n-id="zg-layout-radial"></option>
           <option value="timeline" data-l10n-id="zg-layout-timeline"></option>
         </select>
-        <!-- 覆盖率警示：截断/无骨架这类「必须当场知道」的结论常显，永远和画布同屏 -->
-        <div class="zg-overview-lines" id="overviewLines" hidden="hidden"></div>
         <!-- 统计明细：边的证据构成、截断规则、记录侧异常、身份重算与只读口径。
-             默认折叠，点「统计详情」展开，避免 5 行工程日志压住画布 -->
+             默认折叠，点「统计详情」展开；截断/冲突/toast 文案也在这里留档 -->
         <div class="zg-overview-detail" id="overviewDetail" hidden="hidden">
           <div class="zg-overview-lines" id="overviewDetailLines"></div>
         </div>
@@ -143,6 +141,9 @@
     </div>
 
     <div id="status" class="zg-status">就绪</div>
+
+    <!-- 临时通知（toast）：浮在窗口右下角，不占工具栏一行；默认 6s 自动消失，可点 × 关闭 -->
+    <div class="zg-toast-host" id="toastHost" aria-live="polite"></div>
   </div>
 
   <!--

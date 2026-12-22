@@ -14,6 +14,9 @@ var ZoteroGraphSimMax = ZoteroGraphStyle.SIM_MAX;
 var ZoteroGraphPrefPrefix = 'extensions.zotero-graph.';
 // 筛选年份的“无上限”哨兵：年份上限输入框留空时用它，年份未知节点不再命中
 var ZoteroGraphYearMax = 9999;
+// 窗口右下角临时通知（toast）的自动消失时长：不占工具栏，到点自己收起；
+// 统计详情里仍保留同样的文字，错过 toast 也能展开查
+var ZoteroGraphToastMs = 6000;
 
 var ZoteroGraphUI = {
   state: {
@@ -33,6 +36,8 @@ var ZoteroGraphUI = {
     // 力导向「本轮续算」的墙钟起点（总览预算用）：初次布局与每次交互续算
     // （拖动、调参）重新拉起循环时重置，否则截停后的续算会被旧起点立刻再次截停
     layoutBudgetStart: 0,
+    // 本轮预算起点时的累计迭代数：截停提示里只报本轮跑了多少轮，不把前几轮累计进来
+    layoutBudgetIterStart: 0,
     // 视图变换：translate(x,y) scale(k)，作用于统一 viewport 层
     view: { x: 0, y: 0, k: 1 },
     viewport: null,
@@ -80,7 +85,9 @@ var ZoteroGraphUI = {
     // 整个范围一条记录都没有时，用户至少能勾上它看到节点清单，不至于对着一块空画布猜
     showUnfetched: false,
     // 详情栏「更多信息」是否展开：换选节点时不让折叠区自己弹回
-    detailMoreOpen: false
+    detailMoreOpen: false,
+    // toast 的自动消失定时器（toast 元素 → timer id）；全部走 clearTimeout 收尾
+    toastTimers: new Map()
   },
 
   /**
@@ -251,7 +258,7 @@ var ZoteroGraphUI = {
       'layoutMode', 'forcePanel', 'forceHint',
       // 总览栏：口径选择、重算按钮、覆盖率文本、统计详情折叠区、覆盖状态筛选
       'overviewBar', 'overviewScope', 'overviewReload', 'overviewCoverage',
-      'overviewLines', 'overviewDetail', 'overviewDetailLines',
+      'overviewDetail', 'overviewDetailLines', 'toastHost',
       'overviewDetailsToggle', 'coverageFilter'];
     for (const id of required) {
       if (!document.getElementById(id)) { this.reportError('缺少 DOM 节点 #' + id); return; }
@@ -465,7 +472,7 @@ var ZoteroGraphUI = {
     for (const id of ['seedLabel', 'seedInput', 'buildBtn', 'statusFilterLabel', 'statusFilter']) {
       hide(id, overview);
     }
-    for (const id of ['overviewBar', 'overviewLines', 'coverageFilterLabel', 'coverageFilter']) {
+    for (const id of ['overviewBar', 'coverageFilterLabel', 'coverageFilter']) {
       hide(id, !overview);
     }
     hide('overviewDetail', !overview || !this.state.overviewDetailsOpen);
@@ -606,19 +613,17 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 覆盖率面板，分三层：
-   *  1) 标题行 #overviewCoverage：显示 X / Y 篇 · 有记录 · 无记录 · 孤立，始终可见；
-   *  2) 警示行 #overviewLines：截断、无骨架，属于「结果本身要说的话」，常显；
-   *  3) 统计详情 #overviewDetailLines：边的证据构成、截断规则、记录侧异常、身份重算、
-   *     只读口径。这些是口径与诊断，默认折叠，点「统计详情」在同一屏展开。
+   * 覆盖率面板，分两层：
+   *  1) 标题行 #overviewCoverage：显示 X / Y 篇 · 有记录 · 无记录 · 孤立，常驻工具栏；
+   *  2) 统计详情 #overviewDetailLines：边构成、截断规则、记录侧异常、身份重算、只读口径，
+   *     以及命中冲突/截断/无骨架等结论的留档——默认折叠，点「统计详情」展开。
    *
-   * 不把 1)/2) 折进去：覆盖多少、少了什么、为什么少必须当场能看到；折叠只收
-   * 「解释怎么算的」那部分，不是隐藏信息。
+   * 截断、身份冲突、无骨架这些提醒不再塞进工具栏：组装成一句话后用右下角 toast 弹出，
+   * 6s 后自动消失（可点 × 立即关掉），同时原样写一份进统计详情留档，错过也能查。
    */
   updateCoverage(result) {
     const coverage = result && result.coverage;
     const headline = document.getElementById('overviewCoverage');
-    const lines = document.getElementById('overviewLines');
     const detail = document.getElementById('overviewDetailLines');
     if (!coverage) return;
     if (headline) {
@@ -640,7 +645,6 @@ var ZoteroGraphUI = {
             isolated: coverage.isolated
           });
     }
-    if (lines) while (lines.firstChild) lines.removeChild(lines.firstChild);
     if (detail) while (detail.firstChild) detail.removeChild(detail.firstChild);
     const add = (container, text, className) => {
       if (!container || !text) return;
@@ -650,21 +654,29 @@ var ZoteroGraphUI = {
       container.appendChild(div);
     };
 
+    // 先清掉上一轮覆盖提醒（不碰力导向预算那条），重排后只留当前这批
+    this.clearToasts('overview-');
+    const warn = (key, text) => {
+      if (!text) return;
+      // 统计详情留档：toast 自动消失后，这些结论不会跟着一起没地方查
+      add(detail, text);
+      this.showToast(text, { key, kind: 'warn' });
+    };
     if (coverage.truncated.dropped > 0) {
-      add(lines, this.textf('zg-overview-truncated', {
+      warn('overview-truncated', this.textf('zg-overview-truncated', {
         dropped: coverage.truncated.dropped,
         droppedFetched: coverage.truncated.droppedFetched,
         droppedUnfetched: coverage.truncated.droppedUnfetched
-      }), 'zg-overview-warn');
+      }));
     }
     if (coverage.conflictRecords > 0) {
-      add(lines, this.textf('zg-overview-conflicts', {
+      warn('overview-conflicts', this.textf('zg-overview-conflicts', {
         count: coverage.conflictRecords
-      }), 'zg-overview-warn');
+      }));
     }
     if (typeof ZoteroGraphOverview !== 'undefined'
       && ZoteroGraphOverview.centerIsFallback(result)) {
-      add(lines, this.text('zg-overview-no-center'), 'zg-overview-warn');
+      warn('overview-no-center', this.text('zg-overview-no-center'));
     }
 
     add(detail, this.textf('zg-overview-edges', {
@@ -699,25 +711,88 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 往覆盖面板追加一行（布局截停这类「跑完之后才知道」的信息）。
-   * 重排时 updateCoverage 会清空整个容器；带 key 的提示只保留一行并就地更新，
-   * 避免拖动/调参反复触发截停时把面板刷满。没有 key 的调用保持追加语义。
+   * 窗口右下角的临时通知：不占工具栏/菜单栏，默认 6s 后自动消失，也可点 × 立即关掉。
+   * 带 key 的通知重复触发时原地更新内容并重新计时，不堆叠；统计详情留档由调用方负责。
    */
-  appendOverviewLine(text, className, key) {
-    if (!text) return;
-    const lines = document.getElementById('overviewLines');
-    if (!lines) return;
-    let div = null;
-    if (key && typeof lines.querySelector === 'function') {
-      div = lines.querySelector('[data-overview-line="' + key + '"]');
+  showToast(text, options) {
+    if (!text) return null;
+    const host = document.getElementById('toastHost');
+    if (!host) return null;
+    const opts = options || {};
+    const key = opts.key || '';
+    let toast = null;
+    if (key && typeof host.querySelector === 'function') {
+      toast = host.querySelector('[data-toast-key="' + key + '"]');
     }
-    if (!div) {
-      div = document.createElement('div');
-      if (key) div.setAttribute('data-overview-line', key);
-      lines.appendChild(div);
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'zg-toast' + (opts.kind === 'info' ? '' : ' zg-toast-warn');
+      if (key) toast.setAttribute('data-toast-key', key);
+      const content = document.createElement('span');
+      content.className = 'zg-toast-text';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'zg-toast-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', this.text('zg-toast-close') || '关闭通知');
+      close.addEventListener('click', () => this.dismissToast(key, toast));
+      toast.appendChild(content);
+      toast.appendChild(close);
+      toast.__zgToastText = content;
+      host.appendChild(toast);
     }
-    div.className = 'zg-overview-line' + (className ? ' ' + className : '');
-    div.textContent = text;
+    const content = toast.__zgToastText
+      || (typeof toast.querySelector === 'function' ? toast.querySelector('.zg-toast-text') : null);
+    if (content) content.textContent = text;
+    else toast.textContent = text;
+    const timers = this.state.toastTimers || (this.state.toastTimers = new Map());
+    if (timers.has(toast)) clearTimeout(timers.get(toast));
+    const ms = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : ZoteroGraphToastMs;
+    timers.set(toast, setTimeout(() => this.dismissToast(key, toast), ms));
+    return toast;
+  },
+
+  /**
+   * 移除一条 toast 并清掉它的自动消失定时器。
+   * 传入 toast 元素时直接按元素关（关闭按钮/自动定时用）；只有 key 时按
+   * `[data-toast-key="key"]` 找。找不到就安静返回，不抛错。
+   */
+  dismissToast(key, toast) {
+    const host = document.getElementById('toastHost');
+    if (!host) return;
+    let target = toast || null;
+    if (!target && key && typeof host.querySelector === 'function') {
+      target = host.querySelector('[data-toast-key="' + key + '"]');
+    }
+    if (!target) return;
+    const timers = this.state.toastTimers;
+    if (timers && timers.has(target)) {
+      clearTimeout(timers.get(target));
+      timers.delete(target);
+    }
+    if (target.parentNode === host) host.removeChild(target);
+    else if (typeof host.removeChild === 'function') {
+      try { host.removeChild(target); } catch (e) { /* 已不在容器里 */ }
+    }
+  },
+
+  /**
+   * 清掉 toast；给 prefix 时只清 key 以该前缀开头的那些
+   * （重排覆盖结果清 `overview-`，不会误关力导向预算那条）。
+   */
+  clearToasts(prefix) {
+    const host = document.getElementById('toastHost');
+    if (!host) return;
+    const timers = this.state.toastTimers;
+    for (const toast of Array.from(host.children || [])) {
+      const key = (toast.getAttribute && toast.getAttribute('data-toast-key')) || '';
+      if (prefix && key.indexOf(prefix) !== 0) continue;
+      if (timers && timers.has(toast)) {
+        clearTimeout(timers.get(toast));
+        timers.delete(toast);
+      }
+      host.removeChild(toast);
+    }
   },
 
   /**
@@ -1457,6 +1532,8 @@ var ZoteroGraphUI = {
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
     this.state.timer = null;
     this.state.layoutTick = null;
+    // 新画布重排：上一轮力导向的「没收敛」提醒不再适用，先收起
+    this.dismissToast('force-budget');
     // 新画布 = 新节点元素：旧的标签落盘记录作废，下一帧视图提交必须重写一次标签
     this.state.appliedLabelK = null;
     if (this.state.labelTimer) { clearTimeout(this.state.labelTimer); this.state.labelTimer = null; }
@@ -1670,6 +1747,7 @@ var ZoteroGraphUI = {
    */
   startForceLoop(layout) {
     this.state.layoutBudgetStart = Date.now();
+    this.state.layoutBudgetIterStart = layout.iterations || 0;
     let frames = 0;
     // 总览的力导向有墙钟预算（默认 3s）：alpha 从 1 衰到 0.02 恒定 277 轮，
     // 500 节点实测 11s 才停（bench/run-overview.mjs）。与其让画面抖十秒，
@@ -1711,10 +1789,11 @@ var ZoteroGraphUI = {
         + 'ms, frames=' + frames + ', iterations=' + layout.iterations
         + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
       if (cutByBudget) {
-        this.appendOverviewLine(this.textf('zg-overview-force-budget', {
+        this.showToast(this.textf('zg-overview-force-budget', {
           ms: elapsed,
-          iterations: layout.iterations
-        }), 'zg-overview-warn', 'force-budget');
+          iterations: Math.max(0, (layout.iterations || 0)
+            - (this.state.layoutBudgetIterStart || 0))
+        }), { key: 'force-budget', kind: 'warn' });
       }
       // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
       // 用户在布局过程中自己缩放过就不动它。
@@ -1977,8 +2056,12 @@ var ZoteroGraphUI = {
     // 而 tick 又会把闭式解算出来的坐标改掉 —— 那就不再是「确定」的了
     if (layout.deterministic) return;
     layout.alpha = Math.max(layout.alpha, alpha == null ? 0.85 : alpha);
+    // 调参/重热就是新一轮冷却的开始：即使循环正在跑（定时器非空）也要重置墙钟和
+    // 轮次起点。否则连续拖滑块时 alpha 被反复托高、预算却从旧起点照扣，3 秒一到
+    // 就被判成「跑了 N 百轮还没收敛」——实际是还没得到完整的冷却窗口
+    this.state.layoutBudgetStart = Date.now();
+    this.state.layoutBudgetIterStart = layout.iterations || 0;
     if (!this.state.timer) {
-      this.state.layoutBudgetStart = Date.now();
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
     }
   },
@@ -1995,6 +2078,7 @@ var ZoteroGraphUI = {
     ZoteroGraphForce.wakeDrag(layout);
     if (!this.state.timer) {
       this.state.layoutBudgetStart = Date.now();
+      this.state.layoutBudgetIterStart = layout.iterations || 0;
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
     }
   },
@@ -2012,6 +2096,7 @@ var ZoteroGraphUI = {
     // 松手即开始新一轮冷却计时：拖了多久都只算拖拽期间，不能一松手就被
     // 拖拽前/拖动期间的旧墙钟起点立刻截停
     this.state.layoutBudgetStart = Date.now();
+    this.state.layoutBudgetIterStart = layout.iterations || 0;
     if (layout.quiet >= layout.config.quietRounds) {
       layout.alpha = Math.min(layout.alpha, layout.config.alphaMin);
       return;

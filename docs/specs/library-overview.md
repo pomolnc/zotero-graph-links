@@ -64,16 +64,19 @@
 | `edges.cite` / `mutual` / `oneSided` | 库内引用边的三种计数 | 库内引用 N（双向互引 a · 单向 b） |
 | `edges.coupling` / `edges.cocitation` | 两类相似边 | 文献耦合 N · 共被引 M |
 | `recordsOutside` / `recordsAmbiguous` / `broken` / `recordsUnresolved` | 记录侧没变成边的四种原因 | 指向库外 / 只匹配到疑似库内 / 快照指向已删条目 / 未能识别 |
-| `conflictRecords` | 命中重复本地条目（同一 DOI/外部 ID 对应多条）的记录数 | 警示行：身份冲突 N 条记录命中重复的本地条目，已按同库优先、itemID 最小者取主选 |
+| `conflictRecords` | 命中重复本地条目（同一 DOI/外部 ID 对应多条）的记录数 | toast `overview-conflicts`：身份冲突 N 条记录命中重复的本地条目，已按同库优先、itemID 最小者取主选（统计详情留档） |
 | `snapshotReused` / `revalidated` / `recovered` | 身份复用与重算的三种情形 | 快照直接复用 / 重新校验 / 补回 |
 
-统计面板分三层展示（同一屏，不跨窗口记忆展开状态）：
+统计面板分两层展示（同一屏，不跨窗口记忆展开状态）：
 
-1. **标题行** `#overviewCoverage`：显示 / 有记录 / 无记录 / 孤立，**始终可见**；
-2. **警示行** `#overviewLines`：截断与「没有骨架」提示，以及力导向预算截停，**始终可见**——
-   覆盖了多少、少了什么、为什么少必须当场看到；
-3. **统计详情** `#overviewDetail`：边的证据构成、截断规则、记录侧异常、身份重算、只读口径，
-   默认折叠，点工具栏的「统计详情」在当前屏展开。折叠的只是「怎么算的」解释，不是覆盖/截断事实。
+1. **标题行** `#overviewCoverage`：显示 / 有记录 / 无记录 / 孤立，留在工具栏上，**始终可见**；
+2. **统计详情** `#overviewDetail`：边的证据构成、截断规则、记录侧异常、身份重算、只读口径，
+   以及截断 / 身份冲突 / 无骨架结论文案，默认折叠，点工具栏的「统计详情」在当前屏展开。
+
+截断、身份冲突、无骨架、力导向预算截停这些提醒**不占工具栏/菜单栏**：以窗口右下角的
+临时 toast（`#toastHost .zg-toast`）弹出，默认 6s 后自动消失，可点 × 立即关闭；同一 key
+（`overview-truncated` / `overview-conflicts` / `overview-no-center` / `force-budget`）
+原地更新不堆叠。统计详情里保留同文留档，toast 消失后仍可展开查。
 
 覆盖率不是单一百分比：**「抓过几篇」和「有多少条记录能落成边」是两件事**，分开报，不合并成一个唬人的数字。
 
@@ -99,7 +102,7 @@
   3. 快照 ID 已不存在（条目被删）→ `broken`，不画边；
   4. 只匹配到疑似 → `ambiguous`，不画边。
 - 快照校验失配（条目 DOI 被改写、条目被替换、库归属不符）一律放弃旧匹配，走活索引重算；重算仍找不到时记 `recordsUnresolved`，不拿失效快照错画边。
-- 冲突可见：记录命中重复本地条目时（`match` 返回 `conflicts` 或快照带 `localConflicts > 1`），总览警示行显示「身份冲突 N 条记录命中重复的本地条目…」，条目面板对应行显示「重复候选 ×N」徽标（悬停说明同库优先、itemID 最小者取主选）。
+- 冲突可见：记录命中重复本地条目时（`match` 返回 `conflicts` 或快照带 `localConflicts > 1`），总览 toast 显示「身份冲突 N 条记录命中重复的本地条目…」（统计详情留档），条目面板对应行显示「重复候选 ×N」徽标（悬停说明同库优先、itemID 最小者取主选）。
 - 陈旧匹配**不做「读到就用」**：每次打开总览都重算一次（成本 100ms 级，见 `specs/graph-performance.md` §9），
   口径与理由见 [ADR-0009](../adr/0009-overview-identity-and-staleness.md)。
 - 冲突 DOI / 外部 ID：重算调用 `match(paper, { libraryID: 记录所属节点所在库 })`，同一 ID 在个人库与群组库重复时优先归并到同库条目；主选规则见 [`api/identity.md`](../api/identity.md#冲突键与同库优先p0)。

@@ -9,7 +9,11 @@
 
 ### 修复（2026-12-22）
 
-- **总览力导向截停提示不再刷屏，拖动/调参续算不再被一帧秒杀**（`content/graph.js`）：
+- **总览提醒移出工具栏改为自动消失 toast；连续调参不再误报力导向未收敛**（`content/graph.js`、`content/graph.xhtml`、`content/style.css`、`locale/`）：
+  - 现场：调过力参数后顶部仍常驻一条「力导向跑了 3016ms（882 轮）还没收敛…」与身份冲突提醒，压在工具栏里占一整行。
+  - 根因：`reheat()` 只在循环停下（`state.timer == null`）时重置 `layoutBudgetStart`；拖滑块时 `input` 连续调用 `reheat(0.9)` 把 alpha 反复托高，但定时器一直在跑，预算却从旧起点照扣，3s 到点即判「跑了 882 轮没收敛」。另外 `#overviewLines` 警示行放在 `.zg-toolbar` 内，通知与操作栏混在一起。
+  - 修复：`reheat()` 每次调用都重置 `state.layoutBudgetStart` 与本轮迭代基线 `state.layoutBudgetIterStart`（循环运行中也重置），停止调参后从最后一次调参重新计 3s；截停提示只报本轮轮数。删除工具栏 `#overviewLines`，新增右下角 `#toastHost` 与 `showToast` / `dismissToast` / `clearToasts`：截断、身份冲突、无骨架和预算截停都变为 toast，默认 6s 自动消失、可点 × 立即关闭，同 key 原地更新不堆叠；统计详情 `#overviewDetailLines` 保留同文留档；`render` 重排前收起旧的 `force-budget` toast。文案同步（`zg-toast-close`、预算提示改为可点「重新布局」/调力参数继续）。
+  - 测试：`tests/overview-force-budget.test.mjs` 扩到 6 条（新增循环运行中连续 reheat 重置起点、toast 6s 自动消失/关闭按钮、`updateCoverage` 走 toast 并留档详情、按前缀清理不误伤预算提示），`npm test` **279/279**。文档：`docs/specs/library-overview.md`、`docs/specs/graph-performance.md`、`docs/api/graph-ui.md`、`AGENTS.md`。
   - 现场：覆盖面板堆了 20 多条「力导向跑了 5836ms (86 轮) 还没收敛…」到 14000ms (124 轮)，ms 逐条递增。
   - 根因：`startForceLoop` 把 `cutByBudget` 声明在 tick 闭包外，一旦超预算置为 `true` 就永久为真；之后 `wakeNodeDrag`/`reheat` 重新拉起同一个 tick 时仍判为已截停，一帧即停并再追加一行提示。且 `startedAt` 只在首次 `startForceLoop` 时取，续算立刻满足 `Date.now() - startedAt > budgetMs`。`appendOverviewLine` 只追加不去重，提示越拖越多（拖动中每次指针移动唤醒一次，就追加一行）。
   - 修复：`cutByBudget` 改为每帧按 `state.layoutBudgetStart` 现算的局部常量；新增 `state.layoutBudgetStart`，`reheat`/`wakeNodeDrag`/`finishNodeDrag` 在循环停下后重新拉起 rAF 时重置起点（`finishNodeDrag` 松手即重置，拖动时长不计入冷却预算）；`appendOverviewLine(text, className, key)` 支持按 `[data-overview-line="key"]` 就地更新，预算提示传 `'force-budget'` 只留一行，无 key 保持追加语义。
