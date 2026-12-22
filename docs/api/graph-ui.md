@@ -11,6 +11,14 @@
 | `prefillSeed(itemID)` | 用条目元数据预填输入框（视图菜单入口，`autoBuild=false`） |
 | `setStatus(msg)` | 只写底部状态栏（不再同步画布横幅，同一句话不显示两遍） |
 | `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底，仅错误/告警）；`reportError` 同时记日志 |
+## 总览（全库 / 全分类）
+
+| 方法 | 说明 |
+|---|---|
+| `buildOverview()` | 强制 `Relations.reload()` → `Identity.buildIndex(libraryIDs)` → `collectOverviewItems` → `ZoteroGraphOverview.build({ ..., options: { hideUnfetched: !state.showUnfetched } })` → 写 `state.overview` / `rawGraph` → `updateCoverage` → `render(rawGraph)` |
+| `bindOverviewControls()` | 绑定范围下拉、`#overviewReload`（重新统计）、`#overviewDetailsToggle`、`#overviewShowUnfetched`（切换 `state.showUnfetched` 后重建，默认隐藏无记录） |
+| `overviewEmptyKind(graph)` | 纯判断：有节点→`null`；`graph === state.rawGraph` 且 `coverage.fetched === 0 && coverage.hiddenUnfetched > 0`→`'unfetched'`；其余空图（筛选筛空等）→`'filtered'` |
+| `drawOverviewEmpty(graph)` | 空画布提示：在 svg 根追加 `<g class="zg-overview-empty">`（不随 viewport 缩放平移）；`unfetched` 写「范围 N 篇都没有引用记录 + 下一步提示」，`filtered` 写筛选为空。`render` 在 `isOverview` 时调用 |
 | `drawPlaceholder()` | 空态提示 |
 | `toggleOverviewDetails(open)` | 总览「统计详情」折叠区开合，同步按钮文案与 `aria-expanded` |
 | `bindDisclosure(toggleId, panelId, labelKey)` | 通用折叠开关（操作说明 `#helpPanel`、图例 `#legendPanel`）：切 `hidden`、同步 `aria-expanded` 与两套 FTL 文案 |

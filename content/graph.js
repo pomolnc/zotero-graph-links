@@ -73,6 +73,9 @@ var ZoteroGraphUI = {
     filterTimer: null,
     // 总览「统计详情」是否展开。默认折叠，状态只在本窗口内保留
     overviewDetailsOpen: false,
+    // 总览是否把无记录条目也画出来（默认 false = 隐藏，见 buildOverview 的 hideUnfetched）。
+    // 整个范围一条记录都没有时，用户至少能勾上它看到节点清单，不至于对着一块空画布猜
+    showUnfetched: false,
     // 详情栏「更多信息」是否展开：换选节点时不让折叠区自己弹回
     detailMoreOpen: false
   },
@@ -415,6 +418,14 @@ var ZoteroGraphUI = {
     }
     const toggle = document.getElementById('overviewDetailsToggle');
     if (toggle) toggle.addEventListener('click', () => this.toggleOverviewDetails());
+    const showUnfetched = document.getElementById('overviewShowUnfetched');
+    if (showUnfetched) {
+      showUnfetched.checked = !!this.state.showUnfetched;
+      showUnfetched.addEventListener('change', () => {
+        this.state.showUnfetched = !!showUnfetched.checked;
+        this.buildOverview();
+      });
+    }
   },
 
   toggleOverviewDetails(open) {
@@ -550,9 +561,10 @@ var ZoteroGraphUI = {
           maxNodes: prefNum('overviewMaxNodes', 600),
           maxEdgesPerNode: prefNum('maxEdgesPerNode', 6),
           minShared: prefNum('minShared', 2),
-          // 全库/分类总览不显示「无记录」条目（图上只有空心点、没有边）：截断后剔除，
-          // 不拿它们补位。隐藏数由 coverage.hiddenUnfetched 如实报在覆盖面板上
-          hideUnfetched: true
+          // 全库/分类总览默认不显示「无记录」条目（图上只有空心点、没有边）：截断后剔除，
+          // 不拿它们补位。隐藏数由 coverage.hiddenUnfetched 如实报在覆盖面板上；
+          // 用户勾了「显示无记录」时改为保留（画成空心点线圆）
+          hideUnfetched: !this.state.showUnfetched
         }
       });
       try { await ZoteroGraphIdentity.saveMatchCache(index); }
@@ -695,6 +707,66 @@ var ZoteroGraphUI = {
     div.className = 'zg-overview-line' + (className ? ' ' + className : '');
     div.textContent = text;
     lines.appendChild(div);
+  },
+
+  /**
+   * 总览空画布的原因（纯判断，不碰 DOM，可单测）：
+   *  - 'unfetched'：原始总览一个节点都没留下，且是被 hideUnfetched 隐藏的无记录条目
+   *    （整个范围一条引用记录都没有，页面不能只留一块黑）；
+   *  - 'filtered'：有图但被当前筛选条件筛空（或其它空图情形）；
+   *  - null：有节点可画。
+   */
+  overviewEmptyKind(graph) {
+    const nodes = graph && graph.nodes ? graph.nodes : [];
+    if (nodes.length) return null;
+    const cov = this.state && this.state.overview;
+    const raw = this.state && this.state.rawGraph;
+    if (graph && graph === raw && cov && cov.fetched === 0 && cov.hiddenUnfetched > 0) {
+      return 'unfetched';
+    }
+    return 'filtered';
+  },
+
+  /**
+   * 总览空画布提示：把「为什么没有内容、下一步点哪里」直接写在画布中央。
+   * 节点挂在 viewport（缩放平移只动它），提示挂 svg 根元素，不跟着视口跑。
+   */
+  drawOverviewEmpty(graph) {
+    const svg = document.getElementById('graph');
+    if (!svg) return;
+    const old = svg.querySelector('.zg-overview-empty');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    const kind = this.overviewEmptyKind(graph);
+    if (!kind) return;
+    const cov = this.state.overview || {};
+    let title;
+    let hint = '';
+    if (kind === 'unfetched') {
+      const total = cov.truncated && cov.truncated.total ? cov.truncated.total : (cov.items || 0);
+      title = this.textf('zg-overview-empty-unfetched', {
+        total: total,
+        hidden: cov.hiddenUnfetched || 0
+      }) || ('当前范围 ' + total + ' 篇都没有引用记录，无记录节点已隐藏');
+      hint = this.text('zg-overview-empty-unfetched-hint')
+        || '先在条目上生成一次文献图谱抓取引用/施引记录，或勾选「显示无记录」；也可以把范围切到「整个库」';
+    }
+    else {
+      title = this.text('zg-overview-empty-filtered') || '当前筛选条件下没有可显示的节点';
+    }
+    const box = svgEl('g', { class: 'zg-overview-empty' });
+    const main = svgEl('text', {
+      x: '400', y: hint ? '286' : '300', 'text-anchor': 'middle', class: 'zg-placeholder'
+    });
+    main.textContent = title;
+    box.appendChild(main);
+    if (hint) {
+      const sub = svgEl('text', {
+        x: '400', y: '318', 'text-anchor': 'middle', class: 'zg-overview-empty-hint'
+      });
+      sub.textContent = hint;
+      box.appendChild(sub);
+    }
+    svg.appendChild(box);
   },
 
   async build() {
@@ -1389,6 +1461,7 @@ var ZoteroGraphUI = {
       this.startForceLoop(layout);
       this.resetView();
     }
+    if (isOverview) this.drawOverviewEmpty(graph);
     if (this.state.selectedId && graph.nodes.some(n => n.id === this.state.selectedId)) {
       this.selectNode(this.state.selectedId);
     }

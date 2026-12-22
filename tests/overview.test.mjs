@@ -543,6 +543,29 @@ test('hideUnfetched 去掉无记录节点，并把保留子图的度数、孤立
   assert.equal(after.centerId, '1-AAAA0001', '中心取保留后的图（度数并列取字典序最小）');
 });
 
+test('hideUnfetched 把全部无记录节点藏掉时返回空图，覆盖计数如实报出（供空画布提示判断）', () => {
+  const items = [
+    makeItem({ id: 1, key: 'AAAA0001', title: 'Never Fetched A' }),
+    makeItem({ id: 2, key: 'BBBB0002', title: 'Never Fetched B' })
+  ];
+  const hidden = build(items, {}, { hideUnfetched: true });
+  assert.equal(hidden.nodes.length, 0);
+  assert.equal(hidden.edges.length, 0);
+  assert.equal(hidden.centerId, null);
+  assert.equal(hidden.coverage.fetched, 0);
+  assert.equal(hidden.coverage.unfetched, 2);
+  assert.equal(hidden.coverage.hiddenUnfetched, 2);
+  assert.equal(hidden.coverage.kept, 0);
+  assert.equal(hidden.coverage.isolated, 0);
+  assert.equal(hidden.coverage.truncated.total, 2);
+
+  // 勾选「显示无记录」（hideUnfetched:false）时节点原样保留，页面有内容可看
+  const shown = build(items, {}, { hideUnfetched: false });
+  assert.equal(shown.nodes.length, 2);
+  assert.equal(shown.coverage.hiddenUnfetched, 0);
+  assert.ok(shown.nodes.every(n => n.fetched === false && n.isolated === true));
+});
+
 test('hideUnfetched 在截断之后剔除，不拿上限余量回填被截掉的条目', () => {
   const a = makeItem({ id: 1, key: 'AAAA0001', title: 'Anchor Paper' });
   const b = makeItem({ id: 2, key: 'BBBB0002', title: 'Target Paper' });

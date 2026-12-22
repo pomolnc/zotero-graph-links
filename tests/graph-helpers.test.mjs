@@ -119,3 +119,22 @@ test('filterGraph：种子无条件保留，年份未知不参与年份筛选，
   assert.deepEqual(ids(run({ overview: true, coverage: 'isolated' })), ['b', 'c']);
   assert.deepEqual(ids(run({ overview: true, text: 'beta' })), ['b']);
 });
+
+test('overviewEmptyKind：有节点不提示，全范围无记录与筛选筛空分开，筛选不误报成全无记录', () => {
+  const { UI } = cached;
+  const raw = { nodes: [{ id: 'a' }], edges: [] };
+  const emptyRaw = { nodes: [], edges: [] };
+  const covUnfetched = { fetched: 0, kept: 0, hiddenUnfetched: 5, truncated: { total: 5 } };
+  const covFetched = { fetched: 5, kept: 5, hiddenUnfetched: 0, truncated: { total: 5 } };
+
+  assert.equal(uiWith(UI, {}).overviewEmptyKind(raw), null);
+  assert.equal(uiWith(UI, { overview: covUnfetched, rawGraph: raw }).overviewEmptyKind(raw), null,
+    '有节点可画时不提示');
+  assert.equal(uiWith(UI, { overview: covUnfetched, rawGraph: emptyRaw }).overviewEmptyKind(emptyRaw),
+    'unfetched');
+  assert.equal(uiWith(UI, { overview: covUnfetched, rawGraph: raw }).overviewEmptyKind(emptyRaw),
+    'filtered', '原始图有节点、当前是筛选后的空图时要说筛选，不能说全范围无记录');
+  assert.equal(uiWith(UI, { overview: covFetched, rawGraph: emptyRaw }).overviewEmptyKind(emptyRaw),
+    'filtered');
+  assert.equal(uiWith(UI, {}).overviewEmptyKind(emptyRaw), 'filtered');
+});

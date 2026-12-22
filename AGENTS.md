@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 271/271） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 273/273） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -66,7 +66,7 @@
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
 | `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、所有点统一 markRadius、无 DOM 可跑 | — |
 | `tests/graph-style.test.mjs` | 共用样式模块：节点统一半径 10、关联度→透明度映射边界/单调性/NaN 回落 | — |
-| `tests/graph-helpers.test.mjs` | `graph.js` 纯辅助方法：`seedSimilarityMap` 多种子取最大、`nodeTooltip` 总览/文献/时间轴文案、`filterGraph` 种子豁免/年份未知/阈值只作用于边/总览覆盖筛选 | — |
+| `tests/graph-helpers.test.mjs` | `graph.js` 纯辅助方法：`seedSimilarityMap` 多种子取最大、`nodeTooltip` 总览/文献/时间轴文案、`filterGraph` 种子豁免/年份未知/阈值只作用于边/总览覆盖筛选、`overviewEmptyKind` 全无记录/筛选空态区分 | — |
 | `tests/graph-node-style.test.mjs` | 图谱节点样式：库总览/文献图谱统一半径 10、文献节点透明度随与种子关联度升高而降低（种子/总览恒 1）、拖拽松手 releaseNodePin 后节点重新受力活动 | — |
 | `tests/graph-edge-lod.test.mjs` | 边 LOD 预览与 makeLayout 配置：开启 LOD 按节点当前坐标重算预览边（不沿用 render 旧坐标）、布局推进时同步刷新、≥100 节点用大图受力档小图保持默认、续算坐标平移到力场中心 | — |
 | `tests/force-layout.test.mjs` | 力导向适配层：60 节点黄金轨迹逐位一致、确定性、钉死/边界/碰撞/缺失端点/参数引用、拖拽 alpha 稳态、大种子图受力档 0 贴边、centerPositions 平移居中 | — |

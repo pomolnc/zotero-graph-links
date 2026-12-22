@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 修复（2026-12-22）
+
+- **总览在「整个范围都无记录」时不再只留一块空画布**（`content/graph.js`、`content/graph.xhtml`、`content/style.css`、`locale/`）：
+  - 现场：分类「control」79 篇条目在 `zotero-graph-relations.json` 中一条记录都没有，默认 `hideUnfetched` 把 79 个无记录节点全隐藏 → 画布全黑，覆盖栏显示 `显示 0 / 79 篇 · 有记录 0 · 已隐藏无记录 79`（部署与缓存均正常：profile 里的 xpi 与 `build/zotero-graph-0.6.0.xpi` 哈希一致、版本 0.6.0，关系文件 662 条有记录条目）。
+  - 画布空态：新增纯判断 `overviewEmptyKind(graph)`（`'unfetched'` / `'filtered'` / `null`）与 `drawOverviewEmpty(graph)`；全范围无记录时画布中央写「当前范围 N 篇都没有引用记录，无记录节点已隐藏 H 个」+ 下一步（先生成一次文献图谱 / 勾选显示无记录 / 切到整个库）；筛选筛空写「当前筛选条件下没有可显示的节点」，不再误报成全无记录。
+  - 工具栏新增「显示无记录」复选框（`#overviewShowUnfetched`，状态 `state.showUnfetched`，默认不勾）：勾上后 `buildOverview` 传 `hideUnfetched: false`，无记录条目按空心点线圆画出来，覆盖栏恢复「有记录 / 无记录」计数；切换即重建，不必关窗。
+  - 测试：`tests/overview.test.mjs` 新增「全隐藏返回空图、计数如实报出 + 勾选显示后恢复」（1 条）；`tests/graph-helpers.test.mjs` 新增 `overviewEmptyKind`（1 条）；`npm test` **273/273**。文档：`docs/specs/library-overview.md`、`docs/api/graph-ui.md`、`AGENTS.md`。
+
 ### 重构（2026-12-21）
 
 重构部分不改变行为（每步 `node --check` + `npm test` 通过后单独提交），`npm test` **265 → 270/270**；真机事件回归中另发现并修复一处拖拽缺陷，测试增至 **271/271**：

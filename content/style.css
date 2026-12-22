@@ -282,6 +282,10 @@ button:focus-visible, input[type="range"]:focus-visible {
   fill: var(--zg-fg-muted);
   font-size: 16px;
 }
+.zg-overview-empty-hint {
+  fill: var(--zg-fg-muted);
+  font-size: 12px;
+}
 
 /* ---------- 窗口骨架：外壳 --zg-shell 上摆纸面与面板条 ---------- */
 
@@ -732,6 +736,7 @@ button:focus-visible, input[type="range"]:focus-visible {
 /* display:flex 会盖掉 UA 的 [hidden]{display:none}，显式补一条 */
 .zg-overview[hidden] { display: none; }
 .zg-overview label { font-size: var(--zg-fs-sm); }
+.zg-overview-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .zg-overview-coverage { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 覆盖率明细：一行一条，截断与「没有骨架」用警示底色，不靠颜色单独表意 */
