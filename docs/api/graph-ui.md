@@ -19,6 +19,7 @@
 | `bindOverviewControls()` | 绑定范围下拉、`#overviewReload`（重新统计）、`#overviewDetailsToggle`、`#overviewShowUnfetched`（切换 `state.showUnfetched` 后重建，默认隐藏无记录） |
 | `overviewEmptyKind(graph)` | 纯判断：有节点→`null`；`graph === state.rawGraph` 且 `coverage.fetched === 0 && coverage.hiddenUnfetched > 0`→`'unfetched'`；其余空图（筛选筛空等）→`'filtered'` |
 | `drawOverviewEmpty(graph)` | 空画布提示：在 svg 根追加 `<g class="zg-overview-empty">`（不随 viewport 缩放平移）；`unfetched` 写「范围 N 篇都没有引用记录 + 下一步提示」，`filtered` 写筛选为空。`render` 在 `isOverview` 时调用 |
+| `appendOverviewLine(text, className, key)` | 往 `#overviewLines` 追加一行（重排时 `updateCoverage` 清空容器）；带 `key` 时按 `[data-overview-line="key"]` 找到原行并就地更新，同一 key 只保留一行（力导向预算截停用 `'force-budget'`），不带 key 保持追加语义 |
 | `drawPlaceholder()` | 空态提示 |
 | `toggleOverviewDetails(open)` | 总览「统计详情」折叠区开合，同步按钮文案与 `aria-expanded` |
 | `bindDisclosure(toggleId, panelId, labelKey)` | 通用折叠开关（操作说明 `#helpPanel`、图例 `#legendPanel`）：切 `hidden`、同步 `aria-expanded` 与两套 FTL 文案 |
@@ -38,7 +39,7 @@
 | `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → 确定性布局一次画完或 `startForceLoop` → 恢复选中/空态。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
 | `buildEdgeLayers(layout, isOverview)` | 按类别建边 `<path>`（相似/种子/高亮，总览加 `cite`/`cocitation`），挂到 `viewport` 并登记 `state.painter`；大种子图另建 `.zg-edge-preview` 与抽样表 `previewEdges`（不烘焙 `d`） |
 | `buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed })` | 建节点 `<g>`（圆点、标签、`<title>`、点击/双击/总览悬停事件）并挂到 `viewport`；圆点经 `makeNodeCircle`，`node.r` 仍写统一半径 |
-| `startForceLoop(layout)` | 力导向 rAF 循环：`ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('layoutFrameBudgetMs', 8))` → `paintLayout(step.moved > 0 \|\| layout.dragging)`；`!converged && !cutByBudget` 才续排；收敛且 `pendingFit` 时 `fitView`；总览受 `overviewForceBudgetMs` 墙钟截停并 `appendOverviewLine` 报未收敛 |
+| `startForceLoop(layout)` | 力导向 rAF 循环：`ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('layoutFrameBudgetMs', 8))` → `paintLayout(step.moved > 0 \|\| layout.dragging)`；`!converged && !cutByBudget` 才续排；收敛且 `pendingFit` 时 `fitView`；总览受 `overviewForceBudgetMs` 墙钟截停——每帧按 `state.layoutBudgetStart` 现算 `cutByBudget`（不得把截停结果留在闭包里），截停时 `appendOverviewLine(..., 'force-budget')` 就地更新一行未收敛提示 |
 | `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算，坐标先经 `ZoteroGraphForce.centerPositions` 平移到力场中心；总览分支传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`；≥`LARGE_MIN_NODES` 的种子图传 `config: LARGE_DEFAULTS`）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回；`state.edgeLod` 开启且 `moved !== false` 时再调 `paintPreviewEdges()` 刷新预览边 |
@@ -65,7 +66,7 @@
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 先把 `layout.config` 并到 `ZoteroGraphForce.DEFAULTS` 上再读 `marginX/marginY`（放射状布局的 config 只有 `alphaMin/quietRounds`，直接读会得到 `undefined` 把坐标算成 `NaN`）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
 | `releaseNodePin(node)` | 松手或 `Shift`+方向键移动后解除临时固定（清 `pinned/fx/fy`、`vx=vy=0`），节点回到力布局；`mouseup` 随后 `finishNodeDrag()` + `reheat(0.25)` |
 | `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类。松手时对拖过的节点调用 `releaseNodePin`，不再永久固定 |
-| `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`；拖动过的节点由 `releaseNodePin` 解除固定后再 `reheat(0.25)` 回到布局 |
+| `wakeNodeDrag()` / `finishNodeDrag()` | `wakeNodeDrag` 调 `ZoteroGraphForce.wakeDrag(layout)` 并确保 rAF 在跑（低档 alpha 0.06 脉冲）；`finishNodeDrag` 置 `layout.dragging=false`、`alphaTarget=0`；两者与 `reheat()` 在循环已停、重新拉起 rAF 时重置 `state.layoutBudgetStart`（`finishNodeDrag` 松手即重置），拖动/调参续算不受上一轮预算起点影响；拖动过的节点由 `releaseNodePin` 解除固定后再 `reheat(0.25)` 回到布局 |
 | `openSelected()` / `importSelected()` | 打开条目/DOI；确认后导入 Zotero |
 | `applyView()` / `setView(x,y,k)` / `zoomAt` / `zoomCenter` / `resetView` / `pan` / `fitView` | 视图变换，统一改 `viewport` 层的 `translate + scale`；`resetView` 把整个模型空间装进画布；缩放条（`+ − 适应 ⟲`）是唯一的视图操作入口，`resetView` 方法保留给 `0` 键与内部调用 |
 | `cancelAutoFit()` | 用户接管视图时清 `state.pendingFit`；平移/缩放/`0`/`F` 入口统一先调 |

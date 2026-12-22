@@ -30,6 +30,9 @@ var ZoteroGraphUI = {
     // 总览里鼠标正悬停的节点 id；悬停期间优先于 selectedId 决定显示哪批邻边
     hoverId: null,
     timer: null,
+    // 力导向「本轮续算」的墙钟起点（总览预算用）：初次布局与每次交互续算
+    // （拖动、调参）重新拉起循环时重置，否则截停后的续算会被旧起点立刻再次截停
+    layoutBudgetStart: 0,
     // 视图变换：translate(x,y) scale(k)，作用于统一 viewport 层
     view: { x: 0, y: 0, k: 1 },
     viewport: null,
@@ -697,16 +700,24 @@ var ZoteroGraphUI = {
 
   /**
    * 往覆盖面板追加一行（布局截停这类「跑完之后才知道」的信息）。
-   * 只追加不去重：每次重排都会先被 updateCoverage 清空，不会堆叠。
+   * 重排时 updateCoverage 会清空整个容器；带 key 的提示只保留一行并就地更新，
+   * 避免拖动/调参反复触发截停时把面板刷满。没有 key 的调用保持追加语义。
    */
-  appendOverviewLine(text, className) {
+  appendOverviewLine(text, className, key) {
     if (!text) return;
     const lines = document.getElementById('overviewLines');
     if (!lines) return;
-    const div = document.createElement('div');
+    let div = null;
+    if (key && typeof lines.querySelector === 'function') {
+      div = lines.querySelector('[data-overview-line="' + key + '"]');
+    }
+    if (!div) {
+      div = document.createElement('div');
+      if (key) div.setAttribute('data-overview-line', key);
+      lines.appendChild(div);
+    }
     div.className = 'zg-overview-line' + (className ? ' ' + className : '');
     div.textContent = text;
-    lines.appendChild(div);
   },
 
   /**
@@ -1658,16 +1669,17 @@ var ZoteroGraphUI = {
    * 确定性布局不进这里：闭式解一次画完，不偷偷续跑力导向。
    */
   startForceLoop(layout) {
-    const startedAt = Date.now();
+    this.state.layoutBudgetStart = Date.now();
     let frames = 0;
     // 总览的力导向有墙钟预算（默认 3s）：alpha 从 1 衰到 0.02 恒定 277 轮，
     // 500 节点实测 11s 才停（bench/run-overview.mjs）。与其让画面抖十秒，
     // 不如在预算处停住并在面板上写明「没收敛」——不假装已经排好了。
     // 种子视图预算是 0，走原来的收敛判定，一个字节都不变。
+    // 预算按「本轮续算」计时：截停后拖动/调参重新拉起循环会重置起点，
+    // 续算不再受旧起点牵连；截停提示用固定 key 就地更新，不堆叠。
     const budgetMs = this.state.scope === 'overview'
       ? prefNum('overviewForceBudgetMs', 3000)
       : 0;
-    let cutByBudget = false;
     const tick = () => {
       this.state.timer = null;
       frames++;
@@ -1683,17 +1695,17 @@ var ZoteroGraphUI = {
       // 位移为 0 的轮次不必重写 DOM（收敛尾声几乎都是 0）
       this.paintLayout(step.moved > 0 || layout.dragging);
       const converged = ZoteroGraphForce.shouldStop(layout);
-      if (!converged && !layout.dragging && budgetMs > 0
-        && (Date.now() - startedAt) > budgetMs) {
-        cutByBudget = true;
-      }
+      // 预算每帧按本轮起点现算：不能把截停标志留在闭包外——一旦置真，
+      // 之后拖动/调参重新拉起循环会被永久判成「已截停」，一帧都跑不动
+      const cutByBudget = !converged && !layout.dragging && budgetMs > 0
+        && (Date.now() - this.state.layoutBudgetStart) > budgetMs;
       // 拖拽时不再强制续帧：按住不动会靠 quiet 判据停住调度（不空转）；
       // 指针再动时 wakeNodeDrag() 会重新拉起 tick。
       if (!converged && !cutByBudget) {
         this.state.timer = requestAnimationFrame(tick);
         return;
       }
-      const elapsed = Date.now() - startedAt;
+      const elapsed = Date.now() - this.state.layoutBudgetStart;
       Zotero.debug('Zotero Graph Links UI: layout '
         + (cutByBudget ? 'cut by budget' : 'converged') + ' in ' + elapsed
         + 'ms, frames=' + frames + ', iterations=' + layout.iterations
@@ -1702,7 +1714,7 @@ var ZoteroGraphUI = {
         this.appendOverviewLine(this.textf('zg-overview-force-budget', {
           ms: elapsed,
           iterations: layout.iterations
-        }), 'zg-overview-warn');
+        }), 'zg-overview-warn', 'force-budget');
       }
       // 布局落位后铺满视图一次：大图在 800×600 视图里按 100% 缩放着看不全。
       // 用户在布局过程中自己缩放过就不动它。
@@ -1966,6 +1978,7 @@ var ZoteroGraphUI = {
     if (layout.deterministic) return;
     layout.alpha = Math.max(layout.alpha, alpha == null ? 0.85 : alpha);
     if (!this.state.timer) {
+      this.state.layoutBudgetStart = Date.now();
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
     }
   },
@@ -1981,6 +1994,7 @@ var ZoteroGraphUI = {
     // 所以按住不动会很快安静，指针一动立刻续上
     ZoteroGraphForce.wakeDrag(layout);
     if (!this.state.timer) {
+      this.state.layoutBudgetStart = Date.now();
       this.state.timer = requestAnimationFrame(this.state.layoutTick);
     }
   },
@@ -1995,6 +2009,9 @@ var ZoteroGraphUI = {
     if (!layout || layout.deterministic) return;
     layout.dragging = false;
     layout.alphaTarget = 0;
+    // 松手即开始新一轮冷却计时：拖了多久都只算拖拽期间，不能一松手就被
+    // 拖拽前/拖动期间的旧墙钟起点立刻截停
+    this.state.layoutBudgetStart = Date.now();
     if (layout.quiet >= layout.config.quietRounds) {
       layout.alpha = Math.min(layout.alpha, layout.config.alphaMin);
       return;

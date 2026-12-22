@@ -9,6 +9,11 @@
 
 ### 修复（2026-12-22）
 
+- **总览力导向截停提示不再刷屏，拖动/调参续算不再被一帧秒杀**（`content/graph.js`）：
+  - 现场：覆盖面板堆了 20 多条「力导向跑了 5836ms (86 轮) 还没收敛…」到 14000ms (124 轮)，ms 逐条递增。
+  - 根因：`startForceLoop` 把 `cutByBudget` 声明在 tick 闭包外，一旦超预算置为 `true` 就永久为真；之后 `wakeNodeDrag`/`reheat` 重新拉起同一个 tick 时仍判为已截停，一帧即停并再追加一行提示。且 `startedAt` 只在首次 `startForceLoop` 时取，续算立刻满足 `Date.now() - startedAt > budgetMs`。`appendOverviewLine` 只追加不去重，提示越拖越多（拖动中每次指针移动唤醒一次，就追加一行）。
+  - 修复：`cutByBudget` 改为每帧按 `state.layoutBudgetStart` 现算的局部常量；新增 `state.layoutBudgetStart`，`reheat`/`wakeNodeDrag`/`finishNodeDrag` 在循环停下后重新拉起 rAF 时重置起点（`finishNodeDrag` 松手即重置，拖动时长不计入冷却预算）；`appendOverviewLine(text, className, key)` 支持按 `[data-overview-line="key"]` 就地更新，预算提示传 `'force-budget'` 只留一行，无 key 保持追加语义。
+  - 测试：新增 `tests/overview-force-budget.test.mjs` 3 条（截停后调参续算重置计时并继续推进、同 key 只更新一行；拖拽期间不截停且松手获新预算；`appendOverviewLine` 去重与追加语义），`npm test` **276/276**。文档：`docs/api/graph-ui.md`、`docs/specs/graph-performance.md`、`AGENTS.md`。
 - **总览在「整个范围都无记录」时不再只留一块空画布**（`content/graph.js`、`content/graph.xhtml`、`content/style.css`、`locale/`）：
   - 现场：分类「control」79 篇条目在 `zotero-graph-relations.json` 中一条记录都没有，默认 `hideUnfetched` 把 79 个无记录节点全隐藏 → 画布全黑，覆盖栏显示 `显示 0 / 79 篇 · 有记录 0 · 已隐藏无记录 79`（部署与缓存均正常：profile 里的 xpi 与 `build/zotero-graph-0.6.0.xpi` 哈希一致、版本 0.6.0，关系文件 662 条有记录条目）。
   - 画布空态：新增纯判断 `overviewEmptyKind(graph)`（`'unfetched'` / `'filtered'` / `null`）与 `drawOverviewEmpty(graph)`；全范围无记录时画布中央写「当前范围 N 篇都没有引用记录，无记录节点已隐藏 H 个」+ 下一步（先生成一次文献图谱 / 勾选显示无记录 / 切到整个库）；筛选筛空写「当前筛选条件下没有可显示的节点」，不再误报成全无记录。
