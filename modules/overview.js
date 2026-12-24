@@ -403,33 +403,11 @@ var ZoteroGraphOverview = {
         ref: similarity.idfMap(stats.dfRef, stats.totalRef),
         cite: similarity.idfMap(stats.dfCite, stats.totalCite)
       };
-      const maxPer = Math.max(1, opts.maxEdgesPerNode);
-      // 候选对共享的 id 可能上百个，每对都 weights.get(id) 是重复查表；
-      // 每个候选预先算一份「id → 权重」，后续按预计算表累加（结果逐位一致）
-      const canPrecompute = typeof similarity.weightView === 'function'
-        && typeof similarity.weightedJaccardView === 'function';
-      const refViews = canPrecompute ? new Map() : null;
-      const citeViews = canPrecompute ? new Map() : null;
-      if (canPrecompute) {
-        for (const n of candidates) {
-          refViews.set(n.id, similarity.weightView(n._refs, weights.ref));
-          citeViews.set(n.id, similarity.weightView(n._citedBy, weights.cite));
-        }
-      }
+      const ctx = this._similarityViews(candidates, similarity, weights);
       for (const [i, j] of similarity.sharedPairs(candidates, opts.minShared)) {
         const a = candidates[i];
         const b = candidates[j];
-        let sim;
-        if (canPrecompute) {
-          const ref = similarity.weightedJaccardView(
-            a._refs, refViews.get(a.id), b._refs, refViews.get(b.id));
-          const cite = similarity.weightedJaccardView(
-            a._citedBy, citeViews.get(a.id), b._citedBy, citeViews.get(b.id));
-          sim = { ref: ref.score, cite: cite.score, sharedRef: ref.shared, sharedCite: cite.shared };
-        }
-        else {
-          sim = similarity.pairSimilarity(a, b, stats, weights);
-        }
+        const sim = this._pairSimilarity(a, b, similarity, stats, weights, ctx);
         if (sim.sharedRef >= opts.minShared) {
           simEdges.push({
             source: a.id,
@@ -459,27 +437,59 @@ var ZoteroGraphOverview = {
           });
         }
       }
-      // 每个节点的同类边按强度截断，避免 hub 把画面糊死；截断只影响绘制，
-      // 度数在截断前算好（度数反映真实结构，不因显示配额而变）
-      const perNode = new Map();
-      for (const edge of simEdges) {
-        for (const id of [edge.source, edge.target]) {
-          if (!perNode.has(id)) perNode.set(id, []);
-          perNode.get(id).push(edge);
-        }
-      }
-      const drop = new Set();
-      for (const list of perNode.values()) {
-        for (const kind of ['coupling', 'cocitation']) {
-          const same = list.filter(e => e.kind === kind).sort((a, b) => b.weight - a.weight);
-          for (const edge of same.slice(maxPer)) drop.add(edge);
-        }
-      }
-      for (let i = simEdges.length - 1; i >= 0; i--) {
-        if (drop.has(simEdges[i])) simEdges.splice(i, 1);
-      }
+      this._trimSimilarityEdges(simEdges, Math.max(1, opts.maxEdgesPerNode));
     }
     return simEdges;
+  },
+
+  /**
+   * 候选对的预计算权重视图：候选对共享的 id 可能上百个，每对都 weights.get(id) 是重复查表；
+   * 每个候选预先算一份「id → 权重」，后续按预计算表累加（结果逐位一致）。
+   */
+  _similarityViews(candidates, similarity, weights) {
+    const canPrecompute = typeof similarity.weightView === 'function'
+      && typeof similarity.weightedJaccardView === 'function';
+    if (!canPrecompute) return { canPrecompute: false, refViews: null, citeViews: null };
+    const refViews = new Map();
+    const citeViews = new Map();
+    for (const n of candidates) {
+      refViews.set(n.id, similarity.weightView(n._refs, weights.ref));
+      citeViews.set(n.id, similarity.weightView(n._citedBy, weights.cite));
+    }
+    return { canPrecompute: true, refViews, citeViews };
+  },
+
+  /** 一对候选的耦合/共被引相似度：有预计算视图走快路径，否则退回 pairSimilarity */
+  _pairSimilarity(a, b, similarity, stats, weights, ctx) {
+    if (ctx.canPrecompute) {
+      const ref = similarity.weightedJaccardView(
+        a._refs, ctx.refViews.get(a.id), b._refs, ctx.refViews.get(b.id));
+      const cite = similarity.weightedJaccardView(
+        a._citedBy, ctx.citeViews.get(a.id), b._citedBy, ctx.citeViews.get(b.id));
+      return { ref: ref.score, cite: cite.score, sharedRef: ref.shared, sharedCite: cite.shared };
+    }
+    return similarity.pairSimilarity(a, b, stats, weights);
+  },
+
+  /** 每个节点的同类边按强度截断，避免 hub 把画面糊死；截断只影响绘制，度数在截断前算好 */
+  _trimSimilarityEdges(simEdges, maxPer) {
+    const perNode = new Map();
+    for (const edge of simEdges) {
+      for (const id of [edge.source, edge.target]) {
+        if (!perNode.has(id)) perNode.set(id, []);
+        perNode.get(id).push(edge);
+      }
+    }
+    const drop = new Set();
+    for (const list of perNode.values()) {
+      for (const kind of ['coupling', 'cocitation']) {
+        const same = list.filter(e => e.kind === kind).sort((a, b) => b.weight - a.weight);
+        for (const edge of same.slice(maxPer)) drop.add(edge);
+      }
+    }
+    for (let i = simEdges.length - 1; i >= 0; i--) {
+      if (drop.has(simEdges[i])) simEdges.splice(i, 1);
+    }
   },
 
   /** 节点超过 maxNodes 时截断：连通节点优先、孤立节点按配额保留；裁完按保留图重算 */
