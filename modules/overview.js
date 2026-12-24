@@ -196,16 +196,6 @@ var ZoteroGraphOverview = {
    *   itemByID  Map<itemID, item>，用于快照校验
    *   options   {maxNodes, maxEdgesPerNode, maxShared}
    */
-  /**
-   * 建图。
-   *
-   * @param {object} input
-   *   items     本次口径内的本地条目（分类或整库），已被调用方筛过
-   *   relations ZoteroGraphRelations.data（{items:{key:{updatedAt,records[]}}}）
-   *   match     (paper) => {level,item,reason,score}，通常是 ZoteroGraphIdentity.match 的闭包
-   *   itemByID  Map<itemID, item>，用于快照校验
-   *   options   {maxNodes, maxEdgesPerNode, maxShared}
-   */
   build(input) {
     const items = (input.items || []).filter(Boolean);
     const store = (input.relations && input.relations.items) || {};

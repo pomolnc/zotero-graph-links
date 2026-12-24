@@ -13,8 +13,6 @@ var ZoteroGraphDefaultEdgeThreshold = 240;
 // 不再两处各写一遍；文献图谱用透明度编码与中心文献的关联度（见 ZoteroGraphUI#nodeOpacity）
 var ZoteroGraphNodeRadius = ZoteroGraphStyle.NODE_RADIUS;
 var ZoteroGraphOpacityFloor = ZoteroGraphStyle.OPACITY_FLOOR;
-var ZoteroGraphSimMin = ZoteroGraphStyle.SIM_MIN;
-var ZoteroGraphSimMax = ZoteroGraphStyle.SIM_MAX;
 // 偏好键统一前缀：调用处只写短键名，不在每行重复拼 'extensions.zotero-graph.'
 var ZoteroGraphPrefPrefix = 'extensions.zotero-graph.';
 // 筛选年份的“无上限”哨兵：年份上限输入框留空时用它，年份未知节点不再命中
