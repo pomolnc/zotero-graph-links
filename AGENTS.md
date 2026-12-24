@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 285/285） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 292/292） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -57,10 +57,10 @@
 | `modules/layout-modes.js` | `ZoteroGraphLayoutModes`：放射状 / 时间轴（年表散点图）两种确定性布局（闭式规则算坐标，无随机无迭代），零 DOM | 绘制与交互 |
 | `modules/graph-style.js` | `ZoteroGraphStyle`：节点统一半径与关联度→透明度映射（图谱窗口与离线查看器共用的唯一一份公式），零 DOM 零 Zotero | 绘制与交互 |
 | `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则），零 DOM 零网络 | 网络 IO、布局、绘制 |
-| `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目 | 图谱布局 |
-| `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取 | 网络 IO |
+| `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目（`paperFromRecord` / `importPaper`，含 silent 静默创建与查重） | 图谱布局 |
+| `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取、记录收录状态更新（`markMatched`） | 网络 IO |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
-| `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染 | 抓取决策 |
+| `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染；未收录行可一键「创建条目」并原地更新为库内 | 抓取决策 |
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
@@ -77,13 +77,14 @@
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |
 | `tests/identity-match.test.mjs` | 匹配回归：预计算索引与逐条现取结果逐条一致、读字段次数不随「记录数 × 条目数」增长、同候选只算一次、剪枝不漏模糊命中（0.3.1 全图卡死的护栏） | — |
-| `tests/identity-dedup.test.mjs` | 导入去重与索引冲突：多值 DOI/外部 ID 进 `index.conflicts`、默认主选 itemID 最小者、`match` 按 `opts.libraryID` 同库优先且缓存隔离、`importPaper` 命中复用/取消/疑似警告、占位 DOI 过滤 | — |
+| `tests/identity-dedup.test.mjs` | 导入去重与索引冲突：多值 DOI/外部 ID 进 `index.conflicts`、默认主选 itemID 最小者、`match` 按 `opts.libraryID` 同库优先且缓存隔离、`importPaper` 命中复用/取消/疑似警告、silent 静默创建/复用且不弹框、`paperFromRecord` 记录转 paper、占位 DOI 过滤 | — |
 | `tests/identity-index-match.test.mjs` | 标题模糊匹配的倒排快速路径（年份±1/首作者桶 + 排序 bigram 码表）：建表、与旧全表扫描逐字段差分一致（含平局/阈值/作者年份剪枝）、随机标题差分、`_sortedDice` 与 `dice` 同分 | — |
 | `tests/identity-match-cache.test.mjs` | 跨会话匹配缓存：索引指纹稳定且字段/条目变化必变、指纹一致命中不重算且结果逐字段一致、matched/ambiguous/missing/conflicts 还原、指纹变化/损坏/版本不符/itemID 失效一律重算、缓存键含 DOI | — |
 | `tests/relations-reload-stamp.test.mjs` | `relations.reload()` 读盘短路：文件未变不重读、外部改写（mtime/size）重读、同进程另一副本写代数强制重读、自己写后不重读、无 `pathToFile` 退回无条件重读 | — |
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
 | `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：显示数据源返回数、每侧上限、截断条数；未截断不显示提示 | — |
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
+| `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |

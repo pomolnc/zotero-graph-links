@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 功能（2026-12-24）
+
+- **条目面板未收录文献一键「创建条目」**（`modules/item-pane.js`、`modules/identity.js`、`modules/relations.js`、`tests/`）：
+  - 「引用与施引」列表里仅 `未收录`（`localLevel=missing`）行在徽标旁显示「创建条目」按钮；`库内` / `疑似库内` 行不显示（点行即可打开已有条目）。
+  - 点击后按记录的标题/作者/年份/期刊/DOI/URL 在当前条目所在库创建 `journalArticle`：`Identity.paperFromRecord` 把扁平记录转成 paper 形状，`Identity.importPaper(paper, win, { silent: true, libraryID })` 静默创建、不弹确认框；库内已有精确命中（DOI/标题）时直接复用已有条目，不新建重复条目。新建条目打 `zotero-graph-import` 标签。
+  - 创建成功后原地把该行与同 `paperId` 的另一侧行更新为绿色 `库内` 徽标、隐藏按钮，记录 `localLevel/localItemID/localLibraryID/localReason` 同步更新，`Relations.markMatched` 落盘并通知关系图谱栏刷新；失效本地索引缓存；之后整行点击直接打开新建条目。失败时按钮变「创建失败，重试」并保留未收录状态。
+  - 测试：新增 `tests/pane-create-record.test.mjs`（3 条：仅未收录行有按钮、点击静默创建并双行更新+落盘+行点击打开新条目、失败可重试）；`tests/identity-dedup.test.mjs` 补 3 条（`paperFromRecord` 转换、silent 创建尊重 libraryID 且不弹框、silent 复用已有条目不弹框不切换选中）；`tests/relations-persist.test.mjs` 补 1 条（`markMatched` 同时更新引用/施引记录并落盘）；`npm test` **292/292**。文档同步 `docs/api/item-pane.md`、`docs/api/identity.md`、`docs/api/relations.md`、`docs/specs/item-pane-sections.md`、`AGENTS.md`。
+
 ### 功能（2026-12-22）
 
 - **属性边数阈值：边多时默认隐藏全部连线，边少时默认显示，可配置**（`content/graph.js`、`content/graph.xhtml`、`prefs.js`、`content/preferences.xhtml`、`locale/`）：

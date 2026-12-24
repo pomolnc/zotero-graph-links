@@ -63,6 +63,7 @@
 | `toRecord(paper, type, matchFn?)` | 生成单条记录（含方向/标签/本地匹配结果；`localLibraryID` 记录命中条目所在库，`localConflicts` 记录命中时的重复候选数，>1 表示身份冲突） |
 | `saveForItem(item, payload)` | 写 entry 并按 `maxPerType()` 截断，写入 `totals`/`truncated` 并合并落盘；返回值带 `persisted`（见下） |
 | `removeForItem(item)` | 删 entry 并写入 `removed` 时间戳（防止旧副本复活） |
+| `markMatched(seedItem, paperId, localItem, patch?)` | 把该条目下同 `paperId` 的记录（引用/施引两侧）标为 `localLevel='matched'`、`localItemID/localLibraryID` 指向新建条目、`localConflicts=0`、`localReason`（默认 `created`），严格递增 `updatedAt` 后走 `save()` 合并落盘；条目不存在或未命中返回 `false` |
 | `save()` | 合并写盘（读盘 → `_merge` → `_compact`），返回 `Promise<boolean>`；失败原因在 `lastError` |
 | `lastError` | 最近一次写盘/校验失败的原因，成功后置 `null` |
 | `findByPaperId(paperId)` | 跨条目反查：哪些条目存过这篇文献 |

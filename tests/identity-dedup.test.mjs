@@ -43,12 +43,16 @@ function makeEnv(items, opts = {}) {
         return ids.map(id => items.find(item => item.id === id)).filter(Boolean);
       }
     },
-    Item: function ZoteroItem(type, libraryID) {
+    // 与真实 Zotero.Item 一致：构造器只收 itemType 一个参数，传第二个参数要报错
+    Item: function ZoteroItem(type) {
+      if (arguments.length > 1) {
+        throw new Error('Zotero.Item constructor only takes one parameter');
+      }
       const fields = {};
       const tags = [];
       const item = {
         id: 9000 + created.length,
-        libraryID,
+        libraryID: 1,
         key: 'NEW' + String(created.length).padStart(5, '0'),
         type,
         fields,
@@ -243,6 +247,57 @@ test('importPaper warns on an ambiguous existing item and honors cancel', async 
   assert.equal(created, accepted.created[0]);
   assert.match(accepted.confirms[0].text, /疑似/);
   assert.equal(accepted.Identity.lastImport.reused, false);
+});
+
+test('paperFromRecord converts persisted record fields for importPaper', () => {
+  const { Identity } = makeEnv([]);
+  const paper = Identity.paperFromRecord({
+    paperId: 'W1', title: 'T', year: 2012,
+    authors: ['A B', { name: 'C D' }, ''], venue: 'V',
+    doi: 'https://doi.org/10.1/X', url: 'https://u'
+  });
+  assert.equal(paper.paperId, 'W1');
+  assert.equal(paper.title, 'T');
+  assert.equal(paper.year, 2012);
+  assert.equal(paper.venue, 'V');
+  assert.equal(paper.externalIds.DOI, 'https://doi.org/10.1/X');
+  assert.equal(paper.url, 'https://u');
+  assert.deepEqual(JSON.parse(JSON.stringify(paper.authors)),
+    [{ name: 'A B' }, { name: 'C D' }]);
+  const empty = Identity.paperFromRecord(null);
+  assert.equal(empty.title, '');
+  assert.equal(empty.authors.length, 0);
+});
+
+test('importPaper silent mode creates without confirm and respects libraryID', async () => {
+  const { Identity, created, confirms } = makeEnv([], { selectedLibraryID: 1 });
+  const paper = Identity.paperFromRecord({
+    paperId: 'W9', title: 'Sidebar created', year: 2008,
+    authors: ['Bill Ross'], venue: 'Springer', doi: '10.1/side', url: ''
+  });
+  const item = await Identity.importPaper(paper, null, { silent: true, libraryID: 2 });
+  assert.equal(created.length, 1);
+  assert.equal(item.libraryID, 2, '显式 libraryID 优先于主窗选中库');
+  assert.equal(confirms.length, 0, '静默创建不弹确认框');
+  assert.equal(item.getField('title'), 'Sidebar created');
+  assert.equal(item.getField('DOI'), '10.1/side');
+  assert.equal(item.getField('publicationTitle'), 'Springer');
+  assert.equal(item.getField('date'), '2008');
+  assert.deepEqual(JSON.parse(JSON.stringify(item.tags)), ['zotero-graph-import']);
+  assert.equal(Identity.lastImport.reused, false);
+});
+
+test('importPaper silent mode reuses an existing matched item without prompt', async () => {
+  const existing = makeItem(1, 1, { title: 'Existing paper', DOI: '10.1/exist', key: 'EXIST1' });
+  const { Identity, created, confirms, selected } = makeEnv([existing]);
+  const result = await Identity.importPaper({
+    paperId: 'p', title: 'Imported title', externalIds: { DOI: '10.1/exist' }
+  }, null, { silent: true });
+  assert.equal(result, existing);
+  assert.equal(created.length, 0, '命中已有条目时不新建');
+  assert.equal(confirms.length, 0, '静默模式不弹确认框');
+  assert.deepEqual(selected, [], '静默模式不替用户切换选中条目');
+  assert.equal(Identity.lastImport.reused, true);
 });
 
 test('placeholder DOI values are filtered out instead of colliding', async () => {

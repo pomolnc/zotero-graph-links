@@ -741,19 +741,49 @@ var ZoteroGraphIdentity = {
 
   lastImport: null,
 
-  async importPaper(paper, window) {
+  /** 持久化记录（扁平字段）→ importPaper 需要的 paper 形状 */
+  paperFromRecord(record) {
+    const rec = record || {};
+    const authors = Array.isArray(rec.authors) ? rec.authors : [];
+    return {
+      paperId: String(rec.paperId || ''),
+      title: String(rec.title || ''),
+      year: Number(rec.year) || null,
+      authors: authors.map(name => {
+        const text = String(name && typeof name === 'object' ? (name.name || '') : (name || '')).trim();
+        return text ? { name: text } : null;
+      }).filter(Boolean),
+      venue: String(rec.venue || ''),
+      externalIds: { DOI: String(rec.doi || '') },
+      url: String(rec.url || '')
+    };
+  },
+
+  /**
+   * @param {object} [options] {silent, libraryID}
+   *   silent: 条目面板行内「创建条目」用——不弹确认框；库内精确命中时直接复用已有条目，
+   *           不新建重复条目；疑似命中仍按用户点击意图新建（记录本身已标为未收录）。
+   *   libraryID: 目标库；不传时沿用主窗口当前选中的库。
+   */
+  async importPaper(paper, window, options) {
+    const opts = options || {};
+    const silent = !!opts.silent;
     const win = window || Zotero.getMainWindow();
     const title = (paper && paper.title) || '(untitled)';
     this.lastImport = null;
 
-    let libraryID = Zotero.Libraries.userLibraryID;
-    try {
-      const ids = win && win.ZoteroPane && win.ZoteroPane.getSelectedLibraryIDs
-        ? win.ZoteroPane.getSelectedLibraryIDs() || []
-        : [];
-      if (ids.length && Number.isInteger(ids[0])) libraryID = ids[0];
+    let libraryID = Number.isInteger(opts.libraryID)
+      ? opts.libraryID
+      : Zotero.Libraries.userLibraryID;
+    if (!Number.isInteger(opts.libraryID)) {
+      try {
+        const ids = win && win.ZoteroPane && win.ZoteroPane.getSelectedLibraryIDs
+          ? win.ZoteroPane.getSelectedLibraryIDs() || []
+          : [];
+        if (ids.length && Number.isInteger(ids[0])) libraryID = ids[0];
+      }
+      catch (e) {}
     }
-    catch (e) {}
 
     // 导入前先在目标库查重：同一篇文献不该因为重复点「导入」而在库里多出多份
     let existing = null;
@@ -765,6 +795,10 @@ var ZoteroGraphIdentity = {
     }
 
     if (existing && existing.level === 'matched' && existing.item) {
+      if (silent) {
+        this.lastImport = { item: existing.item, reused: true, reason: existing.reason || '' };
+        return existing.item;
+      }
       const existingTitle = this._itemTitle(existing.item) || title;
       const open = Services.prompt.confirm(win, '库内已收录',
         '库中已有这篇文献：\n' + existingTitle
@@ -787,12 +821,14 @@ var ZoteroGraphIdentity = {
       warning = '\n\n注意：库中可能有相同文献《' + this._itemTitle(existing.item)
         + '》（疑似匹配：' + (existing.reason || 'fuzzy title') + '）。';
     }
-    if (!Services.prompt.confirm(win, '导入文献',
+    if (!silent && !Services.prompt.confirm(win, '导入文献',
       '将向当前 Zotero 库写入：\n' + title + warning + '\n\n导入后请核对元数据。继续？')) {
       return null;
     }
 
-    const item = new Zotero.Item('journalArticle', libraryID);
+    // Zotero.Item 构造器只接收 itemType 一个参数；目标库必须在创建后赋给 libraryID
+    const item = new Zotero.Item('journalArticle');
+    item.libraryID = libraryID;
     item.setField('title', title);
     const doi = this.normalizeDOI(paper.externalIds && paper.externalIds.DOI);
     if (doi) item.setField('DOI', doi);

@@ -230,6 +230,42 @@ test('写盘成功时 persisted=true', async () => {
   assert.equal(a.lastError, null);
 });
 
+test('markMatched marks reference and citation records of the same paper and persists', async () => {
+  const proc = makeProcess();
+  const a = loadRelations(proc);
+  await a.init();
+  const base = payload(2);
+  const citation = {
+    type: 'citation', relation: 'citedBy', direction: 'in', label: '引用本文',
+    paperId: 'W0', title: 'ref 0', year: 2020, authors: [], venue: '', doi: '',
+    citationCount: 0, url: ''
+  };
+  await a.saveForItem(item('AAAA1111'), Object.assign({}, base, { citations: [citation] }));
+  const local = { id: 42, libraryID: 1, key: 'NEWKEY' };
+  const ok = await a.markMatched(item('AAAA1111'), 'W0', local, { localReason: 'created' });
+  assert.equal(ok, true);
+
+  const entry = a.get(item('AAAA1111'));
+  const hits = entry.records.filter(r => r.paperId === 'W0');
+  assert.equal(hits.length, 2, '引用与施引两条记录都要更新');
+  for (const r of hits) {
+    assert.equal(r.localLevel, 'matched');
+    assert.equal(r.localItemID, 42);
+    assert.equal(r.localLibraryID, 1);
+    assert.equal(r.localReason, 'created');
+    assert.equal(r.localConflicts, 0);
+  }
+  const other = entry.records.find(r => r.paperId === 'W1');
+  assert.equal(other.localLevel, undefined, '其他记录不受影响');
+
+  const saved = JSON.parse(proc.disk.get(FILE));
+  const savedHits = saved.items['1-AAAA1111'].records.filter(r => r.paperId === 'W0');
+  assert.equal(savedHits.length, 2);
+  assert.equal(savedHits[0].localLevel, 'matched');
+  assert.equal(savedHits[0].localItemID, 42);
+  assert.equal(await a.markMatched(item('AAAA1111'), 'NOPE', local), false);
+});
+
 /* ---------------- 4. 删除跨实例生效 ---------------- */
 
 test('删除不会被旧副本复活', async () => {

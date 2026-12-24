@@ -18,9 +18,11 @@
 | `remountNetwork(item)` | 兜底：按 `data-pane` 找活着的 body 重挂图谱栏 |
 | `setSummaryText(ctx, text)` / `applySummary(ctx, entry)` | 折叠摘要；两栏文案相同（`引用 N · 施引 M`），数字不一致即不同步 |
 | `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match(paper, index, { libraryID: item.libraryID })` 逐条匹配 |
-| `renderGroup(doc, entry, type)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开 |
-| `renderRow(doc, rec, index)` | 单行：行首方向 `→/←` + 标题/年份/venue + 库内状态/互引徽标（`localConflicts > 1` 时追加 `重复候选 ×N` 警告徽标与说明）+ 行尾 `↗ 打开`；`role="button"` 支持 Enter/空格 |
-| `openRecord(rec)` | 优先跳库内条目（`localItemID`），否则打开 DOI/URL |
+| `renderGroup(doc, entry, type, ctx?)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开；`ctx` 透传给行内「创建条目」按钮 |
+| `renderRow(doc, rec, index, opts?)` | 单行：行首方向 `→/←` + 标题/年份/venue + 库内状态/互引徽标（`localConflicts > 1` 时追加 `重复候选 ×N` 警告徽标与说明）+ 行尾 `↗ 打开`；未收录行在「未收录」徽标后追加「创建条目」按钮；`opts.ctx` 供创建成功后原地更新；`role="button"` 支持 Enter/空格 |
+| `createRecord(rec, ctx, ui)` | 行内「创建条目」：`Identity.paperFromRecord(rec)` → `Identity.importPaper(paper, win, {silent: true, libraryID})`（不弹确认框，库内精确命中则复用）→ `Relations.markMatched` 落盘 → 原地把同 `paperId` 的行标成「库内」并隐藏按钮 → 失效本地索引缓存并通知图谱栏刷新；失败时按钮变为「创建失败，重试」并保留未收录状态 |
+| `updateCreatedRows(ctx, rec, patch)` / `findRows(node, paperId)` | 把当前栏里同 `paperId` 的引用/施引两行一起更新（`localLevel=matched`、徽标「库内」、按钮 `hidden`），不整栏重绘、不丢滚动位置 |
+| `openRecord(rec)` | 优先跳库内条目（`localItemID`，创建成功后指向新条目），否则打开 DOI/URL |
 | `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md)；每个邻接节点由 `_networkNodeGroup(doc, row, geo, y)` 建、种子由 `_networkSeedGroup(doc, seedTitle, geo)` 建 |
 | `paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width)` | 缩略图谱：`loadNeighborhood` + `buildGraph`（与独立窗口同一份缓存、同一个构图函数），节点预算 `MINI_NODES=16` |
 | `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG；边与节点样式取自 `ZoteroGraphLayout.miniEdgeStyle` / `miniNodeStyle` |
@@ -47,6 +49,7 @@
 | 行首 `→` / `←` | `record.type`（`reference` / `citation`），方向只在行首与组头出现一次 |
 | `互引` | `record.mutual` |
 | `库内` / `疑似库内` / `未收录` | `record.localLevel`（`matched` / `ambiguous` / `missing`） |
+| `创建条目` 按钮 | 仅 `localLevel === 'missing'`（`未收录`）行显示；成功后徽标原地改为 `库内`、按钮隐藏，`record.localItemID/localLibraryID/localLevel/localReason` 同步更新并落盘 |
 | `重复候选 ×N` | `record.localConflicts`（`>1` 时显示，说明同一 DOI / 外部 ID 命中库内多个条目，当前按同库优先、itemID 最小者取主选） |
 
 `DOI` 不再逐行贴徽标（几乎每行都有，无区分度）；标题与年份仍在行内，DOI/URL 由点击行打开。

@@ -18,7 +18,8 @@
 | `loadMatchCache(index)` | 读 `<ProfD>/zotero-graph-match-cache.json`；仅 `MATCH_CACHE_VERSION` 与 `index.fingerprint` 都一致才启用 `index.diskCache`，否则返回 `false` 并留空表等本次重算覆盖；不抛错 |
 | `saveMatchCache(index)` | `index.diskDirty` 为真时覆盖写缓存（`{version, fingerprint, entries}`），返回 `Promise<boolean>`；失败静默降级 |
 | `findExisting(paper, libraryID?)` | 导入前查重：在目标库（缺省按 `scope`）建索引并 `match`，返回 `{level, item, reason, score, conflicts?}` |
-| `importPaper(paper, window)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签 |
+| `paperFromRecord(record)` | 持久化扁平记录（`paperId/title/year/authors/venue/doi/url`）→ `importPaper` 需要的 paper 形状（`authors: [{name}]`、`externalIds.DOI`） |
+| `importPaper(paper, window, options?)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签。`options.silent`（条目面板行内「创建条目」用）不弹确认框、命中精确匹配直接复用且不切换选中；`options.libraryID` 指定目标库（缺省沿用主窗当前选中库） |
 | `lastImport` | 最近一次 `importPaper` 结果：`{item, reused, reason}`（`reused=true` 表示打开已有条目） |
 
 ## 匹配优先级
@@ -55,6 +56,7 @@ if (hit.level === 'matched') { /* hit.item 即目标库已有条目 */ }
 1. **matched**：弹出原生确认框「库内已收录」，确认后 `ZoteroPane.selectItem(已有条目.id)` 并返回该条目（`lastImport.reused = true`），**不新建重复条目**；取消则放弃导入返回 `null`。
 2. **ambiguous**：在导入确认框中附加「可能有相同文献《…》（疑似匹配）」警告，用户确认才新建，取消返回 `null`。
 3. **missing**：与旧版一致，确认后创建 `journalArticle` 并写入标题/DOI/年份/期刊/摘要/作者/URL。
+4. **`silent: true`（条目面板「创建条目」）**：不弹确认框；`matched` 直接返回已有条目（`lastImport.reused = true`，不 `selectItem`）；`ambiguous` 按用户点击意图新建；`missing` 直接新建。目标库由 `options.libraryID` 指定（条目面板传种子条目所在库）。
 
 ## 标题模糊匹配的快速路径
 

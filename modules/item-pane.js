@@ -28,6 +28,7 @@ var ZoteroGraphItemPane = {
   _index: null,
   _indexAt: 0,
   _busy: new Set(),
+  _creating: new Set(),
 
   /* ---------------- 基础设施 ---------------- */
 
@@ -88,9 +89,11 @@ var ZoteroGraphItemPane = {
 .zgp-main { flex: 1; min-width: 0; }
 .zgp-title { display: block; overflow-wrap: anywhere; }
 .zgp-meta { display: block; color: var(--fill-secondary, #6f695d); font-size: 11.5px; margin-top: 1px; }
-.zgp-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.zgp-tags { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .zgp-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; line-height: 1.5;
   border: 1px solid var(--material-border-quinary, #8886); white-space: nowrap; }
+/* 行内「创建条目」：和徽标同高，避免把行撑高；失败/创建中复用同一位置 */
+.zgp-btn.zgp-create { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; line-height: 1.5; }
 .zgp-badge-out { color: var(--accent-blue, #4072e5); border-color: var(--accent-blue, #4072e5); }
 .zgp-badge-in { color: var(--tag-purple, #9a5fd0); border-color: var(--tag-purple, #9a5fd0); }
 .zgp-badge-ok { color: var(--accent-green, #2a9a4b); border-color: var(--accent-green, #2a9a4b); }
@@ -377,8 +380,8 @@ var ZoteroGraphItemPane = {
       return;
     }
 
-    body.appendChild(this.renderGroup(doc, entry, 'reference'));
-    body.appendChild(this.renderGroup(doc, entry, 'citation'));
+    body.appendChild(this.renderGroup(doc, entry, 'reference', ctx));
+    body.appendChild(this.renderGroup(doc, entry, 'citation', ctx));
     const totals = entry.totals || counts;
     const truncated = entry.truncated && Number(entry.truncated.total) > 0
       ? entry.truncated
@@ -490,7 +493,7 @@ var ZoteroGraphItemPane = {
     }
   },
 
-  renderGroup(doc, entry, type) {
+  renderGroup(doc, entry, type, ctx) {
     const isRef = type === 'reference';
     const records = (entry.records || []).filter(r => r.type === type);
     const group = this.el(doc, 'div', { class: 'zgp-group' });
@@ -533,7 +536,7 @@ var ZoteroGraphItemPane = {
     const appendBatch = limit => {
       const end = Math.min(records.length, shown + limit);
       for (let i = shown; i < end; i++) {
-        rows.appendChild(this.renderRow(doc, records[i], i + 1));
+        rows.appendChild(this.renderRow(doc, records[i], i + 1, { ctx }));
       }
       shown = end;
     };
@@ -554,11 +557,15 @@ var ZoteroGraphItemPane = {
     return group;
   },
 
-  renderRow(doc, rec, index) {
+  renderRow(doc, rec, index, opts) {
     const isRef = rec.type === 'reference';
+    const ctx = opts && opts.ctx;
     const row = this.el(doc, 'div', {
       class: 'zgp-row', tabindex: '0', role: 'button'
     });
+    if (rec.paperId) row.setAttribute('data-paper-id', String(rec.paperId));
+    row.setAttribute('data-index', String(index));
+    row._zgpRec = rec;
     // 方向：组头已经写明两组各是什么，行首只补一个 → / ←，不再每条重复整句徽标
     row.appendChild(this.el(doc, 'span', {
       class: 'zgp-dir ' + (isRef ? 'out' : 'in'),
@@ -582,15 +589,36 @@ var ZoteroGraphItemPane = {
     const tags = this.el(doc, 'div', { class: 'zgp-tags' });
     if (rec.mutual) tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge' }, '互引'));
 
+    let stateBadge = null;
+    let createBtn = null;
     if (rec.localLevel === 'matched') {
-      tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-ok' }, '库内'));
+      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-ok' }, '库内');
+      tags.appendChild(stateBadge);
     }
     else if (rec.localLevel === 'ambiguous') {
-      tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-warn' }, '疑似库内'));
+      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-warn' }, '疑似库内');
+      tags.appendChild(stateBadge);
     }
     else {
-      tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录'));
+      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录');
+      tags.appendChild(stateBadge);
+      createBtn = this.el(doc, 'button', {
+        class: 'zgp-btn zgp-create',
+        type: 'button',
+        title: '按这条文献的元数据在 Zotero 中创建条目'
+      }, '创建条目');
+      createBtn.addEventListener('click', evt => {
+        if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+        return this.createRecord(rec, ctx, { row, button: createBtn, index });
+      });
+      // 按钮上的回车/空格只触发创建，不能冒泡成整行的「打开」
+      createBtn.addEventListener('keydown', evt => {
+        if (evt && (evt.key === 'Enter' || evt.key === ' ')) evt.stopPropagation();
+      });
+      tags.appendChild(createBtn);
     }
+    row._zgpBadge = stateBadge;
+    row._zgpCreateBtn = createBtn;
     if (Number(rec.localConflicts) > 1) {
       tags.appendChild(this.el(doc, 'span', {
         class: 'zgp-badge zgp-badge-warn',
@@ -611,6 +639,134 @@ var ZoteroGraphItemPane = {
       }
     });
     return row;
+  },
+
+  /**
+   * 未收录行点「创建条目」：按记录元数据在 Zotero 里建条目，成功后把该记录
+   * （同 paperId 的引用/施引两条都算）就地更新为「库内」并落盘。
+   *
+   * 复用 Identity.importPaper 的元数据映射与查重；silent 模式不弹确认框，
+   * 库里已有（DOI/标题精确命中）时直接复用已有条目，不新建重复条目。
+   */
+  async createRecord(rec, ctx, ui) {
+    const button = ui && ui.button;
+    const row = ui && ui.row;
+    const doc = (ctx && ctx.body && ctx.body.ownerDocument)
+      || (row && row.ownerDocument)
+      || null;
+    const key = (ctx && ctx.item ? ctx.item.libraryID + '-' + ctx.item.key : '')
+      + ':' + (rec.paperId || rec.title || '');
+    if (this._creating.has(key)) return null;
+    this._creating.add(key);
+    const original = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = '创建中…';
+    }
+    try {
+      if (typeof ZoteroGraphIdentity === 'undefined' || !ZoteroGraphIdentity
+        || typeof ZoteroGraphIdentity.importPaper !== 'function') {
+        throw new Error('文献导入模块未加载');
+      }
+      const paper = typeof ZoteroGraphIdentity.paperFromRecord === 'function'
+        ? ZoteroGraphIdentity.paperFromRecord(rec)
+        : {
+          paperId: rec.paperId || '',
+          title: rec.title || '',
+          year: rec.year || null,
+          authors: (rec.authors || []).map(name => ({ name: String(name || '') })).filter(a => a.name),
+          venue: rec.venue || '',
+          externalIds: { DOI: rec.doi || '' },
+          url: rec.url || ''
+        };
+      const win = doc && doc.defaultView ? doc.defaultView : null;
+      const importOpts = { silent: true };
+      if (ctx && ctx.item && Number.isInteger(ctx.item.libraryID)) {
+        importOpts.libraryID = ctx.item.libraryID;
+      }
+      const item = await ZoteroGraphIdentity.importPaper(paper, win, importOpts);
+      if (!item) throw new Error('未能创建条目');
+      const reused = !!(ZoteroGraphIdentity.lastImport && ZoteroGraphIdentity.lastImport.reused);
+      const patch = {
+        localLevel: 'matched',
+        localItemID: Number.isInteger(item.id) ? item.id : null,
+        localLibraryID: Number.isInteger(item.libraryID) ? item.libraryID : null,
+        localReason: reused ? 'created-existing' : 'created',
+        localConflicts: 0
+      };
+      // 先更新内存记录：即使落盘失败，当前窗口与本次会话的显示也是「库内」
+      Object.assign(rec, patch);
+      if (ctx && ctx.item && rec.paperId && typeof ZoteroGraphRelations !== 'undefined'
+        && ZoteroGraphRelations && typeof ZoteroGraphRelations.markMatched === 'function') {
+        try {
+          await ZoteroGraphRelations.markMatched(ctx.item, rec.paperId, item, patch);
+        }
+        catch (e) {
+          Zotero.debug('Zotero Graph ItemPane: markMatched failed: ' + e);
+        }
+      }
+      // 新建条目会让本地索引过期，下次匹配/刷新要重建
+      this._index = null;
+      this._indexAt = 0;
+      if (ctx && ctx.token === this._tokenRefs) {
+        this.updateCreatedRows(ctx, rec, patch);
+        if (ctx.item) this.notifyRelationsChanged(ctx.item);
+      }
+      return item;
+    }
+    catch (e) {
+      Zotero.debug('Zotero Graph ItemPane: createRecord failed: ' + e);
+      if (button) {
+        button.disabled = false;
+        button.textContent = '创建失败，重试';
+        button.title = '创建失败：' + (e && e.message ? e.message : e);
+      }
+      return null;
+    }
+    finally {
+      this._creating.delete(key);
+    }
+  },
+
+  /** 把同 paperId 的行一起标成「库内」：引用/施引两侧可能各有一条记录 */
+  updateCreatedRows(ctx, rec, patch) {
+    const body = ctx && ctx.body;
+    const paperId = rec && rec.paperId;
+    if (!body || !paperId) return;
+    for (const row of this.findRows(body, paperId)) {
+      const other = row._zgpRec;
+      if (other && other !== rec) Object.assign(other, patch || {});
+      const badge = row._zgpBadge;
+      if (badge) {
+        badge.textContent = '库内';
+        badge.setAttribute('class', 'zgp-badge zgp-badge-ok');
+      }
+      const btn = row._zgpCreateBtn;
+      if (btn) {
+        btn.setAttribute('hidden', 'hidden');
+        btn.disabled = true;
+      }
+    }
+  },
+
+  /** 按 data-paper-id 找行（不用 querySelectorAll，桩 DOM 也能跑） */
+  findRows(node, paperId) {
+    const out = [];
+    if (!node || !paperId) return out;
+    const children = node.children || [];
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (!child) continue;
+      if (typeof child.getAttribute === 'function'
+        && child.getAttribute('data-paper-id') === String(paperId)) {
+        out.push(child);
+      }
+      if (child.children && child.children.length) {
+        const nested = this.findRows(child, paperId);
+        for (const hit of nested) out.push(hit);
+      }
+    }
+    return out;
   },
 
   openRecord(rec) {

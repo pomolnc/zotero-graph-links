@@ -466,6 +466,37 @@ var ZoteroGraphRelations = {
     return stored;
   },
 
+  /**
+   * 把某条记录标记为库内已收录（条目面板行内「创建条目」成功后调用）。
+   * 同 paperId 的引用/施引两条记录一起更新；写盘仍走 save() 的读盘合并队列，
+   * 其他副本通过变更通知重读。
+   */
+  async markMatched(seedItem, paperId, localItem, patch) {
+    const key = this.itemKey(seedItem);
+    const pid = String(paperId || '');
+    if (!key || !pid || !localItem) return false;
+    await this.init();
+    const entry = this.data.items[key];
+    if (!entry) return false;
+    const info = patch || {};
+    let changed = 0;
+    for (const rec of entry.records || []) {
+      if (!rec || String(rec.paperId || '') !== pid) continue;
+      rec.localLevel = 'matched';
+      rec.localItemID = Number.isInteger(localItem.id) ? localItem.id : null;
+      rec.localLibraryID = Number.isInteger(localItem.libraryID) ? localItem.libraryID : null;
+      rec.localConflicts = 0;
+      rec.localReason = info.localReason || 'created';
+      changed++;
+    }
+    if (!changed) return false;
+    // updatedAt 必须严格递增，否则合并时会被磁盘上同 key 的旧记录压回去
+    entry.updatedAt = Math.max(Date.now(), (entry.updatedAt || 0) + 1);
+    const written = await this.save();
+    if (!written) return false;
+    return this._verify(key);
+  },
+
   async removeForItem(item) {
     const key = this.itemKey(item);
     if (!key) return false;
