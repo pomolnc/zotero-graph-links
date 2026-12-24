@@ -974,137 +974,10 @@ var ZoteroGraphUI = {
       // 本轮网络失败原因（若有），用于本地兜底成功/失败时的说明
       this.state.networkError = '';
 
-      // 选择数据源：OpenAlex 免 key、无 429，作为默认优先源；
-      // Semantic Scholar 仅在设置里明确指定且提供 API Key 时作为首选，否则仅作为降级源。
-      let provider = prefStr('provider', 'openalex');
-      if (provider !== 'semanticScholar' && provider !== 'openalex') provider = 'openalex';
-      const apiKey = prefStr('apiKey', '');
-      if (provider === 'semanticScholar' && !apiKey) provider = 'openalex';
-      const argProvider = this.state.args && this.state.args.provider;
-      if (argProvider === 'semanticScholar' && apiKey) provider = 'semanticScholar';
-
-      const source = provider === 'openalex' ? ZoteroGraphOpenAlex : ZoteroGraphS2;
-      const providerName = provider === 'openalex' ? 'OpenAlex' : 'Semantic Scholar';
-
-      const seeds = [];
-      let seedPrimary = null;
-
-      if (itemIDs.length > 1) {
-        // 多种子模式：条目列表多选后右键触发。逐条解析，单条失败不影响整体。
-        const items = [];
-        for (const id of itemIDs) {
-          try {
-            const item = await Zotero.Items.getAsync(id);
-            if (item) items.push(item);
-          }
-          catch (e) {
-            Zotero.debug('Zotero Graph Links UI: getAsync failed for ' + id + ': ' + e);
-          }
-        }
-        this.setStatus('多种子模式：解析 ' + items.length + ' 篇文献…');
-
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          const title = String(item.getField('title') || '(无标题)').slice(0, 28);
-          this.setStatus('解析第 ' + (i + 1) + '/' + items.length + ' 篇：' + title);
-          const queries = [item.getField('DOI'), item.getField('title')]
-            .map(x => String(x || '').trim())
-            .filter(Boolean);
-
-          let resolved = null;
-          for (const q of queries) {
-            try { resolved = await source.resolveSeed(q); break; }
-            catch (e) {
-              Zotero.debug('Zotero Graph Links UI: multi seed resolve failed for '
-                + title + ' q=' + q + ': ' + e);
-            }
-          }
-          if (!resolved) continue;
-
-          try {
-            const raw = await source.loadNeighborhood(resolved.paperId);
-            seeds.push({ item, seed: resolved, raw });
-            if (!seedPrimary) seedPrimary = resolved;
-          }
-          catch (e) {
-            Zotero.debug('Zotero Graph Links UI: multi seed neighborhood failed: ' + e);
-          }
-        }
-        if (!seeds.length) {
-          throw new Error('已选 ' + itemIDs.length + ' 篇文献都没能解析出引用数据，请检查 DOI 或标题');
-        }
-        if (seeds.length < itemIDs.length) {
-          Zotero.debug('Zotero Graph Links UI: multi seed partial, ok=' + seeds.length);
-        }
-      }
-      else {
-        this.setStatus('解析种子文献（' + providerName + '）…');
-        let seed;
-        let raw;
-        try {
-          seed = await source.resolveSeed(query);
-          Zotero.debug('Zotero Graph Links UI: seed=' + (seed && seed.paperId));
-          if (seed.needsConfirm) {
-            this.setStatus('标题检索返回多条结果，已取第一条：' + seed.title + '；建议改用 DOI。');
-          }
-          this.setStatus('拉取参考文献与施引文献…');
-          raw = await source.loadNeighborhood(seed.paperId);
-        }
-        catch (e) {
-          // 主源失败不立即放弃：先用 Zotero 种子条目的标题重试（DOI 可能不完整/失效），
-          // 再按配置跨源降级；无 Key 的 Semantic Scholar 直接跳过，避免无意义的 429。
-          Zotero.debug('Zotero Graph Links UI: primary source failed: ' + e);
-          const msg = err => String(err && err.message ? err.message : err);
-          const errors = [providerName + '：' + msg(e)];
-
-          let title = '';
-          try {
-            title = this.state.seedItem
-              ? String(this.state.seedItem.getField('title') || '').trim() : '';
-          }
-          catch (ignore) {}
-          if (title && title.toLowerCase() !== query.toLowerCase()) {
-            try {
-              this.setStatus('DOI 检索失败，改用 Zotero 条目标题重试…');
-              seed = await source.resolveSeed(title);
-              raw = await source.loadNeighborhood(seed.paperId);
-              if (seed.needsConfirm) {
-                this.setStatus('标题检索返回多条结果，已取第一条：' + seed.title + '；建议改用完整 DOI。');
-              }
-            }
-            catch (e2) {
-              errors.push('标题重试：' + msg(e2));
-            }
-          }
-
-          if (!raw) {
-            const fallback = provider === 'openalex' ? ZoteroGraphS2 : ZoteroGraphOpenAlex;
-            const fallbackName = provider === 'openalex' ? 'Semantic Scholar' : 'OpenAlex';
-            if (provider === 'openalex' && !apiKey) {
-              errors.push('Semantic Scholar：未配置 API Key，已跳过（匿名请求会限流 429）');
-            }
-            else {
-              this.setStatus('主数据源失败，切换 ' + fallbackName + '…');
-              try {
-                seed = await fallback.resolveSeed(query);
-                raw = await fallback.loadNeighborhood(seed.paperId);
-              }
-              catch (e3) {
-                errors.push(fallbackName + '：' + msg(e3));
-              }
-            }
-          }
-          if (!raw) {
-            // 网络全失败也不立刻放弃：后面的本地兜底会用条目窗口已保存的记录构图
-            this.state.networkError = errors.join('；');
-            Zotero.debug('Zotero Graph Links UI: network failed, fallback to local: '
-              + this.state.networkError);
-          }
-        }
-
-        seedPrimary = seed;
-        if (raw) seeds.push({ item: this.state.seedItem, seed, raw });
-      }
+      const { provider, apiKey, source, providerName } = this.pickProvider();
+      const seeds = itemIDs.length > 1
+        ? await this.resolveMultiSeeds(itemIDs, source)
+        : await this.resolveSingleSeed(query, source, { provider, apiKey, providerName });
 
       let seedIds = seeds.filter(s => s.seed).map(s => s.seed.paperId);
       Zotero.debug('Zotero Graph Links UI: seeds=' + seedIds.join(','));
@@ -1148,49 +1021,8 @@ var ZoteroGraphUI = {
         maxEdgesPerNode: prefNum('maxEdgesPerNode', 6)
       });
 
-      // 用数据源返回的真实种子元数据替换占位节点
-      for (const entry of seeds) {
-        if (!entry.seed) continue;
-        const node = graph.nodes.find(n => n.relation === 'seed'
-          && n.paperId === entry.seed.paperId);
-        if (!node) continue;
-        node.title = entry.seed.title || node.title;
-        node.year = entry.seed.year || node.year;
-        node.citationCount = entry.seed.citationCount || 0;
-      }
-
-      // 本地匹配：种子节点直接对应到选中条目，其余按 DOI/标题匹配
-      this.state.seedItemByPaper = new Map();
-      for (const entry of seeds) {
-        if (entry.item && entry.seed) {
-          this.state.seedItemByPaper.set(entry.seed.paperId, entry.item);
-        }
-      }
-      if (usedLocal && this.state.seedItem) {
-        for (const sid of seedIds) {
-          if (!this.state.seedItemByPaper.has(sid)) {
-            this.state.seedItemByPaper.set(sid, this.state.seedItem);
-          }
-        }
-      }
-      const seedLibraries = new Set();
-      for (const entry of seeds) {
-        if (entry.item && Number.isInteger(entry.item.libraryID)) {
-          seedLibraries.add(entry.item.libraryID);
-        }
-      }
-      const seedMatchOpts = seedLibraries.size === 1
-        ? { libraryID: [...seedLibraries][0] }
-        : undefined;
-      for (const node of graph.nodes) {
-        const owner = this.state.seedItemByPaper.get(node.paperId);
-        if (owner) {
-          node.local = { level: 'matched', item: owner, reason: 'seed item', score: 1 };
-        }
-        else {
-          node.local = ZoteroGraphIdentity.match(node, index, seedMatchOpts);
-        }
-      }
+      this.applySeedMetadata(graph, seeds);
+      this.matchLocalNodes(graph, seeds, index, { usedLocal, seedIds });
 
       // 持久化：把本次拉到的引用/施引记录按条目写入本地存储，
       // 条目窗口的两个栏目直接复用，不必重新联网。
@@ -1223,6 +1055,187 @@ var ZoteroGraphUI = {
     }
     finally {
       if (buildBtn) buildBtn.disabled = false;
+    }
+  },
+
+  /** 数据源选择：OpenAlex 默认优先；Semantic Scholar 仅在显式配置且带 API Key 时可用 */
+  pickProvider() {
+    let provider = prefStr('provider', 'openalex');
+    if (provider !== 'semanticScholar' && provider !== 'openalex') provider = 'openalex';
+    const apiKey = prefStr('apiKey', '');
+    if (provider === 'semanticScholar' && !apiKey) provider = 'openalex';
+    const argProvider = this.state.args && this.state.args.provider;
+    if (argProvider === 'semanticScholar' && apiKey) provider = 'semanticScholar';
+    const source = provider === 'openalex' ? ZoteroGraphOpenAlex : ZoteroGraphS2;
+    const providerName = provider === 'openalex' ? 'OpenAlex' : 'Semantic Scholar';
+    return { provider, apiKey, source, providerName };
+  },
+
+  /** 多种子：条目列表多选后右键触发，逐条解析，单条失败不影响整体 */
+  async resolveMultiSeeds(itemIDs, source) {
+    const items = [];
+    for (const id of itemIDs) {
+      try {
+        const item = await Zotero.Items.getAsync(id);
+        if (item) items.push(item);
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph Links UI: getAsync failed for ' + id + ': ' + e);
+      }
+    }
+    this.setStatus('多种子模式：解析 ' + items.length + ' 篇文献…');
+
+    const seeds = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const title = String(item.getField('title') || '(无标题)').slice(0, 28);
+      this.setStatus('解析第 ' + (i + 1) + '/' + items.length + ' 篇：' + title);
+      const queries = [item.getField('DOI'), item.getField('title')]
+        .map(x => String(x || '').trim())
+        .filter(Boolean);
+
+      let resolved = null;
+      for (const q of queries) {
+        try { resolved = await source.resolveSeed(q); break; }
+        catch (e) {
+          Zotero.debug('Zotero Graph Links UI: multi seed resolve failed for '
+            + title + ' q=' + q + ': ' + e);
+        }
+      }
+      if (!resolved) continue;
+
+      try {
+        const raw = await source.loadNeighborhood(resolved.paperId);
+        seeds.push({ item, seed: resolved, raw });
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph Links UI: multi seed neighborhood failed: ' + e);
+      }
+    }
+    if (!seeds.length) {
+      throw new Error('已选 ' + itemIDs.length + ' 篇文献都没能解析出引用数据，请检查 DOI 或标题');
+    }
+    if (seeds.length < itemIDs.length) {
+      Zotero.debug('Zotero Graph Links UI: multi seed partial, ok=' + seeds.length);
+    }
+    return seeds;
+  },
+
+  /** 单种子：解析 DOI/标题 → 拉取邻域；失败时按标题重试、跨源降级，仍失败则留给本地兜底 */
+  async resolveSingleSeed(query, source, { provider, apiKey, providerName }) {
+    this.setStatus('解析种子文献（' + providerName + '）…');
+    let seed;
+    let raw;
+    try {
+      seed = await source.resolveSeed(query);
+      Zotero.debug('Zotero Graph Links UI: seed=' + (seed && seed.paperId));
+      if (seed.needsConfirm) {
+        this.setStatus('标题检索返回多条结果，已取第一条：' + seed.title + '；建议改用 DOI。');
+      }
+      this.setStatus('拉取参考文献与施引文献…');
+      raw = await source.loadNeighborhood(seed.paperId);
+    }
+    catch (e) {
+      // 主源失败不立即放弃：先用 Zotero 种子条目的标题重试（DOI 可能不完整/失效），
+      // 再按配置跨源降级；无 Key 的 Semantic Scholar 直接跳过，避免无意义的 429。
+      Zotero.debug('Zotero Graph Links UI: primary source failed: ' + e);
+      const msg = err => String(err && err.message ? err.message : err);
+      const errors = [providerName + '：' + msg(e)];
+
+      let title = '';
+      try {
+        title = this.state.seedItem
+          ? String(this.state.seedItem.getField('title') || '').trim() : '';
+      }
+      catch (ignore) {}
+      if (title && title.toLowerCase() !== query.toLowerCase()) {
+        try {
+          this.setStatus('DOI 检索失败，改用 Zotero 条目标题重试…');
+          seed = await source.resolveSeed(title);
+          raw = await source.loadNeighborhood(seed.paperId);
+          if (seed.needsConfirm) {
+            this.setStatus('标题检索返回多条结果，已取第一条：' + seed.title + '；建议改用完整 DOI。');
+          }
+        }
+        catch (e2) {
+          errors.push('标题重试：' + msg(e2));
+        }
+      }
+
+      if (!raw) {
+        const fallback = provider === 'openalex' ? ZoteroGraphS2 : ZoteroGraphOpenAlex;
+        const fallbackName = provider === 'openalex' ? 'Semantic Scholar' : 'OpenAlex';
+        if (provider === 'openalex' && !apiKey) {
+          errors.push('Semantic Scholar：未配置 API Key，已跳过（匿名请求会限流 429）');
+        }
+        else {
+          this.setStatus('主数据源失败，切换 ' + fallbackName + '…');
+          try {
+            seed = await fallback.resolveSeed(query);
+            raw = await fallback.loadNeighborhood(seed.paperId);
+          }
+          catch (e3) {
+            errors.push(fallbackName + '：' + msg(e3));
+          }
+        }
+      }
+      if (!raw) {
+        // 网络全失败也不立刻放弃：后面的本地兜底会用条目窗口已保存的记录构图
+        this.state.networkError = errors.join('；');
+        Zotero.debug('Zotero Graph Links UI: network failed, fallback to local: '
+          + this.state.networkError);
+      }
+    }
+
+    if (!raw) return [];
+    return [{ item: this.state.seedItem, seed, raw }];
+  },
+
+  /** 用数据源返回的真实种子元数据替换占位节点 */
+  applySeedMetadata(graph, seeds) {
+    for (const entry of seeds) {
+      if (!entry.seed) continue;
+      const node = graph.nodes.find(n => n.relation === 'seed'
+        && n.paperId === entry.seed.paperId);
+      if (!node) continue;
+      node.title = entry.seed.title || node.title;
+      node.year = entry.seed.year || node.year;
+      node.citationCount = entry.seed.citationCount || 0;
+    }
+  },
+
+  /** 本地匹配：种子节点直接对应到选中条目，其余按 DOI/标题匹配 */
+  matchLocalNodes(graph, seeds, index, { usedLocal, seedIds }) {
+    this.state.seedItemByPaper = new Map();
+    for (const entry of seeds) {
+      if (entry.item && entry.seed) {
+        this.state.seedItemByPaper.set(entry.seed.paperId, entry.item);
+      }
+    }
+    if (usedLocal && this.state.seedItem) {
+      for (const sid of seedIds) {
+        if (!this.state.seedItemByPaper.has(sid)) {
+          this.state.seedItemByPaper.set(sid, this.state.seedItem);
+        }
+      }
+    }
+    const seedLibraries = new Set();
+    for (const entry of seeds) {
+      if (entry.item && Number.isInteger(entry.item.libraryID)) {
+        seedLibraries.add(entry.item.libraryID);
+      }
+    }
+    const seedMatchOpts = seedLibraries.size === 1
+      ? { libraryID: [...seedLibraries][0] }
+      : undefined;
+    for (const node of graph.nodes) {
+      const owner = this.state.seedItemByPaper.get(node.paperId);
+      if (owner) {
+        node.local = { level: 'matched', item: owner, reason: 'seed item', score: 1 };
+      }
+      else {
+        node.local = ZoteroGraphIdentity.match(node, index, seedMatchOpts);
+      }
     }
   },
 
