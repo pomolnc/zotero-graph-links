@@ -465,6 +465,76 @@ var ZoteroGraphLayoutModes = {
     });
 
     // ---- 3. 年内/未知区内的堆叠顺序：关键在前（贴近轴线），其后按关联度/度数、被引、输入索引 ----
+    this._timelineOrder(buckets, unknownIdx, count, {
+      seedMode, isSeedIndex, isCenterIndex, keySet,
+      simOfIndex, degreeOfIndex, citeOfIndex
+    });
+
+    // ---- 4. 几何：连续年份轴 + 每年槽内堆叠 ----
+    const frame = this._timelineFrame(dataYears, buckets, span, minYear, cfg);
+
+    // ---- 5. 关键节点标注：先按年份排序，再贪心错行（同一行标签区间不能相交） ----
+    const { pendingCallouts, calloutRows } =
+      this._timelineCalloutSlots(keyList, srcNodes, frame, cfg);
+
+    // ---- 6. 纵向：标注带 → 绘图区 → 年份刻度 → 未知年份附录 ----
+    const plotTop = cfg.tlMarginTop
+      + (calloutRows ? (calloutRows - 1) * cfg.tlKeyRowH + 24 : 8);
+    const axisY = plotTop + frame.plotH;
+    const tickLabelY = axisY + cfg.tlAxisLabelGap;
+
+    const nodeByIndex = new Array(count);
+    const metaYears = [];
+    this._placeTimelineKnown(nodeByIndex, metaYears, dataYears, buckets, frame, axisY, srcNodes, {
+      seedMode, isSeedIndex, simOfIndex, keySet
+    });
+
+    // 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例
+    const unknown = this._placeTimelineUnknown(nodeByIndex, unknownIdx, axisY, frame, srcNodes, {
+      simOfIndex, keySet
+    });
+
+    // ---- 7. 刻度：每个年份都有刻度线；有数据/间隔够的位置加年份数字与网格线 ----
+    const ticks = this._timelineTicks(dataYears, minYear, maxYear, frame.yearX, frame.yearW);
+
+    // ---- 8. 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 ----
+    const callouts = this._timelineCallouts(pendingCallouts, nodeByIndex, plotTop, cfg);
+
+    const width = frame.plotLeft + frame.plotW + cfg.tlMarginX;
+    const height = unknown
+      ? unknown.y + unknown.height + cfg.tlMarginBottom
+      : tickLabelY + 14 + cfg.tlMarginBottom;
+
+    return this.shell(spec, prep, {
+      nodes: nodeByIndex,
+      edges: [],
+      width,
+      height,
+      mode: 'timeline',
+      timeline: {
+        type: 'dot-timeline',
+        plot: {
+          left: frame.plotLeft, top: plotTop, right: frame.plotRight,
+          bottom: axisY, width: frame.plotW, height: frame.plotH
+        },
+        axisY,
+        yearW: frame.yearW,
+        dotRadius: frame.dotR,
+        rowStep: frame.rowStep,
+        range: dataYears.length ? { minYear, maxYear, span } : null,
+        years: metaYears,
+        ticks,
+        callouts,
+        unknown
+      },
+      contentBox: { minX: 0, minY: 0, maxX: width, maxY: height }
+    });
+  },
+
+  /** 堆叠顺序：关键节点在前（贴近轴线），其后按关联度/度数、被引、输入索引升序 */
+  _timelineOrder(buckets, unknownIdx, count, ctx) {
+    const { seedMode, isSeedIndex, isCenterIndex, keySet,
+      simOfIndex, degreeOfIndex, citeOfIndex } = ctx;
     const orderRank = new Map();
     for (let i = 0; i < count; i++) {
       const primary = (seedMode ? isSeedIndex(i) : isCenterIndex(i)) ? 0
@@ -476,8 +546,10 @@ var ZoteroGraphLayoutModes = {
     const cmpOrder = (a, b) => compareRank(orderRank.get(a), orderRank.get(b));
     for (const bucket of buckets.values()) bucket.sort(cmpOrder);
     unknownIdx.sort(cmpOrder);
+  },
 
-    // ---- 4. 几何：连续年份轴 + 每年槽内堆叠 ----
+  /** 年份轴几何：连续年份等宽（空年份保留），每年槽内按点径算列数与行高 */
+  _timelineFrame(dataYears, buckets, span, minYear, cfg) {
     const yearW0 = span
       ? Math.max(cfg.tlYearWMin, Math.min(cfg.tlYearWMax, cfg.tlPlotBudget / span))
       : cfg.tlYearWMax;
@@ -499,8 +571,11 @@ var ZoteroGraphLayoutModes = {
     }
     const plotH = Math.max(cfg.tlPlotMinH,
       cfg.tlBaselineGap + Math.max(0, maxRows - 1) * rowStep + dotR + 16);
+    return { yearW, plotLeft, plotRight, plotW, yearX, dotR, slotColGap, rowStep, slotCols, plotH };
+  },
 
-    // ---- 5. 关键节点标注：先按年份排序，再贪心错行（同一行标签区间不能相交） ----
+  /** 关键节点标注错行：同一年份升序排，贪心放进第一条不与前标相交的行 */
+  _timelineCalloutSlots(keyList, srcNodes, frame, cfg) {
     const keyKnown = keyList.filter(i => this.yearOf(srcNodes[i]) != null)
       .sort((a, b) => (this.yearOf(srcNodes[a]) - this.yearOf(srcNodes[b])) || (a - b));
     const rowEnds = [];
@@ -508,45 +583,44 @@ var ZoteroGraphLayoutModes = {
     for (const i of keyKnown) {
       const label = this.timelineLabel(srcNodes[i]);
       const width = this.textWidth(label, cfg.tlKeyFontSize) + cfg.tlKeyPad;
-      const markX = yearX(this.yearOf(srcNodes[i]));
-      const minCx = plotLeft + width / 2;
-      const maxCx = plotRight - width / 2;
-      const cx = maxCx >= minCx ? Math.max(minCx, Math.min(maxCx, markX)) : (plotLeft + plotRight) / 2;
+      const markX = frame.yearX(this.yearOf(srcNodes[i]));
+      const minCx = frame.plotLeft + width / 2;
+      const maxCx = frame.plotRight - width / 2;
+      const cx = maxCx >= minCx
+        ? Math.max(minCx, Math.min(maxCx, markX))
+        : (frame.plotLeft + frame.plotRight) / 2;
       let row = 0;
       while (row < rowEnds.length && cx - width / 2 < rowEnds[row] + cfg.tlKeyGap) row++;
       if (row === rowEnds.length) rowEnds.push(cx + width / 2);
       else rowEnds[row] = Math.max(rowEnds[row], cx + width / 2);
       pendingCallouts.push({ id: srcNodes[i].id, index: i, label, x: cx, width, row });
     }
-    const calloutRows = rowEnds.length;
+    return { pendingCallouts, calloutRows: rowEnds.length };
+  },
 
-    // ---- 6. 纵向：标注带 → 绘图区 → 年份刻度 → 未知年份附录 ----
-    const plotTop = cfg.tlMarginTop
-      + (calloutRows ? (calloutRows - 1) * cfg.tlKeyRowH + 24 : 8);
-    const axisY = plotTop + plotH;
-    const tickLabelY = axisY + cfg.tlAxisLabelGap;
-
-    const nodeByIndex = new Array(count);
-    const metaYears = [];
+  /** 已知年份节点：落在对应年份槽内，自底向上按行、槽内按列居中排开 */
+  _placeTimelineKnown(nodeByIndex, metaYears, dataYears, buckets, frame, axisY, srcNodes, ctx) {
+    const cfg = this.CONST;
+    const { seedMode, isSeedIndex, simOfIndex, keySet } = ctx;
     for (let yi = 0; yi < dataYears.length; yi++) {
       const year = dataYears[yi];
       const bucket = buckets.get(year);
-      const cx = yearX(year);
+      const cx = frame.yearX(year);
       metaYears.push({
         year,
         x: cx,
-        left: cx - yearW / 2,
-        right: cx + yearW / 2,
+        left: cx - frame.yearW / 2,
+        right: cx + frame.yearW / 2,
         count: bucket.length
       });
       for (let k = 0; k < bucket.length; k++) {
         const i = bucket[k];
-        const row = Math.floor(k / slotCols);
-        const rowStart = row * slotCols;
-        const rowCount = Math.min(slotCols, bucket.length - rowStart);
+        const row = Math.floor(k / frame.slotCols);
+        const rowStart = row * frame.slotCols;
+        const rowCount = Math.min(frame.slotCols, bucket.length - rowStart);
         const col = k - rowStart;
-        const x = cx + (col - (rowCount - 1) / 2) * slotColGap;
-        const y = axisY - cfg.tlBaselineGap - row * rowStep;
+        const x = cx + (col - (rowCount - 1) / 2) * frame.slotColGap;
+        const y = axisY - cfg.tlBaselineGap - row * frame.rowStep;
         nodeByIndex[i] = this._timelineNode(srcNodes, i, x, y, {
           tier: seedMode && isSeedIndex(i) ? 0 : this.tierOf(simOfIndex(i)),
           column: yi,
@@ -555,61 +629,62 @@ var ZoteroGraphLayoutModes = {
           yearUnknown: false,
           slotCol: col,
           key: keySet.has(i),
-          markRadius: dotR
+          markRadius: frame.dotR
         });
       }
     }
+  },
 
-    // 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例
-    let unknown = null;
-    if (unknownIdx.length) {
-      const panelPad = cfg.tlUnknownPad;
-      const cols = Math.max(1, Math.min(cfg.tlUnknownMaxCols,
-        Math.floor((plotW - panelPad * 2) / slotColGap)));
-      const rows = Math.ceil(unknownIdx.length / cols);
-      const panelY = axisY + cfg.tlUnknownGap;
-      const titleY = panelY + panelPad + 10;
-      const titleX = plotLeft + panelPad;
-      const gridTop = panelY + panelPad + cfg.tlUnknownTitleH;
-      const firstRowY = gridTop + dotR + 2;
-      const panelH = (firstRowY + (rows - 1) * rowStep + dotR + panelPad) - panelY;
-      for (let k = 0; k < unknownIdx.length; k++) {
-        const i = unknownIdx[k];
-        const col = k % cols;
-        const row = Math.floor(k / cols);
-        const x = plotLeft + panelPad + dotR + col * slotColGap;
-        const y = firstRowY + row * rowStep;
-        nodeByIndex[i] = this._timelineNode(srcNodes, i, x, y, {
-          tier: this.tierOf(simOfIndex(i)),
-          column: null,
-          row,
-          columnYear: null,
-          yearUnknown: true,
-          slotCol: col,
-          key: keySet.has(i),
-          markRadius: dotR
-        });
-      }
-      unknown = {
-        x: plotLeft,
-        y: panelY,
-        width: plotW,
-        height: panelH,
-        cols,
-        rows,
-        count: unknownIdx.length,
-        titleX,
-        titleY,
-        firstRowY,
-        cell: slotColGap
-      };
+  /** 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例 */
+  _placeTimelineUnknown(nodeByIndex, unknownIdx, axisY, frame, srcNodes, ctx) {
+    if (!unknownIdx.length) return null;
+    const cfg = this.CONST;
+    const { simOfIndex, keySet } = ctx;
+    const panelPad = cfg.tlUnknownPad;
+    const cols = Math.max(1, Math.min(cfg.tlUnknownMaxCols,
+      Math.floor((frame.plotW - panelPad * 2) / frame.slotColGap)));
+    const rows = Math.ceil(unknownIdx.length / cols);
+    const panelY = axisY + cfg.tlUnknownGap;
+    const titleY = panelY + panelPad + 10;
+    const titleX = frame.plotLeft + panelPad;
+    const gridTop = panelY + panelPad + cfg.tlUnknownTitleH;
+    const firstRowY = gridTop + frame.dotR + 2;
+    const panelH = (firstRowY + (rows - 1) * frame.rowStep + frame.dotR + panelPad) - panelY;
+    for (let k = 0; k < unknownIdx.length; k++) {
+      const i = unknownIdx[k];
+      const col = k % cols;
+      const row = Math.floor(k / cols);
+      const x = frame.plotLeft + panelPad + frame.dotR + col * frame.slotColGap;
+      const y = firstRowY + row * frame.rowStep;
+      nodeByIndex[i] = this._timelineNode(srcNodes, i, x, y, {
+        tier: this.tierOf(simOfIndex(i)),
+        column: null,
+        row,
+        columnYear: null,
+        yearUnknown: true,
+        slotCol: col,
+        key: keySet.has(i),
+        markRadius: frame.dotR
+      });
     }
+    return {
+      x: frame.plotLeft,
+      y: panelY,
+      width: frame.plotW,
+      height: panelH,
+      cols,
+      rows,
+      count: unknownIdx.length,
+      titleX,
+      titleY,
+      firstRowY,
+      cell: frame.slotColGap
+    };
+  },
 
-    // ---- 7. 刻度：每个年份都有刻度线；有数据/间隔够的位置加年份数字与网格线 ----
-    const ticks = this._timelineTicks(dataYears, minYear, maxYear, yearX, yearW);
-
-    // ---- 8. 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 ----
-    const callouts = pendingCallouts.map(item => {
+  /** 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 */
+  _timelineCallouts(pendingCallouts, nodeByIndex, plotTop, cfg) {
+    return pendingCallouts.map(item => {
       const node = nodeByIndex[item.index];
       const baselineY = plotTop - 12 - item.row * cfg.tlKeyRowH;
       return {
@@ -626,33 +701,6 @@ var ZoteroGraphLayoutModes = {
           y2: node.y - node.markRadius - 1
         }
       };
-    });
-
-    const width = plotLeft + plotW + cfg.tlMarginX;
-    const height = unknown
-      ? unknown.y + unknown.height + cfg.tlMarginBottom
-      : tickLabelY + 14 + cfg.tlMarginBottom;
-
-    return this.shell(spec, prep, {
-      nodes: nodeByIndex,
-      edges: [],
-      width,
-      height,
-      mode: 'timeline',
-      timeline: {
-        type: 'dot-timeline',
-        plot: { left: plotLeft, top: plotTop, right: plotRight, bottom: axisY, width: plotW, height: plotH },
-        axisY,
-        yearW,
-        dotRadius: dotR,
-        rowStep,
-        range: dataYears.length ? { minYear, maxYear, span } : null,
-        years: metaYears,
-        ticks,
-        callouts,
-        unknown
-      },
-      contentBox: { minX: 0, minY: 0, maxX: width, maxY: height }
     });
   },
 
