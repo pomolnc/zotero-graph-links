@@ -589,34 +589,7 @@ var ZoteroGraphItemPane = {
     const tags = this.el(doc, 'div', { class: 'zgp-tags' });
     if (rec.mutual) tags.appendChild(this.el(doc, 'span', { class: 'zgp-badge' }, '互引'));
 
-    let stateBadge = null;
-    let createBtn = null;
-    if (rec.localLevel === 'matched') {
-      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-ok' }, '库内');
-      tags.appendChild(stateBadge);
-    }
-    else if (rec.localLevel === 'ambiguous') {
-      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-warn' }, '疑似库内');
-      tags.appendChild(stateBadge);
-    }
-    else {
-      stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录');
-      tags.appendChild(stateBadge);
-      createBtn = this.el(doc, 'button', {
-        class: 'zgp-btn zgp-create',
-        type: 'button',
-        title: '按这条文献的元数据在 Zotero 中创建条目'
-      }, '创建条目');
-      createBtn.addEventListener('click', evt => {
-        if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
-        return this.createRecord(rec, ctx, { row, button: createBtn, index });
-      });
-      // 按钮上的回车/空格只触发创建，不能冒泡成整行的「打开」
-      createBtn.addEventListener('keydown', evt => {
-        if (evt && (evt.key === 'Enter' || evt.key === ' ')) evt.stopPropagation();
-      });
-      tags.appendChild(createBtn);
-    }
+    const { stateBadge, createBtn } = this.buildRowStatus(doc, rec, tags, row, ctx, index);
     row._zgpBadge = stateBadge;
     row._zgpCreateBtn = createBtn;
     if (Number(rec.localConflicts) > 1) {
@@ -631,6 +604,49 @@ var ZoteroGraphItemPane = {
     row.appendChild(main);
     // 整行可点，但行尾给出可见的「↗ 打开」，让人知道这里能点
     row.appendChild(this.el(doc, 'span', { class: 'zgp-open' }, '↗ 打开'));
+    this.bindRowActivation(row, rec);
+    return row;
+  },
+
+  /** 行内状态徽标与「创建条目」按钮：只有未收录行才给出创建入口 */
+  buildRowStatus(doc, rec, tags, row, ctx, index) {
+    if (rec.localLevel === 'matched') {
+      const stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-ok' }, '库内');
+      tags.appendChild(stateBadge);
+      return { stateBadge, createBtn: null };
+    }
+    if (rec.localLevel === 'ambiguous') {
+      const stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-warn' }, '疑似库内');
+      tags.appendChild(stateBadge);
+      return { stateBadge, createBtn: null };
+    }
+    const stateBadge = this.el(doc, 'span', { class: 'zgp-badge zgp-badge-miss' }, '未收录');
+    const createBtn = this.buildCreateButton(doc, rec, row, ctx, index);
+    tags.appendChild(stateBadge);
+    tags.appendChild(createBtn);
+    return { stateBadge, createBtn };
+  },
+
+  /** 未收录行的「创建条目」按钮：点击只触发创建，不冒泡成整行的「打开」 */
+  buildCreateButton(doc, rec, row, ctx, index) {
+    const createBtn = this.el(doc, 'button', {
+      class: 'zgp-btn zgp-create',
+      type: 'button',
+      title: '按这条文献的元数据在 Zotero 中创建条目'
+    }, '创建条目');
+    createBtn.addEventListener('click', evt => {
+      if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+      return this.createRecord(rec, ctx, { row, button: createBtn, index });
+    });
+    // 按钮上的回车/空格只触发创建，不能冒泡成整行的「打开」
+    createBtn.addEventListener('keydown', evt => {
+      if (evt && (evt.key === 'Enter' || evt.key === ' ')) evt.stopPropagation();
+    });
+    return createBtn;
+  },
+
+  /** 整行激活：点击或回车/空格打开库内条目或文献网页 */
+  bindRowActivation(row, rec) {
     row.addEventListener('click', () => this.openRecord(rec));
     row.addEventListener('keydown', evt => {
       if (evt.key === 'Enter' || evt.key === ' ') {
@@ -638,7 +654,6 @@ var ZoteroGraphItemPane = {
         this.openRecord(rec);
       }
     });
-    return row;
   },
 
   /**
