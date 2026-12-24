@@ -231,15 +231,74 @@ var ZoteroGraphLayoutModes = {
    */
   radial(spec) {
     const prep = this.prepare(spec);
-    // 弧长间距允许按口径放宽（总览的节点更大，46 会压住 50px 的圆）。不传就是原值，
-    // 种子视图一个像素都不会变。
-    const cfg = Number.isFinite(spec.minArc)
-      ? Object.assign({}, this.CONST, { minArc: spec.minArc })
-      : this.CONST;
+    const cfg = this.radialConfig(spec);
     const { srcNodes, count, seeds, simOf } = prep;
     const { hop } = this.hops(prep);
+    const rank = this.radialRank(prep, hop, simOf);
+    const sorted = this.radialSort(rank);
+    const { radiusOf, angleOf, ringOf } = this.radialSlots(sorted, hop, seeds, cfg, spec);
 
-    // 排序键：跳数升序 → 关联度档升序 → 输入索引升序（最后一项保证确定性）
+    const nodeByIndex = new Array(count);
+    let maxRadius = 0;
+    for (let i = 0; i < count; i++) {
+      nodeByIndex[i] = Object.assign({}, srcNodes[i], {
+        source: srcNodes[i],
+        id: srcNodes[i].id,
+        x: radiusOf[i] * Math.cos(angleOf[i]),
+        y: radiusOf[i] * Math.sin(angleOf[i]),
+        vx: 0,
+        vy: 0,
+        pinned: false,
+        fx: null,
+        fy: null,
+        hop: hop[i],
+        tier: rank[i].tier,
+        ring: ringOf[i],
+        isolated: hop[i] < 0,
+        // 极径（到中心的距离）。刻意不叫 radius：绘制层的 r 是节点视觉半径，两者不能混
+        ringRadius: radiusOf[i],
+        angle: angleOf[i]
+      });
+      if (radiusOf[i] > maxRadius) maxRadius = radiusOf[i];
+    }
+
+    // 平移到正坐标：绘制层与 fitView 都按 [0,width]×[0,height] 思考，
+    // 负坐标能用但会让「重置视图」的换算多一处特例
+    const span = 2 * (maxRadius + cfg.margin);
+    const shift = span / 2;
+    for (const node of nodeByIndex) {
+      if (!node) continue;
+      node.x += shift;
+      node.y += shift;
+    }
+
+    // 环半径序：测试与文档都要一个可断言的单调序列。按输入索引收集会得到乱序
+    // （节点沿螺旋分布，半径不随索引单调），所以这里显式去重后排序。
+    const ringRadii = Array.from(new Set(radiusOf)).sort((a, b) => a - b);
+    const rings = ringRadii.map(value => ({ radius: value }));
+
+    return this.shell(spec, prep, {
+      nodes: nodeByIndex,
+      width: span,
+      height: span,
+      mode: 'radial',
+      rings,
+      seedCount: seeds.length,
+      // 完整内容范围：绘制层据此算「适应视图」，不再自己猜圆心与环外沿
+      contentBox: { minX: 0, minY: 0, maxX: span, maxY: span }
+    });
+  },
+
+  /** 放射状的间距配置：允许调用方按口径放宽 minArc（总览节点更大），其余沿用常量 */
+  radialConfig(spec) {
+    return Number.isFinite(spec.minArc)
+      ? Object.assign({}, this.CONST, { minArc: spec.minArc })
+      : this.CONST;
+  },
+
+  /** 每个节点的排序键：跳数升序 → 关联度档升序 → 输入索引升序（最后一项保证确定性） */
+  radialRank(prep, hop, simOf) {
+    const { srcNodes, count, seeds } = prep;
     const seedIndexSet = new Set(seeds);
     const rank = new Array(count);
     for (let i = 0; i < count; i++) {
@@ -253,13 +312,23 @@ var ZoteroGraphLayoutModes = {
         isolated: hi < 0
       };
     }
-    const sorted = rank.slice().sort((a, b) => {
+    return rank;
+  },
+
+  radialSort(rank) {
+    return rank.slice().sort((a, b) => {
       if (a.hop !== b.hop) return a.hop < b.hop ? -1 : 1;
       if (a.tier !== b.tier) return a.tier - b.tier;
       return a.i - b.i;
     });
+  },
 
-    const nodeByIndex = new Array(count);
+  /**
+   * 给每个节点定极径与角度：种子占原点/种子圈，非种子沿螺旋铺，孤立节点单独一圈。
+   * 返回按输入索引对齐的 radiusOf / angleOf / ringOf 三个数组。
+   */
+  radialSlots(sorted, hop, seeds, cfg, spec) {
+    const count = sorted.length;
     const radiusOf = new Array(count).fill(0);
     const ringOf = new Array(count).fill(0);
     const angleOf = new Array(count).fill(0);
@@ -348,54 +417,7 @@ var ZoteroGraphLayoutModes = {
       }
     }
 
-    let maxRadius = 0;
-    for (let i = 0; i < count; i++) {
-      nodeByIndex[i] = Object.assign({}, srcNodes[i], {
-        source: srcNodes[i],
-        id: srcNodes[i].id,
-        x: radiusOf[i] * Math.cos(angleOf[i]),
-        y: radiusOf[i] * Math.sin(angleOf[i]),
-        vx: 0,
-        vy: 0,
-        pinned: false,
-        fx: null,
-        fy: null,
-        hop: hop[i],
-        tier: rank[i].tier,
-        ring: ringOf[i],
-        isolated: hop[i] < 0,
-        // 极径（到中心的距离）。刻意不叫 radius：绘制层的 r 是节点视觉半径，两者不能混
-        ringRadius: radiusOf[i],
-        angle: angleOf[i]
-      });
-      if (radiusOf[i] > maxRadius) maxRadius = radiusOf[i];
-    }
-
-    // 平移到正坐标：绘制层与 fitView 都按 [0,width]×[0,height] 思考，
-    // 负坐标能用但会让「重置视图」的换算多一处特例
-    const span = 2 * (maxRadius + cfg.margin);
-    const shift = span / 2;
-    for (const node of nodeByIndex) {
-      if (!node) continue;
-      node.x += shift;
-      node.y += shift;
-    }
-
-    // 环半径序：测试与文档都要一个可断言的单调序列。按输入索引收集会得到乱序
-    // （节点沿螺旋分布，半径不随索引单调），所以这里显式去重后排序。
-    const ringRadii = Array.from(new Set(radiusOf)).sort((a, b) => a - b);
-    const rings = ringRadii.map(value => ({ radius: value }));
-
-    return this.shell(spec, prep, {
-      nodes: nodeByIndex,
-      width: span,
-      height: span,
-      mode: 'radial',
-      rings,
-      seedCount: seeds.length,
-      // 完整内容范围：绘制层据此算「适应视图」，不再自己猜圆心与环外沿
-      contentBox: { minX: 0, minY: 0, maxX: span, maxY: span }
-    });
+    return { radiusOf, angleOf, ringOf };
   },
 
   /**
