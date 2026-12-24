@@ -1649,6 +1649,11 @@ var ZoteroGraphUI = {
     if (chartMode) this.paintTimelineChart(layout);
     this.applyLegend(layout);
 
+    this.finishRender(graph, layout, { isOverview });
+  },
+
+  /** 渲染收尾：清上一轮力导向状态、启动布局循环（或直接铺满），并恢复选中/空态 */
+  finishRender(graph, layout, { isOverview }) {
     if (this.state.timer) cancelAnimationFrame(this.state.timer);
     this.state.timer = null;
     this.state.layoutTick = null;
