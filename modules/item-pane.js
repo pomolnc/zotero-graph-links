@@ -669,55 +669,20 @@ var ZoteroGraphItemPane = {
     const doc = (ctx && ctx.body && ctx.body.ownerDocument)
       || (row && row.ownerDocument)
       || null;
-    const key = (ctx && ctx.item ? ctx.item.libraryID + '-' + ctx.item.key : '')
-      + ':' + (rec.paperId || rec.title || '');
+    const key = this.createKey(ctx, rec);
     if (this._creating.has(key)) return null;
     this._creating.add(key);
-    const original = button ? button.textContent : '';
     if (button) {
       button.disabled = true;
       button.textContent = '创建中…';
     }
     try {
-      if (typeof ZoteroGraphIdentity === 'undefined' || !ZoteroGraphIdentity
-        || typeof ZoteroGraphIdentity.importPaper !== 'function'
-        || typeof ZoteroGraphIdentity.paperFromRecord !== 'function') {
-        throw new Error('文献导入模块未加载');
-      }
-      const paper = ZoteroGraphIdentity.paperFromRecord(rec);
-      const win = doc && doc.defaultView ? doc.defaultView : null;
-      const importOpts = { silent: true };
-      if (ctx && ctx.item && Number.isInteger(ctx.item.libraryID)) {
-        importOpts.libraryID = ctx.item.libraryID;
-      }
-      const item = await ZoteroGraphIdentity.importPaper(paper, win, importOpts);
-      if (!item) throw new Error('未能创建条目');
+      const item = await this.importRecord(rec, ctx, doc);
       const reused = !!(ZoteroGraphIdentity.lastImport && ZoteroGraphIdentity.lastImport.reused);
-      const patch = {
-        localLevel: 'matched',
-        localItemID: Number.isInteger(item.id) ? item.id : null,
-        localLibraryID: Number.isInteger(item.libraryID) ? item.libraryID : null,
-        localReason: reused ? 'created-existing' : 'created',
-        localConflicts: 0
-      };
+      const patch = this.createdPatch(item, reused);
       // 先更新内存记录：即使落盘失败，当前窗口与本次会话的显示也是「库内」
       Object.assign(rec, patch);
-      if (ctx && ctx.item && rec.paperId && typeof ZoteroGraphRelations !== 'undefined'
-        && ZoteroGraphRelations && typeof ZoteroGraphRelations.markMatched === 'function') {
-        try {
-          await ZoteroGraphRelations.markMatched(ctx.item, rec.paperId, item, patch);
-        }
-        catch (e) {
-          Zotero.debug('Zotero Graph ItemPane: markMatched failed: ' + e);
-        }
-      }
-      // 新建条目会让本地索引过期，下次匹配/刷新要重建
-      this._index = null;
-      this._indexAt = 0;
-      if (ctx && ctx.token === this._tokenRefs) {
-        this.updateCreatedRows(ctx, rec, patch);
-        if (ctx.item) this.notifyRelationsChanged(ctx.item);
-      }
+      await this.commitCreated(ctx, rec, item, patch);
       return item;
     }
     catch (e) {
@@ -731,6 +696,61 @@ var ZoteroGraphItemPane = {
     }
     finally {
       this._creating.delete(key);
+    }
+  },
+
+  /** 防重入键：同一条目下同一篇文献只允许一个创建请求在途 */
+  createKey(ctx, rec) {
+    return (ctx && ctx.item ? ctx.item.libraryID + '-' + ctx.item.key : '')
+      + ':' + (rec.paperId || rec.title || '');
+  },
+
+  /** 调 Identity 静默导入：不弹确认框，库里已有精确命中时直接复用已有条目 */
+  async importRecord(rec, ctx, doc) {
+    if (typeof ZoteroGraphIdentity === 'undefined' || !ZoteroGraphIdentity
+      || typeof ZoteroGraphIdentity.importPaper !== 'function'
+      || typeof ZoteroGraphIdentity.paperFromRecord !== 'function') {
+      throw new Error('文献导入模块未加载');
+    }
+    const paper = ZoteroGraphIdentity.paperFromRecord(rec);
+    const win = doc && doc.defaultView ? doc.defaultView : null;
+    const importOpts = { silent: true };
+    if (ctx && ctx.item && Number.isInteger(ctx.item.libraryID)) {
+      importOpts.libraryID = ctx.item.libraryID;
+    }
+    const item = await ZoteroGraphIdentity.importPaper(paper, win, importOpts);
+    if (!item) throw new Error('未能创建条目');
+    return item;
+  },
+
+  /** 创建成功后要写回记录的匹配字段 */
+  createdPatch(item, reused) {
+    return {
+      localLevel: 'matched',
+      localItemID: Number.isInteger(item.id) ? item.id : null,
+      localLibraryID: Number.isInteger(item.libraryID) ? item.libraryID : null,
+      localReason: reused ? 'created-existing' : 'created',
+      localConflicts: 0
+    };
+  },
+
+  /** 落盘匹配结果、失效本地索引缓存，并原地刷新两栏显示 */
+  async commitCreated(ctx, rec, item, patch) {
+    if (ctx && ctx.item && rec.paperId && typeof ZoteroGraphRelations !== 'undefined'
+      && ZoteroGraphRelations && typeof ZoteroGraphRelations.markMatched === 'function') {
+      try {
+        await ZoteroGraphRelations.markMatched(ctx.item, rec.paperId, item, patch);
+      }
+      catch (e) {
+        Zotero.debug('Zotero Graph ItemPane: markMatched failed: ' + e);
+      }
+    }
+    // 新建条目会让本地索引过期，下次匹配/刷新要重建
+    this._index = null;
+    this._indexAt = 0;
+    if (ctx && ctx.token === this._tokenRefs) {
+      this.updateCreatedRows(ctx, rec, patch);
+      if (ctx.item) this.notifyRelationsChanged(ctx.item);
     }
   },
 
