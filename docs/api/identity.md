@@ -20,6 +20,9 @@
 | `findExisting(paper, libraryID?)` | 导入前查重：在目标库（缺省按 `scope`）建索引并 `match`，返回 `{level, item, reason, score, conflicts?}` |
 | `paperFromRecord(record)` | 持久化扁平记录（`paperId/title/year/authors/venue/doi/url`）→ `importPaper` 需要的 paper 形状（`authors: [{name}]`、`externalIds.DOI`） |
 | `importPaper(paper, window, options?)` | 先 `findExisting` 查重：命中已有条目时确认后 `selectItem` 复用、不新建；疑似时警告后由用户决定；新建条目打 `zotero-graph-import` 标签。`options.silent`（条目面板行内「创建条目」用）不弹确认框、命中精确匹配直接复用且不切换选中；`options.libraryID` 指定目标库（缺省沿用主窗当前选中库） |
+| `createItem(paper, libraryID, title)` | `importPaper` 的新建内核：建 `journalArticle`、赋 `libraryID`、写元数据与作者并 `saveTx()` |
+| `paperUrl(paper)` | 论文网页地址：优先 `paper.url`，缺省按 `paperId` 拼 Semantic Scholar 页 |
+| `creatorsFromAuthors(authors)` | 作者数组 → Zotero creators（按空白拆姓/名，空名丢弃） |
 | `lastImport` | 最近一次 `importPaper` 结果：`{item, reused, reason}`（`reused=true` 表示打开已有条目） |
 
 ## 匹配优先级

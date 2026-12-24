@@ -826,6 +826,13 @@ var ZoteroGraphIdentity = {
       return null;
     }
 
+    const item = await this.createItem(paper, libraryID, title);
+    this.lastImport = { item, reused: false, reason: '' };
+    return item;
+  },
+
+  /** 新建条目并写入元数据（标题/DOI/年份/期刊/摘要/URL/作者/导入标签） */
+  async createItem(paper, libraryID, title) {
     // Zotero.Item 构造器只接收 itemType 一个参数；目标库必须在创建后赋给 libraryID
     const item = new Zotero.Item('journalArticle');
     item.libraryID = libraryID;
@@ -835,22 +842,29 @@ var ZoteroGraphIdentity = {
     if (paper.year) item.setField('date', String(paper.year));
     if (paper.venue) item.setField('publicationTitle', paper.venue);
     if (paper.abstract) item.setField('abstractNote', paper.abstract);
-    const url = paper.url || (paper.paperId
+    const url = this.paperUrl(paper);
+    if (url) item.setField('url', url);
+    const creators = this.creatorsFromAuthors(paper.authors);
+    if (creators.length) item.setCreators(creators);
+    item.addTag('zotero-graph-import');
+    await item.saveTx();
+    return item;
+  },
+
+  /** 论文网页地址：数据源给了 url 就用，否则按 paperId 拼 Semantic Scholar 页 */
+  paperUrl(paper) {
+    return paper.url || (paper.paperId
       ? 'https://www.semanticscholar.org/paper/' + encodeURIComponent(paper.paperId)
       : '');
-    if (url) item.setField('url', url);
+  },
 
-    const creators = (paper.authors || []).map(author => {
+  /** 作者数组 → Zotero creators：按空白拆分姓名，末段作姓，空名丢弃 */
+  creatorsFromAuthors(authors) {
+    return (authors || []).map(author => {
       const name = String(author.name || '').trim();
       const parts = name.split(/\s+/);
       const lastName = parts.pop() || '';
       return { creatorType: 'author', firstName: parts.join(' '), lastName };
     }).filter(c => c.lastName);
-    if (creators.length) item.setCreators(creators);
-
-    item.addTag('zotero-graph-import');
-    await item.saveTx();
-    this.lastImport = { item, reused: false, reason: '' };
-    return item;
   }
 };
