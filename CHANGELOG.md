@@ -7,6 +7,14 @@
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 
+### 重构（2026-12-24）
+
+按 Fowler 方法论做行为不变的 A+B 级重构（`node --check` + `npm test` 292/292 每步通过后单独提交）：
+
+- **低风险清理（阶段 A）**：删除未使用的 `ZoteroGraphSimMin/SimMax` 常量与 `overview.build` 重复 JSDoc；`item-pane.createRecord` 直接复用 `Identity.paperFromRecord` 去掉重复元数据拼装；`graph.js` 提取 `webUrlOf()` 统一节点网页地址拼接。
+- **长函数拆分（阶段 B）**：`layout-modes` 的 `radial()`/`timeline()` 拆为排序、螺旋铺点、孤立环、年份轴几何、标注错行、已知/未知年份落点（重构前后布局 JSON 逐字节一致）；`item-pane` 的 `renderRow()`/`createRecord()`/`buildMiniGraphSvg()` 拆为状态徽标、创建按钮、行激活、导入、补丁、落盘提交、度数统计、边层、节点层；`graph.js` 的 `init()`/`build()`/`render()`/`buildEdgeLayers()` 拆为工具栏绑定、自动生成调度、数据源选择、多种子/单种子解析、元数据回填、本地匹配、`finishRender()`、`createEdgeLayers()`、`buildPreviewEdges()`；`identity.importPaper()` 拆出 `createItem()`/`paperUrl()`/`creatorsFromAuthors()`；`overview._similarityEdges()` 拆出 `_similarityViews()`/`_pairSimilarity()`/`_trimSimilarityEdges()`。
+- 文档同步：`docs/api/graph-ui.md`、`docs/api/item-pane.md`、`docs/api/identity.md`、`docs/api/layout-modes.md`、`docs/api/overview.md`。
+
 ### 功能（2026-12-24）
 
 - **条目面板未收录文献一键「创建条目」**（`modules/item-pane.js`、`modules/identity.js`、`modules/relations.js`、`tests/`）：

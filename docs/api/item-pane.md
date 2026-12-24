@@ -20,12 +20,15 @@
 | `fetchRelations(item, onProgress)` | DOI → 标题回退 → `OpenAlex.resolveSeed` → `loadRelations` → `Identity.match(paper, index, { libraryID: item.libraryID })` 逐条匹配 |
 | `renderGroup(doc, entry, type, ctx?)` | 单分组列表；默认只渲染 `PAGE_SIZE=40` 行，其余按需展开；`ctx` 透传给行内「创建条目」按钮 |
 | `renderRow(doc, rec, index, opts?)` | 单行：行首方向 `→/←` + 标题/年份/venue + 库内状态/互引徽标（`localConflicts > 1` 时追加 `重复候选 ×N` 警告徽标与说明）+ 行尾 `↗ 打开`；未收录行在「未收录」徽标后追加「创建条目」按钮；`opts.ctx` 供创建成功后原地更新；`role="button"` 支持 Enter/空格 |
-| `createRecord(rec, ctx, ui)` | 行内「创建条目」：`Identity.paperFromRecord(rec)` → `Identity.importPaper(paper, win, {silent: true, libraryID})`（不弹确认框，库内精确命中则复用）→ `Relations.markMatched` 落盘 → 原地把同 `paperId` 的行标成「库内」并隐藏按钮 → 失效本地索引缓存并通知图谱栏刷新；失败时按钮变为「创建失败，重试」并保留未收录状态 |
+| `renderRow` 的拆分子方法 | `buildRowStatus(doc, rec, tags, row, ctx, index)` 建状态徽标（未收录行附带创建按钮）、`buildCreateButton(doc, rec, row, ctx, index)` 建「创建条目」按钮并阻止点击/按键冒泡、`bindRowActivation(row, rec)` 绑定整行点击/回车打开 |
+| `createRecord(rec, ctx, ui)` | 行内「创建条目」编排：`importRecord` 导入 → `createdPatch` 生成匹配补丁 → `commitCreated` 落盘并刷新界面；失败时按钮变为「创建失败，重试」并保留未收录状态 |
+| `createKey(ctx, rec)` / `importRecord(rec, ctx, doc)` / `createdPatch(item, reused)` / `commitCreated(ctx, rec, item, patch)` | 防重入键；`Identity.paperFromRecord` + `importPaper(paper, win, {silent: true, libraryID})`（不弹确认框，库内精确命中则复用）；匹配字段补丁；`Relations.markMatched` 落盘 → 原地更新同 `paperId` 行 → 失效本地索引缓存并通知图谱栏刷新 |
 | `updateCreatedRows(ctx, rec, patch)` / `findRows(node, paperId)` | 把当前栏里同 `paperId` 的引用/施引两行一起更新（`localLevel=matched`、徽标「库内」、按钮 `hidden`），不整栏重绘、不丢滚动位置 |
 | `openRecord(rec)` | 优先跳库内条目（`localItemID`，创建成功后指向新条目），否则打开 DOI/URL |
 | `buildNetworkSvg(doc, seedTitle, refs, cits, panelWidth)` | **退化布局**：单列 + 左侧正交干线，引用/施引合计最多 `GRAPH_LIMIT=12` 条（缩略图取不到邻域时用它）；几何、配额、截断委托 [`graph-layout.md`](graph-layout.md)；每个邻接节点由 `_networkNodeGroup(doc, row, geo, y)` 建、种子由 `_networkSeedGroup(doc, seedTitle, geo)` 建 |
 | `paintMiniGraph(ctx, entry, seedTitle, canvas, cap, width)` | 缩略图谱：`loadNeighborhood` + `buildGraph`（与独立窗口同一份缓存、同一个构图函数），节点预算 `MINI_NODES=16` |
-| `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG；边与节点样式取自 `ZoteroGraphLayout.miniEdgeStyle` / `miniNodeStyle` |
+| `buildMiniGraphSvg(doc, graph, levels, width, height, onOpen)` | 把 `{nodes, edges}` 画成 SVG：`miniDegrees()` 统计度数 → `layoutMiniGraph()` 定位 → `appendMiniEdges()` 画边 → `appendMiniNodes()` 画节点；样式取自 `ZoteroGraphLayout.miniEdgeStyle` / `miniNodeStyle` |
+| `miniDegrees(nodes, edges)` / `appendMiniEdges(doc, svg, edges, byId)` / `appendMiniNodes(doc, svg, nodes, levels, degree, onOpen)` | 缩略图拆分子步骤：度数表、边层（无 CSS 规则的 `.zgp-edge`）、节点层（圆点 + `<title>` + 点击） |
 | `layoutMiniGraph(nodes, edges, box)` | 薄包装：调 `ZoteroGraphLayout.layoutMiniGraph` 拿坐标再就地写回 `x/y`，保留旧契约 |
 | `openFullGraph(ctx)` | 右上角「全图 ↗」：`ZoteroGraph.openGraph(win, { items: [item], autoBuild: true })` |
 | `resolveBody(paneID, body)` | body 解析兜底（见下） |

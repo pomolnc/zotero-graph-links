@@ -32,7 +32,7 @@ ZoteroGraphOverview.build({
 })
 ```
 
-实现上 `build` 只做编排，拆成 5 个私有方法：`_collectNodes`（建节点 + 归一化记录进 `refsByKey`）、`_buildCiteEdges`（解析库内引用边与覆盖分桶）、`_similarityEdges`（耦合/共被引与每节点同类边截断）、`_truncateGraph`（超 `maxNodes` 的保留与重算）、`_hideUnfetched`（截断后剔除无记录条目）；度数/边类构成/孤立统一由 `_recount` 重算。
+实现上 `build` 只做编排，拆成 5 个私有方法：`_collectNodes`（建节点 + 归一化记录进 `refsByKey`）、`_buildCiteEdges`（解析库内引用边与覆盖分桶）、`_similarityEdges`（编排 `_similarityViews` 预计算视图 → `_pairSimilarity` 成对相似度 → `_trimSimilarityEdges` 每节点同类边截断）、`_truncateGraph`（超 `maxNodes` 的保留与重算）、`_hideUnfetched`（截断后剔除无记录条目）；度数/边类构成/孤立统一由 `_recount` 重算。
 
 返回：
 

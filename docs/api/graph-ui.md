@@ -6,8 +6,12 @@
 
 | 方法 | 说明 |
 |---|---|
-| `init(args)` | 校验必需 DOM → `applyTheme()` → 绑事件 → 填文案 → 初始化按钮/筛选态 → `autoBuild ? build() : drawPlaceholder()` |
-| `build()` | 主流程：`Cache.init` → provider 分派（失败回退另一源）→ `resolveSeed`×N → `loadNeighborhood` → `mergeRaw` → `Identity.buildIndex` → `Similarity.buildGraph` → `persistRelations` → `render` |
+| `init(args)` | 校验必需 DOM → `applyTheme()` → `bindToolbarControls()` 绑工具栏/缩放条 → 绑其余事件 → 填文案 → 初始化按钮/筛选态 → 按 `scope` 走 `scheduleAutoBuild(buildOverview)` / `scheduleAutoBuild(build)` 或 `drawPlaceholder()` |
+| `bindToolbarControls()` / `scheduleAutoBuild(run)` | 工具栏与缩放条按钮绑定；首帧后 350ms 延迟触发 `run.call(this)`，错误写画布横幅 |
+| `build()` | 主流程编排：`Cache.init` → `pickProvider()` → `resolveMultiSeeds()` / `resolveSingleSeed()` → 本地兜底 `rawFromLocalRelations` → `Identity.buildIndex` → `Similarity.buildGraph` → `applySeedMetadata()` → `matchLocalNodes()` → `persistRelations` → `render` |
+| `pickProvider()` | 数据源选择：OpenAlex 默认优先；Semantic Scholar 仅在显式配置且带 API Key 时可用 |
+| `resolveMultiSeeds(itemIDs, source)` / `resolveSingleSeed(query, source, ctx)` | 多种子逐条解析（单条失败不影响整体）；单种子解析失败按标题重试、再跨源降级，仍失败记入 `state.networkError` 留给本地兜底 |
+| `applySeedMetadata(graph, seeds)` / `matchLocalNodes(graph, seeds, index, { usedLocal, seedIds })` | 用数据源真实种子元数据替换占位节点；种子节点直连选中条目，其余按 `Identity.match` 匹配 |
 | `prefillSeed(itemID)` | 用条目元数据预填输入框（视图菜单入口，`autoBuild=false`） |
 | `setStatus(msg)` | 只写底部状态栏（不再同步画布横幅，同一句话不显示两遍） |
 | `setBannerError(msg)` / `reportError(e)` | 写画布中央横幅（红底，仅错误/告警）；`reportError` 同时记日志 |
@@ -43,8 +47,10 @@
 
 | 方法 | 说明 |
 |---|---|
-| `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `applyEdgeVisibility(layout, chartMode)`（按 `edgeCountThreshold` 与当前图边数定默认显隐，手动选择优先；时间轴恒隐藏边）→ `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → 确定性布局一次画完或 `startForceLoop` → 恢复选中/空态。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
-| `buildEdgeLayers(layout, isOverview)` | 按类别建边 `<path>`（相似/种子/高亮，总览加 `cite`/`cocitation`），挂到 `viewport` 并登记 `state.painter`；大种子图另建 `.zg-edge-preview` 与抽样表 `previewEdges`（不烘焙 `d`） |
+| `render(graph)` | 编排：清画布 → `seedSimilarityMap` → `makeLayout` → `applyEdgeVisibility(layout, chartMode)`（按 `edgeCountThreshold` 与当前图边数定默认显隐，手动选择优先；时间轴恒隐藏边）→ `buildEdgeLayers`（时间轴则 `state.painter = state.arrows = null`）→ `buildNodeElements` → 箭头层/图例/`paintTimelineChart` → `finishRender`。`chartMode = layout.mode === 'timeline'` 时不建边层/箭头层、节点建为 `.zg-node.zg-tl-mark`（`key` / `year-unknown` / 级别类，圆点 `r = node.markRadius`、`stroke-dasharray="2 2"`，不建 `<text>`）；`<title>` 由 `nodeTooltip` 统一拼 |
+| `finishRender(graph, layout, { isOverview })` | 渲染收尾：清上一轮 rAF/标签/力预算提示 → 确定性布局 `paintLayout(true)+fitView`，否则 `startForceLoop+resetView` → 总览空态 → 恢复选中或空态引导 |
+| `buildEdgeLayers(layout, isOverview)` | 过滤各类边、挂 `createEdgeLayers()` 建的 `<path>` 层与 `buildPreviewEdges()` 抽样预览边，登记 `state.painter` |
+| `createEdgeLayers(isOverview)` / `buildPreviewEdges(viewport, allEdges, isOverview)` | 按类别建边 `<path>`（相似/种子/高亮，总览加 `cite`/`cocitation`）；大种子图另建 `.zg-edge-preview` 与抽样表（不烘焙 `d`） |
 | `buildNodeElements(layout, chartMode, isOverview, { seedIDSet, simToSeed })` | 建节点 `<g>`（圆点、标签、`<title>`、点击/双击/总览悬停事件）并挂到 `viewport`；圆点经 `makeNodeCircle`，`node.r` 仍写统一半径 |
 | `startForceLoop(layout)` | 力导向 rAF 循环：`ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), prefNum('layoutFrameBudgetMs', 8))` → `paintLayout(step.moved > 0 \|\| layout.dragging)`；`!converged && !cutByBudget` 才续排；收敛且 `pendingFit` 时 `fitView`；总览受 `overviewForceBudgetMs` 墙钟截停——每帧按 `state.layoutBudgetStart` 现算 `cutByBudget`（不得把截停结果留在闭包里），截停时 `showToast(..., { key: 'force-budget' })` 弹未收敛 toast（轮数只报 `layout.iterations - state.layoutBudgetIterStart` 本轮值）；`render` 重排前 `dismissToast('force-budget')` |
 | `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算，坐标先经 `ZoteroGraphForce.centerPositions` 平移到力场中心；总览分支传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`；≥`LARGE_MIN_NODES` 的种子图传 `config: LARGE_DEFAULTS`）；`create` 抛错时 `render` 捕获并 `setBannerError('布局初始化失败：' + message)`、清空画布 |
@@ -70,6 +76,7 @@
 | `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
 | `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 空态；`showDetail` 编排标题+元信息，并依次挂 `buildDetailBadges(node, overview, degree)`（收录/有记录/孤立徽标）、`buildDetailStats(node, overview, degree, sim)`（被引/连线数或关联度）、`buildDetailMore(node, overview, degree)`（默认折叠的 `<details>`「更多信息」，开合状态记在 `state.detailMoreOpen`） |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
+| `webUrlOf(node)` | 节点可打开的网页地址：优先 `node.url`，缺省按 `paperId` 拼 Semantic Scholar 论文页 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 先把 `layout.config` 并到 `ZoteroGraphForce.DEFAULTS` 上再读 `marginX/marginY`（放射状布局的 config 只有 `alphaMin/quietRounds`，直接读会得到 `undefined` 把坐标算成 `NaN`）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
 | `releaseNodePin(node)` | 松手或 `Shift`+方向键移动后解除临时固定（清 `pinned/fx/fy`、`vx=vy=0`），节点回到力布局；`mouseup` 随后 `finishNodeDrag()` + `reheat(0.25)` |
 | `beginNodeDrag(node)` / `endNodeDrag(node)` | 按住节点：记录 DOM 原位置 `__zgDragHome` 并 `appendChild` 提到最上层，加 `.zg-node-dragging` 与 `#graph.zg-dragging-node`；松手恢复原 DOM 顺序与类。松手时对拖过的节点调用 `releaseNodePin`，不再永久固定 |

@@ -26,7 +26,8 @@ ZoteroGraphUI.paintLayout()                →  一次写进 SVG
 | `create(mode, spec)` | 统一入口：`'radial'` → `radial()`，`'timeline'` → `timeline()`，其它抛错（`'force'` 归 `ZoteroGraphForce`） |
 | `radial(spec)` | 放射状布局，返回布局对象（多带 `rings` / `seedCount` / `mode:'radial'`） |
 | `timeline(spec)` | 时间轴（年表散点图）布局，返回布局对象（多带 `mode:'timeline'` 与 `timeline{type, plot, axisY, yearW, dotRadius, rowStep, range, years, ticks, callouts, unknown}`，`edges: []`） |
-| `_timelineBuckets(srcNodes, count)` / `_timelineKeys(count, ctx)` / `_timelineNode(srcNodes, i, x, y, extra)` / `_timelineTicks(dataYears, minYear, maxYear, yearX, yearW)` | `timeline()` 内部拆分：分桶与缺年份索引、关键节点排名、已知/未知年份共用的节点对象、年份刻度与标注挑点；纯算术 |
+| `radialConfig(spec)` / `radialRank(prep, hop, simOf)` / `radialSort(rank)` / `radialSlots(sorted, hop, seeds, cfg, spec)` | `radial()` 内部拆分：间距配置（可放宽 `minArc`）、排序键（跳数→关联度档→输入索引）、排序、按输入索引对齐的极径/角度/环号（种子/螺旋/整圈均分/孤立环） |
+| `_timelineBuckets(srcNodes, count)` / `_timelineKeys(count, ctx)` / `_timelineOrder(buckets, unknownIdx, count, ctx)` / `_timelineFrame(dataYears, buckets, span, minYear, cfg)` / `_timelineCalloutSlots(keyList, srcNodes, frame, cfg)` / `_placeTimelineKnown(...)` / `_placeTimelineUnknown(...)` / `_timelineCallouts(pendingCallouts, nodeByIndex, plotTop, cfg)` / `_timelineNode(srcNodes, i, x, y, extra)` / `_timelineTicks(dataYears, minYear, maxYear, yearX, yearW)` | `timeline()` 内部拆分：分桶与缺年份索引、关键节点排名、堆叠顺序、年份轴几何、标注错行、已知年份落点、未知年份附录、标注几何、节点对象、年份刻度；纯算术 |
 | `timelineLabel(node)` | 关键节点标注用的短标题：trim 后截到 `tlKeyChars`（18）字，超出保留 17 字 + `…`；不改数据 |
 | `textWidth(text, fontSize)` | 确定性字宽估算（码点 ≥ `0x2E80` 按 1em，其余 0.56em），只用于标注错行；不读 DOM |
 | `prepare(spec)` | 公共输入处理：下标、邻接表、种子集、到种子的最大关联度；无种子时退化为度数最大节点并置 `seedFallback` |
