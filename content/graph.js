@@ -1715,6 +1715,27 @@ var ZoteroGraphUI = {
     const simEdges = layout.edges.filter(edge => (isOverview
       ? edge.kind === 'coupling'
       : edge.kind !== 'seed'));
+    const edgeLayers = this.createEdgeLayers(isOverview);
+    viewport.appendChild(edgeLayers.sim);
+    if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
+    viewport.appendChild(edgeLayers.seed);
+    if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
+    viewport.appendChild(edgeLayers.highlight);
+    const preview = this.buildPreviewEdges(viewport, layout.edges || [], isOverview);
+    if (preview) edgeLayers.preview = preview.preview;
+    this.state.painter = {
+      layers: edgeLayers,
+      simEdges,
+      seedEdges,
+      citeEdges,
+      coEdges,
+      previewEdges: preview ? preview.sample : null,
+      pathEdges: []
+    };
+  },
+
+  /** 按类别建边图层 <path>：相似/种子/高亮，总览再加引用与共被引 */
+  createEdgeLayers(isOverview) {
     const edgeLayers = {
       sim: svgEl('path', {
         class: 'zg-edge',
@@ -1755,41 +1776,29 @@ var ZoteroGraphUI = {
         'stroke-opacity': '0.55'
       });
     }
-    viewport.appendChild(edgeLayers.sim);
-    if (edgeLayers.co) viewport.appendChild(edgeLayers.co);
-    viewport.appendChild(edgeLayers.seed);
-    if (edgeLayers.cite) viewport.appendChild(edgeLayers.cite);
-    viewport.appendChild(edgeLayers.highlight);
-    // 大图：抽样预览边（≤ ZoteroGraphEdgeLodMax 条），只在连续手势期间显示。
-    // 几何不能在这里烘焙：render 刚建好布局时节点还在螺旋初值上，之后物理会把它们搬走；
-    // 烘焙下来缩放时就会在画布角上出现一簇和任何节点都不相连的“幽灵边”。
-    // 这里只留抽样表，开 LOD 与布局推进时由 paintPreviewEdges() 按当前坐标重算。
-    const allEdges = layout.edges || [];
-    let previewEdges = null;
-    if (!isOverview && allEdges.length > ZoteroGraphEdgeLodMax) {
-      const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
-      const sample = [];
-      for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
-      const preview = svgEl('path', {
-        class: 'zg-edge-preview',
-        fill: 'none',
-        stroke: this.themeVar('--zg-edge', '#b3aa97'),
-        'stroke-width': '1.4',
-        'stroke-opacity': '0.6'
-      });
-      viewport.appendChild(preview);
-      edgeLayers.preview = preview;
-      previewEdges = sample;
-    }
-    this.state.painter = {
-      layers: edgeLayers,
-      simEdges,
-      seedEdges,
-      citeEdges,
-      coEdges,
-      previewEdges,
-      pathEdges: []
-    };
+    return edgeLayers;
+  },
+
+  /**
+   * 大图抽样预览边（≤ ZoteroGraphEdgeLodMax 条）：只在连续手势期间显示。
+   * 几何不能在这里烘焙：render 刚建好布局时节点还在螺旋初值上，之后物理会把它们搬走；
+   * 烘焙下来缩放时就会在画布角上出现一簇和任何节点都不相连的“幽灵边”。
+   * 这里只留抽样表，开 LOD 与布局推进时由 paintPreviewEdges() 按当前坐标重算。
+   */
+  buildPreviewEdges(viewport, allEdges, isOverview) {
+    if (isOverview || allEdges.length <= ZoteroGraphEdgeLodMax) return null;
+    const stride = Math.ceil(allEdges.length / ZoteroGraphEdgeLodMax);
+    const sample = [];
+    for (let i = 0; i < allEdges.length; i += stride) sample.push(allEdges[i]);
+    const preview = svgEl('path', {
+      class: 'zg-edge-preview',
+      fill: 'none',
+      stroke: this.themeVar('--zg-edge', '#b3aa97'),
+      'stroke-width': '1.4',
+      'stroke-opacity': '0.6'
+    });
+    viewport.appendChild(preview);
+    return { preview, sample };
   },
 
   /**
