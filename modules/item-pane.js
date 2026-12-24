@@ -665,20 +665,11 @@ var ZoteroGraphItemPane = {
     }
     try {
       if (typeof ZoteroGraphIdentity === 'undefined' || !ZoteroGraphIdentity
-        || typeof ZoteroGraphIdentity.importPaper !== 'function') {
+        || typeof ZoteroGraphIdentity.importPaper !== 'function'
+        || typeof ZoteroGraphIdentity.paperFromRecord !== 'function') {
         throw new Error('文献导入模块未加载');
       }
-      const paper = typeof ZoteroGraphIdentity.paperFromRecord === 'function'
-        ? ZoteroGraphIdentity.paperFromRecord(rec)
-        : {
-          paperId: rec.paperId || '',
-          title: rec.title || '',
-          year: rec.year || null,
-          authors: (rec.authors || []).map(name => ({ name: String(name || '') })).filter(a => a.name),
-          venue: rec.venue || '',
-          externalIds: { DOI: rec.doi || '' },
-          url: rec.url || ''
-        };
+      const paper = ZoteroGraphIdentity.paperFromRecord(rec);
       const win = doc && doc.defaultView ? doc.defaultView : null;
       const importOpts = { silent: true };
       if (ctx && ctx.item && Number.isInteger(ctx.item.libraryID)) {
