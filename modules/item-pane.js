@@ -1187,11 +1187,7 @@ var ZoteroGraphItemPane = {
     const nodes = graph.nodes || [];
     const edges = graph.edges || [];
     const byId = new Map(nodes.map(node => [node.id, node]));
-    const degree = new Map(nodes.map(node => [node.id, 0]));
-    for (const edge of edges) {
-      if (degree.has(edge.source)) degree.set(edge.source, degree.get(edge.source) + 1);
-      if (degree.has(edge.target)) degree.set(edge.target, degree.get(edge.target) + 1);
-    }
+    const degree = this.miniDegrees(nodes, edges);
 
     // 内框由模块给出：顶部 22px 是给角落「全图」按钮让的位，别让节点钻到按钮下面
     this.layoutMiniGraph(nodes, edges, ZoteroGraphLayout.miniBox(width, height));
@@ -1202,8 +1198,26 @@ var ZoteroGraphItemPane = {
     svg.setAttribute('width', '100%');
     // 不写 height：按 viewBox 比例算，缩放时线宽和字号才不失真
 
-    // 边画在节点下面。类名故意用没有 CSS 规则的 zgp-edge：颜色/透明度按边的类型
-    // 和强度逐条给，用 .zgp-link 会被 CSS 里的固定 stroke 盖掉。
+    this.appendMiniEdges(doc, svg, edges, byId);
+    this.appendMiniNodes(doc, svg, nodes, levels, degree, onOpen);
+    return svg;
+  },
+
+  /** 缩略图各节点度数（给 miniNodeStyle 定大小用） */
+  miniDegrees(nodes, edges) {
+    const degree = new Map(nodes.map(node => [node.id, 0]));
+    for (const edge of edges) {
+      if (degree.has(edge.source)) degree.set(edge.source, degree.get(edge.source) + 1);
+      if (degree.has(edge.target)) degree.set(edge.target, degree.get(edge.target) + 1);
+    }
+    return degree;
+  },
+
+  /** 缩略图的边：画在节点下面，颜色/透明度按边类型与强度逐条给 */
+  appendMiniEdges(doc, svg, edges, byId) {
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    // 类名故意用没有 CSS 规则的 zgp-edge：颜色/透明度按边的类型和强度逐条给，
+    // 用 .zgp-link 会被 CSS 里的固定 stroke 盖掉。
     for (const edge of edges) {
       const a = byId.get(edge.source);
       const b = byId.get(edge.target);
@@ -1218,7 +1232,11 @@ var ZoteroGraphItemPane = {
       line.setAttribute('class', 'zgp-edge');
       svg.appendChild(line);
     }
+  },
 
+  /** 缩略图的节点：圆点 + 悬停提示，点击按记录跳转/打开网页 */
+  appendMiniNodes(doc, svg, nodes, levels, degree, onOpen) {
+    const SVGNS = 'http://www.w3.org/2000/svg';
     for (const node of nodes) {
       const rec = levels.get(node.id) || null;
       const isSeed = node.relation === 'seed';
@@ -1248,8 +1266,6 @@ var ZoteroGraphItemPane = {
       g.addEventListener('click', () => onOpen(node, rec));
       svg.appendChild(g);
     }
-
-    return svg;
   },
 
   /**
