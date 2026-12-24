@@ -275,18 +275,7 @@ var ZoteroGraphUI = {
     }
 
     try {
-      document.getElementById('buildBtn').addEventListener('click', () => this.build());
-      document.getElementById('resetBtn').addEventListener('click', () => this.relayout());
-      this.bindFilterControls();
-      document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
-      document.getElementById('openBtn').addEventListener('click', () => this.openSelected());
-      document.getElementById('importBtn').addEventListener('click', () => this.importSelected());
-      document.getElementById('csvBtn').addEventListener('click', () => this.exportCSV());
-      document.getElementById('svgBtn').addEventListener('click', () => this.exportSVG());
-      document.getElementById('zoomIn').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1.2); });
-      document.getElementById('zoomOut').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); });
-      document.getElementById('zoomReset').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
-      document.getElementById('fitView').addEventListener('click', () => { this.cancelAutoFit(); this.fitView(); });
+      this.bindToolbarControls();
       // 视图操作统一收在缩放条；工具栏只留数据/布局类操作
       this.bindDisclosure('helpToggle', 'helpPanel', 'zg-help-toggle');
       this.bindDisclosure('legendToggle', 'legendPanel', 'zg-legend-toggle');
@@ -316,12 +305,7 @@ var ZoteroGraphUI = {
         : [];
       this.state.itemIDs = argIDs;
       if (this.state.scope === 'overview') {
-        if (this.state.args.autoBuild) {
-          setTimeout(() => {
-            try { this.buildOverview(); }
-            catch (e) { this.reportError(String(e && e.message ? e.message : e)); }
-          }, 350);
-        }
+        if (this.state.args.autoBuild) this.scheduleAutoBuild(this.buildOverview);
       }
       else if (argIDs.length) {
         this.prefillSeed(argIDs[0]);
@@ -329,18 +313,37 @@ var ZoteroGraphUI = {
           this.setStatus('已选 ' + argIDs.length + ' 篇文献，将作为多种子合并构图');
         }
         // 右键菜单入口：打开即生成，不需要用户再点一次
-        if (this.state.args.autoBuild) {
-          setTimeout(() => {
-            try { this.build(); }
-            catch (e) { this.reportError(String(e && e.message ? e.message : e)); }
-          }, 350);
-        }
+        if (this.state.args.autoBuild) this.scheduleAutoBuild(this.build);
       }
       Zotero.debug('Zotero Graph Links UI: init done, buildBtn bound, items=' + argIDs.length);
     }
     catch (e) {
       this.reportError(String(e && e.message ? e.message : e));
     }
+  },
+
+  /** 绑定工具栏与缩放条按钮：生成/重置/筛选/打开/导入/导出/缩放/适应视图 */
+  bindToolbarControls() {
+    document.getElementById('buildBtn').addEventListener('click', () => this.build());
+    document.getElementById('resetBtn').addEventListener('click', () => this.relayout());
+    this.bindFilterControls();
+    document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
+    document.getElementById('openBtn').addEventListener('click', () => this.openSelected());
+    document.getElementById('importBtn').addEventListener('click', () => this.importSelected());
+    document.getElementById('csvBtn').addEventListener('click', () => this.exportCSV());
+    document.getElementById('svgBtn').addEventListener('click', () => this.exportSVG());
+    document.getElementById('zoomIn').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1.2); });
+    document.getElementById('zoomOut').addEventListener('click', () => { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); });
+    document.getElementById('zoomReset').addEventListener('click', () => { this.cancelAutoFit(); this.resetView(); });
+    document.getElementById('fitView').addEventListener('click', () => { this.cancelAutoFit(); this.fitView(); });
+  },
+
+  /** 首帧之后延迟自动生成：右键菜单等入口打开即构图，错误写到画布横幅 */
+  scheduleAutoBuild(run) {
+    setTimeout(() => {
+      try { run.call(this); }
+      catch (e) { this.reportError(String(e && e.message ? e.message : e)); }
+    }, 350);
   },
 
   drawPlaceholder() {
