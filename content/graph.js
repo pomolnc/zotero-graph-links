@@ -3093,9 +3093,7 @@ var ZoteroGraphUI = {
       return;
     }
     const inLibrary = !!(node.local && node.local.item);
-    const webUrl = node.url || (node.paperId
-      ? 'https://www.semanticscholar.org/paper/' + encodeURIComponent(node.paperId)
-      : '');
+    const webUrl = this.webUrlOf(node);
     if (openBtn) {
       openBtn.disabled = !(inLibrary || webUrl);
       openBtn.textContent = inLibrary
@@ -3274,6 +3272,13 @@ var ZoteroGraphUI = {
     return graph.nodes.find(n => n.id === this.state.selectedId) || null;
   },
 
+  /** 节点可打开的网页地址：优先数据源给的 url，缺省退回 Semantic Scholar 论文页 */
+  webUrlOf(node) {
+    return (node && node.url) || (node && node.paperId
+      ? 'https://www.semanticscholar.org/paper/' + encodeURIComponent(node.paperId)
+      : '');
+  },
+
   openSelected() {
     const node = this.currentNode();
     if (!node) return;
@@ -3283,9 +3288,7 @@ var ZoteroGraphUI = {
       catch (e) { this.setStatus('打开 Zotero 条目失败：' + e); }
       return;
     }
-    const url = node.url || (node.paperId
-      ? 'https://www.semanticscholar.org/paper/' + encodeURIComponent(node.paperId)
-      : '');
+    const url = this.webUrlOf(node);
     if (url) Zotero.launchURL(url);
   },
 
