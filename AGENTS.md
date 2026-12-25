@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 292/292） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 310/310） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -64,7 +64,7 @@
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
-| `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注/未知年份附录、所有点统一 markRadius、无 DOM 可跑 | — |
+| `tests/layout-modes.test.mjs` | 确定性布局单测：两模式逐点确定性、放射状环序/孤立点、时间轴年份轴/点阵/关键标注（贴年份柱不横向扇开、同年叠行 0..3 不重叠、标注中心=夹取后年份柱、24 字按词边界截断且早空格不砍短）、未知年份附录、所有点统一 markRadius、无 DOM 可跑 | — |
 | `tests/graph-style.test.mjs` | 共用样式模块：节点统一半径 10、关联度→透明度映射边界/单调性/NaN 回落 | — |
 | `tests/edge-threshold.test.mjs` | 边数阈值显隐：`edgeVisibilityFor` ≤/＞/手动优先/非法阈值回落、`applyEdgeVisibility` 读配置与时间轴/无边禁用、种子与总览图层隐藏/显示、`paintPreviewEdges` 隐藏态清空、`setEdgesVisible` 不触发 `render` 且布局/选中不变 | — |
 | `tests/graph-helpers.test.mjs` | `graph.js` 纯辅助方法：`seedSimilarityMap` 多种子取最大、`nodeTooltip` 总览/文献/时间轴文案、`filterGraph` 种子豁免/年份未知/阈值只作用于边/总览覆盖筛选、`overviewEmptyKind` 全无记录/筛选空态区分 | — |
@@ -72,7 +72,7 @@
 | `tests/graph-edge-lod.test.mjs` | 边 LOD 预览与 makeLayout 配置：开启 LOD 按节点当前坐标重算预览边（不沿用 render 旧坐标）、布局推进时同步刷新、≥100 节点用大图受力档小图保持默认、续算坐标平移到力场中心 | — |
 | `tests/force-layout.test.mjs` | 力导向适配层：60 节点黄金轨迹逐位一致、确定性、钉死/边界/碰撞/缺失端点/参数引用、拖拽 alpha 稳态、大种子图受力档 0 贴边、centerPositions 平移居中 | — |
 | `tests/overview.test.mjs` | 总览构图单测：同一篇多套 ID 只出一个点、先抓后导入能认出、快照指向已删条目、未抓条目照样在图上、口径外目标不成边、自引、截断只一次且报数、度数按裁剪后重算、中心规则、耦合边只对双方都抓过的成立、快照库归属/DOI 校验与旧记录兼容、冲突计数、similarity 旧接口回退与预计算路径逐字段一致 | — |
-| `tests/overview-force-budget.test.mjs` | 总览力导向预算与通知 toast：截停后拖动/调参续算重置计时继续推进、循环运行中连续 reheat（拖滑块）重置本轮起点不误报未收敛、拖拽期间不截停且松手获新预算、`showToast` 同 key 就地更新/无 key 追加/6s 自动消失/× 立即关闭、`updateCoverage` 警示走 toast 并留档统计详情且按 `overview-` 前缀清理 | — |
+| `tests/overview-force-budget.test.mjs` | 总览力导向预算与通知 toast：截停后拖动/调参续算重置计时继续推进、循环运行中连续 reheat（拖滑块）重置本轮起点不误报未收敛、拖拽期间不截停且松手获新预算、`showToast` 同 key 就地更新/无 key 追加/6s 自动消失/× 立即关闭、`updateCoverage` 截断/冲突写常驻警示行 `#overviewWarn` 与统计详情且不弹 toast（无警示收起）、警示行 DOM/入口齐全 | — |
 | `tests/similarity-build.test.mjs` | 相似度构图回归：黄金样本逐位比对、sharedPairs 与暴力解一致、`weightView`+`weightedJaccardView` 与 `weightedJaccard` 逐位相同 | — |
 | `tests/xhtml-wellformed.test.mjs` | XHTML 良构守护（裸布尔属性、空元素自闭合、标签配平）：这类错误在 Zotero 里是整窗白屏，不是小瑕疵 | — |
 | `tests/locale-parity.test.mjs` | 文案体系守护：中英 FTL 键集一致、无重复键、`graph.xhtml` 的 `data-l10n-id` 都有定义 | — |
@@ -82,7 +82,7 @@
 | `tests/identity-match-cache.test.mjs` | 跨会话匹配缓存：索引指纹稳定且字段/条目变化必变、指纹一致命中不重算且结果逐字段一致、matched/ambiguous/missing/conflicts 还原、指纹变化/损坏/版本不符/itemID 失效一律重算、缓存键含 DOI | — |
 | `tests/relations-reload-stamp.test.mjs` | `relations.reload()` 读盘短路：文件未变不重读、外部改写（mtime/size）重读、同进程另一副本写代数强制重读、自己写后不重读、无 `pathToFile` 退回无条件重读 | — |
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
-| `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：显示数据源返回数、每侧上限、截断条数；未截断不显示提示 | — |
+| `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：状态行与截断行分开；截断行显示数据源返回数、每侧上限、截断条数；「调大「每侧保存记录上限」↗」按钮点击调 `Zotero.Utilities.Internal.openPreferences('zotero-graph-prefs')`（bootstrap 注册同 id）；未截断不显示截断行 | — |
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
 | `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |

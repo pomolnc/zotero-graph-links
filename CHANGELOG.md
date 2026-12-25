@@ -4,6 +4,47 @@
 
 ## [Unreleased] - 2026-12-16
 
+### 修复（2026-12-25）：体验走查 P2 六项
+
+- **#11 条目面板页脚拆两行，截断给动作入口**（`modules/item-pane.js`）：`.zgp-foot` 拆成 `.zgp-foot-status`（只写「数据源 OpenAlex · 更新于 … · 已保存到本地」）与 `.zgp-foot-trunc`（仅截断时出现：「已截断 N 条：数据源返回 引用 a · 被引 b，上限 …」+「调大「每侧保存记录上限」 ↗」按钮）；按钮走 `openPreferencesPane('zotero-graph-prefs')` → `Zotero.Utilities.Internal.openPreferences()` 直达设置页对应项（`bootstrap.js` 为面板补注册 `id`）。页脚字号 12px，行高 1.55。
+- **#12「重复候选 ×N」悬停改人话**（`item-pane.js`）：`title` 改为「库里可能有 N 篇是同一篇（共享 DOI 或外部 ID）；这里先用了同一库中入库较早的那篇」，不再暴露 `itemID` 与内部术语。
+- **#13 总览/重排按钮改名，消歧义**（`locale/*.ftl`、`content/graph.xhtml`、`graph.js`）：总览「重新统计」→「重算覆盖」（EN Recompute coverage），全局「重新布局」→「重排」（状态栏「已重排 · …」，`R` 与帮助文案、预算提示同步）；`resetBtn` 补 `title`「按当前布局重新排布节点并解除固定（R）」。
+- **#14 时间轴关键标注贴年份柱竖落 + 24 字放宽**（`modules/layout-modes.js`、`graph.js`、`style.css`）：`tlKeyChars` 18→24；`_timelineCalloutSlots()` 改为按年份升序放入——每条标注只放在自己年份柱正上方（贴边年份为不出绘图区向里收），与本行已放标签不重叠（间距 ≥ `tlKeyGap`）就留在第 0 行，放不下才逐行往上叠（同年/相邻年份挤在一处时是竖排，**不做横向扇形搬位**）；标题按词边界收尾，词边界早于 `70%` 长度时按字符硬截（避免「Stability and…」）；绘制层每条标注加 `.zg-tl-label-bg` 纸底色块，`.zg-tl-leaders` 整层压在 `.zg-tl-labels` 之下，竖直引线穿过上方叠排标签时被纸底遮住；导出 SVG 同步刻度/轴注 12px 规则。
+- **#15 总览重要提醒改为常驻行，不再只靠 6 秒 toast**（`content/graph.xhtml`、`graph.js#updateCoverage`、`style.css`、FTL、测试）：头部 `.zg-top` 工具栏下方新增 `#overviewWarn`（`⚠ 已截断 N 篇 · 身份冲突 M 条`，`--zg-warn-bg`，行尾「查看统计详情」按钮展开 `#overviewDetail`），无警示整行 `hidden` 不占高度，切出总览自动收起；完整句子仍留档 `#overviewDetailLines`；`updateCoverage` 不再弹 `overview-*` toast（toast 仅剩力导向预算 `force-budget`）。新增 FTL 键 `zg-overview-warn-{truncated,conflicts,no-center,more}`。
+- **#16 小字档统一抬到 12px 起**（`style.css`、`item-pane.js`）：`--zg-fs-xs` 11.5→12px（徽标、元信息、图例、帮助、缩放读数、覆盖详情等），时间轴刻度与轴注 11→12px，条目面板内联样式元信息/徽标/图例/页脚/链接按钮/行尾「↗ 打开」全部 12px；缩略图 SVG 内节点标签保留 10.5/11.5px（几何按 1:1 实测标定，不动）。
+- **测试**：`overview-force-budget` 重写覆盖警示行用例并补 DOM/入口守护；`layout-modes` 补同年标注贴柱叠行（行号 0..3、x 都等于年份柱、行距 = 行高）与早空格标题不砍短、标注中心 = 夹取后年份柱；`item-pane-truncation` 改按子节点聚合文本并补页脚拆分/跳设置用例；`conflict-visible` 改人话 tooltip 断言；`npm test` **310/310**。
+- **真机（Zotero 10.0.6）**：总览警示行显示「已截断 3619 篇 · 身份冲突 37 条」、无 `overview-*` toast、点「查看统计详情」展开明细；按钮文案「重算覆盖」「重排」；时间轴 12 条标注（6 行，右端 2018–2024 的 6 条叠成一列、其余贴各自年份柱）标签框重叠 0 对、最长 24 字（如 `Stability and transpare…`）、刻度/轴注 12px；条目面板页脚两行、点链接打开 `chrome://zotero/content/preferences/preferences.xhtml`、徽标 tooltip 为人话、各小字档实测 12px；截图 `build/verify/p2-overview-warn.png`、`p2-timeline-callouts.png`、`p2-item-pane-foot.png`（改回贴柱排布后另存 `p2-timeline-anchored.png`）。
+- **文档同步**：`docs/api/graph-ui.md`、`docs/api/item-pane.md`、`docs/specs/library-overview.md`、`docs/specs/visual-language.md`、`docs/specs/graph-canvas.md`、`docs/specs/graph-performance.md`、`docs/specs/layout-modes.md`、`docs/specs/item-pane-sections.md`、`docs/configuration.md`、`docs/api/layout-modes.md`、`AGENTS.md`。
+- **#14 改回原因**：初版把同年标注在同行向两侧扇形摊开（最远挪 300+px），12 条里 6 条被搬到离自己年份柱很远的位置，引线斜穿整张图、互相交叉，真机看图反而比旧版更乱（用户反馈「时间轴视图更乱了」）。改为贴柱竖落：标注带从 3 行涨到 6 行（右端 2018–2024 的 6 条同列叠放），但每条标注都在自己年份正上方、引线竖直不交叉；`fitView` 受宽度约束（`k = min(1, 800/1136, 600/626) = 0.704`），布局变高不会让画布缩小。
+
+### 修复（2026-12-25）：设置页空白（首选项面板打不开）
+
+- **现象**：设置 → Zotero Graph Links 左侧目录项在，右侧整页空白。
+- **根因**：`content/preferences.xhtml` 首行带 `<?xml version="1.0"?>`。Zotero 的 `Zotero.PreferencePanes.register()` 固定按 `defaultXUL: true` 加载，`MozXULElement.parseXULToFragment()` 会把整段片段包进 `<box>…</box>` 再按 XML 解析；XML 声明只能出现在文档最开头，包进元素内部直接 parsererror，`_loadPane()` 中断，面板一个节点都插不进去。
+- **修复**：去掉 XML 声明；面板改为 4 个 `groupbox` 分组（数据源 / 图谱范围 / 连线与共被引 / 缓存与记录），每行 `hbox + html:label + 控件`，下拉改 XUL `menulist`（`native="true"`），说明文字用 `description`；保留全部 10 个 `preference` 键，上限项仍写「每侧保存记录上限：引用 / 被引」。顺手把 `prefs.js` 注释里的「施引」改「被引」。
+- **测试**：`tests/xhtml-wellformed.test.mjs` 新增 3 条守护——面板片段不得含处理指令（`<?…?>`）、`preference` 键必须在 `prefs.js` 有默认值、`for/control` 指向存在的 id 且 id 不重复；`npm test` **306/306**。
+- **真机（Zotero 10.0.6）**：4 组全部渲染，默认值正确绑定（OpenAlex / 当前文献库 / 400 / 300 / 2 / 240 / 20 / 14 / 300）；缓存有效期改 21 落盘为整数、改回 14 生效；数据源切 Semantic Scholar 落盘为字符串、切回 OpenAlex 生效。
+
+### 修复（2026-12-24）：体验走查 P1 七项
+
+- **Tab 归还焦点遍历**：`content/graph.js#onGraphKeyDown` 不再拦截 `Tab`，焦点落在 `input/select/textarea/button/a/summary` 或可编辑元素上时全部快捷键让给控件；新增 `N` / `P`（`cycleSelectedNode(dir)`）按布局节点顺序循环选中并居中，替代原先 Tab 的轮选。帮助面板快捷键行改为「N / P 切换节点 · R 重新布局并解除固定 · Tab 在控件间移动焦点」。
+- **术语统一为「引用 / 被引」**：条目面板分组头「本文引用的文献（→ 引用）」「被引文献（← 被引）」、行方向标题「本文引用了这篇文献 / 这篇文献引用了本文」、缩略图谱图例「蓝 引用 · 紫 被引 · 灰 邻居互引」、进度/空态/摘要「引用 N · 被引 M」、`locale/*/zotero-graph.ftl` 的 `zg-detail-records` 均改同一套说法，不再出现「施引」「本文引用它」「它引用本文」；`tests/fixtures/item-pane-svg.json` 重生成。
+- **总览阈值与时间轴纵轴有解释**：种子视图滑块标签「关联度 ≥」、总览改「连线强度 ≥」（`filterThresholdMeta(overview)` 按视图切 `#minSimName` 文案与 `title` 提示，种子解释关联度定义，总览说明引用/共被引/文献耦合三类记录算出的连线强度且库内引用恒 100%）；时间轴布局新增 `timeline.caption` 坐标，`paintTimelineChart` 在年份刻度下方画一行 `.zg-tl-axis-note`「纵轴：同一年从下往上堆，每点 1 篇，堆得越高该年文献越多」，未知年份面板随之下移（`tlAxisNoteGap/tlAxisNoteH`）。
+- **设置页中文化 + 名称对齐**：`content/preferences.xhtml` 全部 12 项说明、分组与控件文案改为中文（偏好键不变），上限项改「每侧保存记录上限：引用 / 被引」，与条目面板底栏提示同名。
+- **报错与详情去技术细节**：`reportError(message, technical)` 界面只写用户能照做的中文（`message || '界面出了点小故障，关掉这个窗口重新打开即可'`），模块名、DOM id、异常原文一律 `Zotero.debug` 留日志；新增 `friendlyErrorText(error, fallback)` 过滤 `undefined/null/Cannot see/类型异常/文件路径` 类原文；`buildDetailMore` 移除「节点半径」「节点透明度」绘制参数；总览状态栏去掉毫秒（`zg-overview-status` 不再带 `$ms`），力导向预算提示 toast 也去掉 `ms` 与「毫秒级」；`applyLabels` 缺文案时不再把 locale 路径写进状态栏。
+- **布局参数默认收起**：工具栏「布局参数」按钮（`#forcesToggle`，`aria-expanded`，展开后变「收起布局参数」）控制 `#forcePanel`；三个滑块标签改为效果说明「节点斥力（数值越大节点越分散）」「连线引力（数值越大相连文献越靠拢）」「连线理想长度（数值越大相连文献离得越远）」，值紧跟标签显示；与筛选同处 `.zg-top`，不再占独立网格行；确定性布局下按钮与面板一起隐藏。
+- **README 重写**：按 0.6.0 现状说明四个入口（含全库总览）、三种布局、显示规则（边数阈值与提示条、标签预算）、术语表（引用/被引/关联度/连线强度/覆盖状态）、数据来源与本地存储、设置入口（指向 `prefs.js` 与设置页，不再罗列过期默认值）、安装与限制；删去「当前版本 0.1.0」与过期测试条数。
+- 测试：`graph-helpers` 补 `onGraphKeyDown`（Tab 不拦截、N/P 轮选居中、控件内不抢键）、`filterThresholdMeta`、`friendlyErrorText`、`applyForcePanelUi`；`layout-modes` 补时间轴 caption 坐标与未知年份面板下移；条目面板相关断言改新术语并重生成 SVG 基线；`npm test` **303/303**。文档同步：`docs/specs/graph-canvas.md`、`docs/specs/visual-language.md`、`docs/specs/layout-modes.md`、`docs/specs/item-pane-sections.md`、`docs/specs/library-overview.md`、`docs/specs/item-context-menu.md`、`docs/specs/acceptance-checklist.md`、`docs/api/graph-ui.md`、`docs/api/item-pane.md`、`docs/configuration.md`。
+
+### 修复（2026-12-24）：体验走查三个 P0
+
+- **首次出图无连线却报「399 条边」**：边数超阈值时在画布顶部显示提示条「连线已隐藏：共 N 条，超过阈值 M 条」+「显示连线」按钮（`#edgeNotice` / `updateEdgeNotice()` / `edgeNoticeFor()`，仅非时间轴、有边且被阈值隐藏时出现；错误横幅出现时让位）；状态栏统一走 `graphSummary()`，隐藏连线时追加「（连线已隐藏）」。新增 FTL 键 `zg-edges-hidden-notice` / `zg-edges-show-action`。
+- **标签 20 字硬截断、全量绘制、无避让**：`shortLabel()` 放宽到 28 字并按词边界截断（中文无空格硬截）；节点标签补纸底描边（`paint-order: stroke` + `--zg-stroke-scale` 反向缩放）；新增 `labelBudget()` / `pickLabeledNodes()` / `refreshLabelVisibility()`，按缩放档位限量显示（种子视图 30/14/8/4，总览 40/16/8/4），种子/中心置顶、总览按度数排序、孤立点不占名额，选中与悬停节点始终显示；`applyLabelScale` / `selectNode` / 节点悬停 / 渲染收尾四处刷新。导出 SVG 同步内联标签描边与隐藏类。
+- **总览大图缩略标签噪点**：复用同一套预算机制，600 节点 22% 视图常显 4 条；悬停任意节点临时显示标签（`state.labelHoverId`；用冒泡的 `mouseover`/`mouseout` 监听，SVG `<g>` 上的 `mouseenter` 在真机不触发）。
+- **真机复核补两处**：`.zg-node text` 去掉 CSS 里写死的 `font-size: 11px`（样式表规则盖过 SVG 属性，低缩放时 11/k 字号失效、标签缩成 3px 看不见）；导出 SVG 同步补标签纸底描边与隐藏类。
+- 测试：`tests/graph-helpers.test.mjs` 补 5 条（`shortLabel` / `nodeLabel` / `labelBudget` / `pickLabeledNodes` / `graphSummary`），`tests/edge-threshold.test.mjs` 补 1 条（`edgeNoticeFor`）；`npm test` **298/298**。
+- 文档同步：`docs/specs/graph-canvas.md`、`docs/specs/visual-language.md`。
+
 数据持久化与去重加固：按 P0（导入查重、索引冲突）→ P1（relations v2、cache 并发、截断可见）落地。
 无界面重构，原有功能与视觉风格不变。
 

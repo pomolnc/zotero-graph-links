@@ -1,75 +1,82 @@
-# Zotero Graph Links（Zotero 10）
+# Zotero Graph Links
 
-结论：这是一个**可安装、已在本机 Zotero 10.0.6 上跑通的插件**。它以 Zotero 条目为种子（支持多选多种子），调用 OpenAlex（默认，无需 key）或 Semantic Scholar（可选，需 key）拉取参考文献/施引文献，计算共引与文献耦合相似度，生成力导向关联图谱，并在本地匹配 Zotero 库，标注"库内 / 疑似 / 未收录"。
+以 Zotero 条目为种子，拉取参考文献与被引文献，计算近似共引与文献耦合，画出一张能直接读的关联图谱，并标注每篇文献在库内、疑似在库还是未收录。面向 Zotero 10（版本与兼容范围以 `manifest.json` 为准）。
 
-## 三处界面入口
+## 四个入口
 
-1. **条目列表右键菜单**"生成文献关联图谱…"（选中 1 条或多条即出现，未选中时隐藏并禁用，点击后窗口打开即自动开始生成）；
-2. **条目窗口栏目**"引用与施引" —— 分类浏览持久化的引用/施引记录；
-3. **条目窗口栏目**"关系图谱" —— 用同一份本地数据画种子与引用/施引的关系图。
+1. **条目右键菜单 → 生成文献关联图谱…**
+   选中一条或多条文献即可出现；打开窗口后自动开始构图，多选时以多篇为共同种子。
+2. **条目窗口栏目 → 引用与被引**
+   按「本文引用的文献（引用）」和「被引文献（被引）」两组，列出已保存到本地的记录；未收录的条目可就地「创建条目」。
+3. **条目窗口栏目 → 关系图谱**
+   用同一份本地记录画种子与邻域的关系缩略图，右上角「全图 ↗」进完整窗口。
+4. **视图菜单 → 全库总览图谱…**
+   不联网，只读本地已保存的引用记录，按整个库或当前分类画全库覆盖图；孤立条目、无记录条目、身份冲突都在覆盖栏与统计详情里如实报数。另可用「视图 → 生成文献关联图谱…」打开独立图谱窗口。
 
-另有"视图 → 生成文献关联图谱…"打开独立图谱窗口（完整画布、筛选、导入导出）。
+## 三种布局怎么选
 
-当前版本：`0.1.0`。目标宿主：**Zotero 10.0.x**（官方 10.0 于 2026-08-17 发布；10.0.10 于 2026-12-04 发布，基于 Firefox 140 ESR）。
+| 布局 | 适合看什么 | 特点 |
+|---|---|---|
+| 力导向 | 邻域结构与聚类：谁和谁抱团、哪些文献在边上 | 按斥力与连线引力排布，拖节点可微调；节点多时会跑到收敛或时间预算用完为止 |
+| 放射状 | 与种子（或总览中心）的远近：一跳、二跳、离中心多远 | 确定性排法，同一批数据每次落点完全一样，没有物理过程 |
+| 时间轴（年表） | 年份分布：哪些年文献扎堆、哪些年是空白、关键文献落在哪年 | 每年一列，同一年从下往上堆，点越多年份越"高"；未知年份单独列在下方，关键文献有标注 |
 
-## 快速开始
+「布局参数」默认收起：只有力导向用得到它，切到放射状或时间轴时入口会隐藏。
 
-```bash
-npm test          # 纯函数单测，当前 12/12
-npm run build     # 产出 build/zotero-graph-<version>.xpi
-sh scripts/deploy.sh   # 打包并覆盖本机 profile 里的 xpi（profile 自动探测，可用 ZOTERO_PROFILE 覆盖）
-```
+## 图上会显示什么
 
-安装（用户）：
+- **连线**：默认按边数阈值决定显隐。超过阈值时连线默认隐藏，画布顶部会给出提示条和一键「显示连线」；也可以随时用工具栏的「显示连线」复选框切换。时间轴不画连线。
+- **标签**：按缩放档位限量常显，种子、当前选中、鼠标悬停的节点始终带标签；其余高关联节点按预算显示，放大后预算随之增加。标题过长会按词边界截断，完整标题在悬停提示里。
+- **颜色与透明度**：节点大小统一；文献图谱用透明度表示与种子的关联度，库内 / 疑似库内 / 未收录用三种颜色区分，图例在右侧栏底部。
 
-1. 下载 `build/zotero-graph-<version>.xpi`；
+## 几个词的意思
+
+- **引用**：本文引用的文献（参考文献，方向向外）。
+- **被引**：引用本文的文献（方向向内）。
+- **关联度**：种子视图里两篇文献共享参考文献与被引文献的加权重合比例，越高越相关；总览里没有种子，对应筛选项叫**连线强度**，指边自身的加权重合比例（库内引用记录恒为 100%）。
+- **覆盖状态**：总览里按「有记录 / 孤立」筛选；默认不画没有保存过引用记录的条目，可勾选「显示无记录」画成空心点。
+
+## 数据源与本地存储
+
+- 数据源可在设置里选 OpenAlex（默认，免 API Key）或 Semantic Scholar（需 API Key，未填时自动降级到 OpenAlex）。
+- 抓到的引用与被引记录按条目保存在本地；之后切换条目、打开总览都不必重新联网。记录写入失败会在条目面板底部明示「重启后会丢失」。
+- 总览的构图不联网，只使用本地已保存的记录；「统计详情」里给出边的证据构成、截断规则、记录侧异常与身份重算结果。
+
+## 设置
+
+入口：Zotero → 设置 → Zotero Graph Links。所有默认值以 `prefs.js` 为准，这里不再抄一份：
+
+- 数据源、API Key、判断「已在库内」时的文献库范围
+- 候选池大小、共被引抽样篇数、图谱最大节点数、连线数阈值、成边所需最少共享数
+- 缓存有效期、每侧保存记录上限（引用 / 被引，超出会在条目面板底栏报截断条数）
+
+## 安装
+
+1. 运行 `npm run build`（或取已产出的 `build/zotero-graph-<version>.xpi`，版本见 `manifest.json`）；
 2. Zotero → 工具 → 插件 → 齿轮 → Install Add-on From File…；
-3. **完全重启** Zotero；
-4. 视图菜单或条目右键菜单触发生成。
+3. **完全重启** Zotero 使插件生效。
 
-开发模式（从源码目录加载）、调试参数、截图脚本、离线验证流程见 [`docs/onboarding.md`](docs/onboarding.md)。
+需要 **Zotero 10.0.x**（Firefox 140 ESR 内核）；开发、调试、打包与真机验证流程见 [`docs/onboarding.md`](docs/onboarding.md)。
 
-发布前必须替换 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link`，且 `strict_max_version` 保持 `10.0.*`（与 `manifest.json` 一致）。
-
-## 目录结构（顶层）
-
-| 路径 | 职责 |
-|---|---|
-| `manifest.json` / `update.json` / `prefs.js` | 插件元数据、更新清单、默认首选项 |
-| `bootstrap.js` | 生命周期、`registerChrome`、模块预加载、栏目注册/注销 |
-| `main.js` | 菜单注入、条目右键菜单、条目面板注册、打开图谱窗口 |
-| `content/` | 图谱窗口（`graph.xhtml` / `graph.js` / `style.css`）与设置面板 |
-| `modules/` | 数据源、相似度、本地匹配、持久化、条目面板渲染（平铺 JS，无模块系统） |
-| `locale/` | 中英文 FTL 文案 |
-| `scripts/` | 打包、部署、真机截图与点击 |
-| `tests/` | 纯函数单测 |
-| `offline/` | 免 Zotero 的抓取 → 构图 → HTML 查看器链路 |
-| `docs/` | 文档体系（[`docs/INDEX.md`](docs/INDEX.md)） |
-
-模块职责、数据流、为什么这样切，见 [`docs/architecture.md`](docs/architecture.md)。
-
-## 文档导航
-
-| 想了解 | 看 |
-|---|---|
-| 改代码前必读的约定与禁忌 | [`AGENTS.md`](AGENTS.md) |
-| 协作流程（分支、提交、PR、发布） | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
-| 版本记录 | [`CHANGELOG.md`](CHANGELOG.md) |
-| 全库扫描与批量引用挖掘脚本 | [`docs/mine-citations.md`](docs/mine-citations.md) |
-| 架构、两条数据流、模块依赖 | [`docs/architecture.md`](docs/architecture.md) |
-| 首选项、阈值含义、力参数怎么调 | [`docs/configuration.md`](docs/configuration.md) |
-| Zotero 10 适配矩阵与权限 | [`docs/compatibility.md`](docs/compatibility.md) |
-| 环境搭建、调试、真机验证 | [`docs/onboarding.md`](docs/onboarding.md) |
-| 报错、空白、提示无数据 | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
-| 模块接口 | [`docs/api/README.md`](docs/api/README.md) |
-| 技术选型理由 | [`docs/adr/`](docs/adr/) |
-| 功能规格与验收清单 | [`docs/specs/`](docs/specs/) |
+发布前必须替换 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link`，且 `strict_max_version` 保持与 `manifest.json` 一致。
 
 ## 已知限制
 
-- 共引是**邻域近似**：只抽样种子施引文献的前 `maxCitingPapers` 篇，再统计其参考文献，而非全库共引。
-- 候选池默认 60；调高 `maxCandidates` / `maxNodes` 会增加 API 请求数与耗时。
+- 共被引是**邻域近似**：只抽取种子被引文献中的前若干篇来统计参考文献，不是全库共被引。
 - 标题检索可能命中多篇，插件取第一条并提示改用 DOI。
-- "疑似"匹配不视为已收录，也不会自动合并条目。
-- 未实现全文相似度、摘要 embedding、PNG 导出（已实现 SVG）。
-- 图谱窗口的网络兜底（用本地已存记录构图）只有"种子—文献"骨架边，没有文献之间的共引/耦合边。
+- 「疑似库内」只提示可能重复，不会自动合并条目，也不视为已收录。
+- 不支持全文相似度、摘要向量与 PNG 导出（支持 SVG 与 CSV）。
+- 网络不可用时会退回本地已保存的记录构图，此时只有种子—文献骨架边，没有文献之间的共引 / 耦合边。
+
+## 更多文档
+
+| 想了解 | 看 |
+|---|---|
+| 改代码前必读的约定 | [`AGENTS.md`](AGENTS.md) |
+| 文档总目录 | [`docs/INDEX.md`](docs/INDEX.md) |
+| 架构与数据流 | [`docs/architecture.md`](docs/architecture.md) |
+| 首选项含义与调参 | [`docs/configuration.md`](docs/configuration.md) |
+| 功能规格与验收清单 | [`docs/specs/`](docs/specs/) |
+| 版本记录 | [`CHANGELOG.md`](CHANGELOG.md) |
+| 报错与排查 | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
+| 环境搭建与真机验证 | [`docs/onboarding.md`](docs/onboarding.md) |

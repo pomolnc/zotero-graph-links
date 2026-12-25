@@ -7,9 +7,9 @@
 | 方法 | 说明 |
 |---|---|
 | `ensureStyle(doc)` | 注入整段 `.zgp-*` CSS（只注一次，带 `id` 守卫） |
-| `mountReferences(container, item, opts)` | 建"引用与施引"骨架：工具条 + 状态行 + 两个分组容器；`opts.setSectionSummary` 用于折叠摘要 |
+| `mountReferences(container, item, opts)` | 建"引用与被引"骨架：工具条 + 状态行 + 两个分组容器；`opts.setSectionSummary` 用于折叠摘要 |
 | `fillReferences(ctx)` | 异步读 `Relations.get(item)` → `paintReferences` |
-| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏在 `entry.truncated.total > 0` 时显示数据源返回数、上限、截断条数与调大提示（有 `truncated.limits` 时分别显示引用/施引上限） |
+| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏分两行：`.zgp-foot-status` 只写数据源/更新时间/是否已落盘，`.zgp-foot-trunc` 只在 `entry.truncated.total > 0` 时出现，写「已截断 N 条：数据源返回 引用 a · 被引 b，上限 …」并带「调大「每侧保存记录上限」 ↗」按钮（`openPreferencesPane('zotero-graph-prefs')` 直达设置页，有 `truncated.limits` 时分别显示引用/被引上限） |
 | `mountNetwork(container, item, opts)` | 建"关系图谱"骨架（SVG 容器） |
 | `fillNetwork(ctx)` / `paintNetwork(ctx, entry, notice)` | 同上，画 SVG；空态带「重新读取本地数据」 |
 | `reloadNetwork(ctx, btn)` | 空态里强制重读磁盘（`Relations.reload()`），不联网 |
@@ -53,7 +53,7 @@
 | `互引` | `record.mutual` |
 | `库内` / `疑似库内` / `未收录` | `record.localLevel`（`matched` / `ambiguous` / `missing`） |
 | `创建条目` 按钮 | 仅 `localLevel === 'missing'`（`未收录`）行显示；成功后徽标原地改为 `库内`、按钮隐藏，`record.localItemID/localLibraryID/localLevel/localReason` 同步更新并落盘 |
-| `重复候选 ×N` | `record.localConflicts`（`>1` 时显示，说明同一 DOI / 外部 ID 命中库内多个条目，当前按同库优先、itemID 最小者取主选） |
+| `重复候选 ×N` | `record.localConflicts`（`>1` 时显示；悬停说明用大白话「库里可能有 N 篇是同一篇（共享 DOI 或外部 ID）；这里先用了同一库中入库较早的那篇」） |
 
 `DOI` 不再逐行贴徽标（几乎每行都有，无区分度）；标题与年份仍在行内，DOI/URL 由点击行打开。
 

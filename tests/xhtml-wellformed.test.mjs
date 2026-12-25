@@ -80,3 +80,48 @@ for (const file of FILES) {
     }
   });
 }
+
+// ---------------------------------------------------------------------------
+// 首选项面板（content/preferences.xhtml）额外守护
+//
+// 为什么单独查：Zotero 的 PreferencePanes.register() 固定用 defaultXUL=true 加载插件面板，
+// 内部走 MozXULElement.parseXULToFragment()——它把整段文本塞进 <box>…</box> 里按 XML 解析。
+// 文件开头若带 `<?xml version="1.0"?>`，解析器会报 "XML declaration allowed only at the
+// start of the document"（parsererror），_loadPane() 直接抛错，面板内容一个节点都插不进去，
+// 设置页只剩左侧目录项、右侧全空。0.6.0 真机就是这么白屏的。
+// ---------------------------------------------------------------------------
+const PREF_PANE = fileURLToPath(new URL('../content/preferences.xhtml', import.meta.url));
+const PREFS_DEFAULTS = fileURLToPath(new URL('../prefs.js', import.meta.url));
+
+test('preferences.xhtml 不带 XML 声明/处理指令（会被 Zotero 包进 <box> 导致整页解析失败）', () => {
+  const text = stripComments(fs.readFileSync(PREF_PANE, 'utf8'));
+  const hits = text.match(/<\?[\s\S]*?\?>/g) || [];
+  assert.deepEqual(hits, [], '片段里出现处理指令会让面板加载抛 parsererror：' + hits.join(' '));
+});
+
+test('preferences.xhtml 的 preference 属性都能在 prefs.js 里找到默认值', () => {
+  const pane = stripComments(fs.readFileSync(PREF_PANE, 'utf8'));
+  const defaults = fs.readFileSync(PREFS_DEFAULTS, 'utf8');
+  const keys = new Set();
+  for (const m of defaults.matchAll(/pref\("([^"]+)"/g)) {
+    keys.add(m[1]);
+  }
+  const used = [...pane.matchAll(/preference="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(used.length > 0, '设置页至少应绑定一个 preference');
+  const missing = used.filter(k => !keys.has(k));
+  assert.deepEqual(missing, [], '这些 preference 键在 prefs.js 里没有默认值：' + missing.join('、'));
+});
+
+test('preferences.xhtml 的标签 for/control 都指向存在的控件，id 不重复', () => {
+  const pane = stripComments(fs.readFileSync(PREF_PANE, 'utf8'));
+  const ids = [...pane.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
+  assert.deepEqual(dup, [], '重复 id：' + dup.join('、'));
+  const idSet = new Set(ids);
+  const refs = [
+    ...[...pane.matchAll(/<html:label\b[^>]*\bfor="([^"]+)"/g)].map(m => m[1]),
+    ...[...pane.matchAll(/<label\b[^>]*\bcontrol="([^"]+)"/g)].map(m => m[1]),
+  ];
+  const dangling = refs.filter(r => !idSet.has(r));
+  assert.deepEqual(dangling, [], '标签指向了不存在的控件：' + dangling.join('、'));
+});

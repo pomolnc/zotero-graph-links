@@ -85,12 +85,12 @@ const entry = await ZoteroGraphRelations.saveForItem(item, {
 });
 if (entry.persisted === false) console.warn(ZoteroGraphRelations.lastError);
 if (entry.truncated && entry.truncated.total > 0) {
-  // 例如：数据源返回 引用 420 / 施引 30，每侧上限 300，已截断 120 条
+  // 例如：数据源返回 引用 420 · 被引 30，每侧上限 300，已截断 120 条
   console.log(entry.totals, entry.truncated);
 }
 ```
 
-配置方式：设置 → Zotero Graph Links →「Max records saved per side」；或直接改偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 300，范围 1–5000）。调大后需要重新「获取引用数据」才会保存更多记录。条目面板底栏会在 `truncated.total > 0` 时显示「数据源返回 引用 X · 施引 Y，每侧上限 N 条，已截断 M 条」；带 `truncated.limits` 时显示「上限 引用 A 条 · 施引 B 条」。
+配置方式：设置 → Zotero Graph Links →「每侧保存记录上限：引用 / 被引」；或直接改偏好 `extensions.zotero-graph.maxRecordsPerType`（默认 300，范围 1–5000）。调大后需要重新「获取引用数据」才会保存更多记录。条目面板底栏会在 `truncated.total > 0` 时显示「数据源返回 引用 X · 被引 Y，每侧上限 N 条，已截断 M 条」；带 `truncated.limits` 时显示「上限 引用 A 条 · 被引 B 条」。
 
 ## 多副本：为什么写入必须合并
 

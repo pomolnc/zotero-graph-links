@@ -35,6 +35,8 @@ var ZoteroGraphUI = {
     selectedId: null,
     // 总览里鼠标正悬停的节点 id；悬停期间优先于 selectedId 决定显示哪批邻边
     hoverId: null,
+    // 标签临时显示用的悬停 id（种子视图与总览共用）：悬停任意节点都临时显示它的标签
+    labelHoverId: null,
     timer: null,
     // 力导向「本轮续算」的墙钟起点（总览预算用）：初次布局与每次交互续算
     // （拖动、调参）重新拉起循环时重置，否则截停后的续算会被旧起点立刻再次截停
@@ -183,21 +185,40 @@ var ZoteroGraphUI = {
       }
     }
     if (missing.length) {
+      // 缺失文案只进日志：界面已退到可读的占位字，不把 locale 文件名抛给用户
       Zotero.debug('Zotero Graph Links UI: 缺少文案 ' + missing.join(','));
-      this.setStatus('缺少界面文案：' + missing.join(',') + '（检查 locale 与 zotero-graph.ftl）');
     }
     return missing;
   },
 
-  reportError(message) {
+  /**
+   * 报错分工：用户只看到「出了什么事、下一步怎么做」，模块路径/DOM id/堆栈这类
+   * 排障信息写进 Zotero 调试日志（帮助 → 调试输出日志）。
+   */
+  reportError(message, technical) {
     try {
-      Zotero.debug('Zotero Graph Links UI error: ' + message);
+      Zotero.debug('Zotero Graph Links UI error: ' + (technical ? message + ' | ' + technical : message));
+      const text = message || '界面出了点小故障，关掉这个窗口重新打开即可';
       const status = document.getElementById('status');
-      if (status) status.textContent = '错误：' + message;
+      if (status) status.textContent = text;
       const boot = document.getElementById('bootStatus');
-      if (boot) { boot.textContent = '图谱初始化失败：' + message; boot.className = 'zg-boot zg-boot-error'; }
+      if (boot) { boot.textContent = text; boot.className = 'zg-boot zg-boot-error'; }
     }
     catch (e) {}
+  },
+
+  /**
+   * 把异常翻译成用户能看懂的一句话：业务层自己写好的中文提示（没有 DOI、没有可用
+   * 文献…）原样保留；JS 运行时错误、模块路径、内部字段名一律换成兜底句。
+   */
+  friendlyErrorText(error, fallback) {
+    const raw = String(error && error.message ? error.message : (error == null ? '' : error));
+    const generic = fallback || '出了点问题，关掉窗口重新打开再试';
+    if (!raw) return generic;
+    if (/undefined|null|is not a|Cannot|modules\/|bootstrap\.js| @ |#[A-Za-z]|TypeError|ReferenceError/.test(raw)) {
+      return generic;
+    }
+    return raw;
   },
 
   /**
@@ -251,10 +272,11 @@ var ZoteroGraphUI = {
     this.applyTheme();
     this.state.args = args || (window.arguments && window.arguments[0]) || {};
     window.addEventListener('error', event => {
-      this.reportError(event.message + ' @ ' + event.filename + ':' + event.lineno);
+      this.reportError('界面出了点小故障，关掉这个窗口重新打开即可',
+        event.message + ' @ ' + event.filename + ':' + event.lineno);
     });
     window.addEventListener('unhandledrejection', event => {
-      this.reportError('Promise: ' + event.reason);
+      this.reportError('界面出了点小故障，关掉这个窗口重新打开即可', String(event.reason));
     });
 
     const required = ['buildBtn', 'resetBtn', 'clearFilterBtn',
@@ -265,13 +287,18 @@ var ZoteroGraphUI = {
       'searchInput', 'yearFrom', 'yearTo', 'statusFilter',
       'repulsion', 'repulsionValue', 'attraction', 'attractionValue',
       'linkDistance', 'linkDistanceValue', 'resetForces',
-      'layoutMode', 'forcePanel', 'forceHint', 'showEdgesToggle',
-      // 总览栏：口径选择、重算按钮、覆盖率文本、统计详情折叠区、覆盖状态筛选
+      'layoutMode', 'forcesToggle', 'forcePanel', 'forceHint', 'showEdgesToggle',
+      // 总览栏：口径选择、重算按钮、覆盖率文本、统计详情折叠区、覆盖状态筛选、常驻警示行
       'overviewBar', 'overviewScope', 'overviewReload', 'overviewCoverage',
       'overviewDetail', 'overviewDetailLines', 'toastHost',
-      'overviewDetailsToggle', 'coverageFilter'];
+      'overviewWarn', 'overviewWarnText', 'overviewWarnMore',
+      'overviewDetailsToggle', 'coverageFilter',
+      'edgeNotice', 'edgeNoticeText', 'edgeNoticeShow', 'minSimName'];
     for (const id of required) {
-      if (!document.getElementById(id)) { this.reportError('缺少 DOM 节点 #' + id); return; }
+      if (!document.getElementById(id)) {
+        this.reportError('图谱窗口界面不完整，请重新安装插件后再试', '缺少 DOM 节点 #' + id);
+        return;
+      }
     }
 
     try {
@@ -280,6 +307,7 @@ var ZoteroGraphUI = {
       this.bindDisclosure('helpToggle', 'helpPanel', 'zg-help-toggle');
       this.bindDisclosure('legendToggle', 'legendPanel', 'zg-legend-toggle');
       this.bindForceControls();
+      this.bindForceToggle();
       this.bindLayoutControls();
       this.bindEdgeToggle();
       this.readForces();
@@ -318,7 +346,8 @@ var ZoteroGraphUI = {
       Zotero.debug('Zotero Graph Links UI: init done, buildBtn bound, items=' + argIDs.length);
     }
     catch (e) {
-      this.reportError(String(e && e.message ? e.message : e));
+      this.reportError('图谱窗口初始化失败，请关掉重新打开；仍不行请重装插件',
+        String(e && e.message ? e.message : e));
     }
   },
 
@@ -342,7 +371,7 @@ var ZoteroGraphUI = {
   scheduleAutoBuild(run) {
     setTimeout(() => {
       try { run.call(this); }
-      catch (e) { this.reportError(String(e && e.message ? e.message : e)); }
+      catch (e) { this.reportError('生成图谱时出错，请重新打开窗口再试', String(e && e.message ? e.message : e)); }
     }, 350);
   },
 
@@ -360,6 +389,18 @@ var ZoteroGraphUI = {
    * 写底部状态栏。常规状态不再同步到画布中央横幅：同一句话显示两遍既重复，
    * 又挡住节点。横幅只留给错误与非预期告警（setBannerError）。
    */
+  /**
+   * 状态栏统一的节点/边摘要：连线被阈值默认隐藏时明说，避免出现
+   * 「状态栏报 399 条边、画布上一根线都没有」的自相矛盾。
+   */
+  graphSummary(graph) {
+    if (!graph) return '';
+    const chart = !!(this.state.layout && this.state.layout.mode === 'timeline');
+    const hidden = !chart && graph.edges.length > 0 && this.state.edgesVisible === false;
+    return graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边'
+      + (hidden ? '（连线已隐藏）' : '');
+  },
+
   setStatus(message) {
     const status = document.getElementById('status');
     if (status) status.textContent = message;
@@ -373,6 +414,9 @@ var ZoteroGraphUI = {
       banner.classList.add('zg-canvas-banner-error');
       banner.hidden = false;
     }
+    // 错误横幅与连线提示条同位置，不能叠在一起：错误优先
+    const notice = document.getElementById('edgeNotice');
+    if (notice) notice.hidden = true;
     const status = document.getElementById('status');
     if (status) status.textContent = message;
   },
@@ -443,6 +487,9 @@ var ZoteroGraphUI = {
     }
     const toggle = document.getElementById('overviewDetailsToggle');
     if (toggle) toggle.addEventListener('click', () => this.toggleOverviewDetails());
+    // 常驻警示行上的入口：展开统计详情看完整句子（折叠仍由上方的「收起详情」负责）
+    const warnMore = document.getElementById('overviewWarnMore');
+    if (warnMore) warnMore.addEventListener('click', () => this.toggleOverviewDetails(true));
     const showUnfetched = document.getElementById('overviewShowUnfetched');
     if (showUnfetched) {
       showUnfetched.checked = !!this.state.showUnfetched;
@@ -453,12 +500,101 @@ var ZoteroGraphUI = {
     }
   },
 
+  /**
+   * 「布局参数」折叠：力参数默认收起，点开才占一行；确定性布局下入口整项隐藏。
+   * 折叠状态存在 state.forcesOpen，切回力导向时还用户上次的开合选择。
+   */
+  bindForceToggle() {
+    const btn = document.getElementById('forcesToggle');
+    this.state.forcesOpen = !!this.state.forcesOpen;
+    if (btn) btn.addEventListener('click', () => {
+      if (this.state.layoutMode !== 'force') return;
+      this.state.forcesOpen = !this.state.forcesOpen;
+      this.applyForcePanelUi();
+    });
+  },
+
+  /** 按布局模式与折叠状态同步力参数面板/入口；不碰滑块取值 */
+  applyForcePanelUi() {
+    const deterministic = this.state.layoutMode !== 'force';
+    const open = !deterministic && !!this.state.forcesOpen;
+    const panel = document.getElementById('forcePanel');
+    if (panel) {
+      panel.hidden = !open;
+      panel.classList.toggle('zg-forces-disabled', deterministic);
+    }
+    const btn = document.getElementById('forcesToggle');
+    if (btn) {
+      btn.hidden = deterministic;
+      btn.disabled = deterministic;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const key = open ? 'zg-force-toggle-collapse' : 'zg-force-toggle';
+      btn.textContent = this.text(key) || (open ? '收起布局参数' : '布局参数');
+    }
+  },
+
+  /**
+   * 阈值滑块的标签随口径切换：种子视图是「关联度」（与种子的相似度），
+   * 总览没有种子，改叫「连线强度」（边自身的相似度）。
+   */
+  filterThresholdMeta(overview) {
+    return overview
+      ? {
+          key: 'zg-filter-edge-strength',
+          fallback: '连线强度',
+          tipKey: 'zg-filter-edge-strength-tip',
+          tipFallback: '两篇文献共享参考文献或被同一批文献引用的加权重合比例；库内引用记录恒为 100%'
+        }
+      : {
+          key: 'zg-filter-similarity',
+          fallback: '关联度',
+          tipKey: 'zg-filter-similarity-tip',
+          tipFallback: '与种子文献的关联度：两篇文献共享参考文献、被引文献的加权重合比例，越高越相关'
+        };
+  },
+
   /** 「显示连线」复选框：改状态后原地重画边层，不重建布局/视图/选中 */
   bindEdgeToggle() {
     const toggle = document.getElementById('showEdgesToggle');
     if (!toggle) return;
     toggle.checked = !!this.state.edgesVisible;
     toggle.addEventListener('change', () => this.setEdgesVisible(!!toggle.checked));
+    const show = document.getElementById('edgeNoticeShow');
+    if (show) show.addEventListener('click', () => this.setEdgesVisible(true));
+  },
+
+  /**
+   * 纯规则：画布内提示条是否显示（不碰 DOM，可单测）。
+   * 只在非时间轴、有边且当前被阈值规则隐藏时出现。
+   */
+  edgeNoticeFor(info, chartMode) {
+    const count = info && Number.isFinite(Number(info.edgeCount))
+      ? Math.max(0, Math.floor(Number(info.edgeCount))) : 0;
+    const visible = !!(info && info.visible);
+    return { show: !chartMode && count > 0 && !visible };
+  },
+
+  /** 同步画布顶部的「连线已隐藏」提示条：与 state 里的边显隐保持同一口径 */
+  updateEdgeNotice() {
+    const box = document.getElementById('edgeNotice');
+    if (!box) return;
+    const layout = this.state.layout;
+    const chartMode = !!(layout && layout.mode === 'timeline');
+    const info = {
+      edgeCount: this.state.edgeCount || 0,
+      threshold: this.state.edgeThreshold == null
+        ? ZoteroGraphDefaultEdgeThreshold : this.state.edgeThreshold,
+      visible: !!this.state.edgesVisible
+    };
+    const { show } = this.edgeNoticeFor(info, chartMode);
+    box.hidden = !show;
+    if (!show) return;
+    const text = document.getElementById('edgeNoticeText');
+    if (text) {
+      text.textContent = this.textf('zg-edges-hidden-notice', {
+        edges: info.edgeCount, threshold: info.threshold
+      }) || ('连线已隐藏：共 ' + info.edgeCount + ' 条，超过阈值 ' + info.threshold + ' 条');
+    }
   },
 
   /**
@@ -491,6 +627,7 @@ var ZoteroGraphUI = {
     this.state.edgeThreshold = info.threshold;
     this.state.edgesVisible = chartMode ? false : info.visible;
     this.updateEdgeToggleUi();
+    this.updateEdgeNotice();
     return info;
   },
 
@@ -532,6 +669,7 @@ var ZoteroGraphUI = {
       this.paintPreviewEdges();
     }
     this.updateEdgeToggleUi();
+    this.updateEdgeNotice();
     if (typeof this.setStatus === 'function') {
       const count = this.state.edgeCount || 0;
       this.setStatus(next
@@ -579,6 +717,13 @@ var ZoteroGraphUI = {
       hide(id, !overview);
     }
     hide('overviewDetail', !overview || !this.state.overviewDetailsOpen);
+    // 警示行只在总览里有意义；切出总览立刻收起，切回总览后由下一次重算覆盖重新写入
+    if (!overview) hide('overviewWarn', true);
+    const meta = this.filterThresholdMeta(overview);
+    const simName = document.getElementById('minSimName');
+    if (simName) simName.textContent = this.text(meta.key) || meta.fallback;
+    const simLabel = document.getElementById('minSimLabel');
+    if (simLabel) simLabel.title = this.text(meta.tipKey) || meta.tipFallback;
     this.updateFilterControls();
     // 图例：总览多三类边 + 从未抓取 + 大小口径；种子视图一个都不能出现
     // （否则单种子观感被改）。两套图例用 class 分流，不靠顺序。
@@ -634,7 +779,8 @@ var ZoteroGraphUI = {
     const startedAt = Date.now();
     try {
       if (typeof ZoteroGraphOverview === 'undefined') {
-        throw new Error('总览模块未加载：modules/overview.js');
+        Zotero.debug('Zotero Graph Links UI: modules/overview.js not loaded');
+        throw new Error('总览功能暂时用不了，请重装插件后再试');
       }
       this.state.scope = 'overview';
       this.applyScopeUi();
@@ -699,8 +845,7 @@ var ZoteroGraphUI = {
         kept: coverage.kept,
         total: coverage.truncated.total,
         fetched: coverage.fetched,
-        isolated: coverage.isolated,
-        ms: Date.now() - startedAt
+        isolated: coverage.isolated
       }));
       Zotero.debug('Zotero Graph Links UI: overview nodes=' + result.nodes.length
         + ' edges=' + result.edges.length + ' items=' + coverage.items
@@ -710,7 +855,7 @@ var ZoteroGraphUI = {
     catch (e) {
       const msg = String(e && e.message ? e.message : e);
       Zotero.debug('Zotero Graph Links UI: overview failed: ' + msg + '\n' + (e && e.stack || ''));
-      this.setBannerError(msg);
+      this.setBannerError(this.friendlyErrorText(e, '总览没能算出来，请关掉窗口重新打开再试'));
     }
     finally {
       if (btn) btn.disabled = false;
@@ -718,13 +863,14 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 覆盖率面板，分两层：
+   * 覆盖率面板，分三层：
    *  1) 标题行 #overviewCoverage：显示 X / Y 篇 · 有记录 · 无记录 · 孤立，常驻工具栏；
-   *  2) 统计详情 #overviewDetailLines：边构成、截断规则、记录侧异常、身份重算、只读口径，
-   *     以及命中冲突/截断/无骨架等结论的留档——默认折叠，点「统计详情」展开。
+   *  2) 警示行 #overviewWarn：截断篇数、身份冲突、无中心骨架这些结论常驻在工具栏下方
+   *     一行（短句，用 · 连接），不再靠 6 秒 toast 一闪而过；没有警示时整行收起；
+   *  3) 统计详情 #overviewDetailLines：边构成、截断规则、记录侧异常、身份重算、只读口径，
+   *     以及警示的完整句子留档——默认折叠，点「统计详情」展开。
    *
-   * 截断、身份冲突、无骨架这些提醒不再塞进工具栏：组装成一句话后用右下角 toast 弹出，
-   * 6s 后自动消失（可点 × 立即关掉），同时原样写一份进统计详情留档，错过也能查。
+   * 警示不再弹 toast：常驻的警示行本身就是提醒，完整口径就在统计详情里，错过也能查。
    */
   updateCoverage(result) {
     const coverage = result && result.coverage;
@@ -759,29 +905,40 @@ var ZoteroGraphUI = {
       container.appendChild(div);
     };
 
-    // 先清掉上一轮覆盖提醒（不碰力导向预算那条），重排后只留当前这批
-    this.clearToasts('overview-');
-    const warn = (key, text) => {
+    const strip = [];
+    const warn = (text, shortText) => {
       if (!text) return;
-      // 统计详情留档：toast 自动消失后，这些结论不会跟着一起没地方查
+      // 统计详情留档：警示行上是短句，完整句子留在这里可查
       add(detail, text);
-      this.showToast(text, { key, kind: 'warn' });
+      strip.push(shortText || text);
     };
     if (coverage.truncated.dropped > 0) {
-      warn('overview-truncated', this.textf('zg-overview-truncated', {
+      warn(this.textf('zg-overview-truncated', {
         dropped: coverage.truncated.dropped,
         droppedFetched: coverage.truncated.droppedFetched,
         droppedUnfetched: coverage.truncated.droppedUnfetched
+      }), this.textf('zg-overview-warn-truncated', {
+        dropped: coverage.truncated.dropped
       }));
     }
     if (coverage.conflictRecords > 0) {
-      warn('overview-conflicts', this.textf('zg-overview-conflicts', {
+      warn(this.textf('zg-overview-conflicts', {
+        count: coverage.conflictRecords
+      }), this.textf('zg-overview-warn-conflicts', {
         count: coverage.conflictRecords
       }));
     }
     if (typeof ZoteroGraphOverview !== 'undefined'
       && ZoteroGraphOverview.centerIsFallback(result)) {
-      warn('overview-no-center', this.text('zg-overview-no-center'));
+      warn(this.text('zg-overview-no-center'), this.text('zg-overview-warn-no-center'));
+    }
+    const warnBox = document.getElementById('overviewWarn');
+    if (warnBox) {
+      const warnText = document.getElementById('overviewWarnText');
+      const joined = strip.join(' · ');
+      if (warnText) warnText.textContent = joined;
+      else warnBox.textContent = joined;
+      warnBox.hidden = strip.length === 0;
     }
 
     add(detail, this.textf('zg-overview-edges', {
@@ -883,7 +1040,7 @@ var ZoteroGraphUI = {
 
   /**
    * 清掉 toast；给 prefix 时只清 key 以该前缀开头的那些
-   * （重排覆盖结果清 `overview-`，不会误关力导向预算那条）。
+   * （按类别清理时不会误关另一类通知，比如力导向预算那条）。
    */
   clearToasts(prefix) {
     const host = document.getElementById('toastHost');
@@ -939,7 +1096,7 @@ var ZoteroGraphUI = {
         hidden: cov.hiddenUnfetched || 0
       }) || ('当前范围 ' + total + ' 篇都没有引用记录，无记录节点已隐藏');
       hint = this.text('zg-overview-empty-unfetched-hint')
-        || '先在条目上生成一次文献图谱抓取引用/施引记录，或勾选「显示无记录」；也可以把范围切到「整个库」';
+        || '先在条目上生成一次文献图谱抓取引用与被引记录，或勾选「显示无记录」；也可以把范围切到「整个库」';
     }
     else {
       title = this.text('zg-overview-empty-filtered') || '当前筛选条件下没有可显示的节点';
@@ -1004,10 +1161,10 @@ var ZoteroGraphUI = {
       }
 
       if (!raw || !raw.candidates || !raw.candidates.length) {
-        throw new Error(this.state.networkError || '该文献没有可用的参考文献/施引文献，无法构图');
+        throw new Error(this.state.networkError || '该文献没有可用的参考文献或被引文献，无法构图');
       }
       if (usedLocal) {
-        this.setStatus('网络侧没有可用邻域，改用本地已保存的引用/施引数据（'
+        this.setStatus('网络暂无结果，改用本地保存的引用与被引记录（'
           + raw.candidates.length + ' 条）构图…');
       }
 
@@ -1032,7 +1189,7 @@ var ZoteroGraphUI = {
       // 本轮数据本身来自本地时不要回写，否则会用空的 references/citations 覆盖已有记录。
       if (!usedLocal) {
         try {
-          this.setStatus('保存引用与施引数据…');
+          this.setStatus('保存引用与被引记录…');
           await this.persistRelations(seeds, index, provider);
         }
         catch (e) {
@@ -1047,14 +1204,13 @@ var ZoteroGraphUI = {
       this.state.rawGraph = graph;
       this.render(graph);
       const suffix = seeds.length > 1 ? '（' + seeds.length + ' 篇种子）' : '';
-      this.setStatus('完成' + suffix + '：' + graph.nodes.length + ' 个节点，'
-        + graph.edges.length + ' 条边。');
+      this.setStatus('完成' + suffix + '：' + this.graphSummary(graph) + '。');
       Zotero.debug('Zotero Graph Links UI: render done');
     }
     catch (e) {
       const msg = String(e && e.message ? e.message : e);
-      Zotero.debug('Zotero Graph Links build failed: ' + msg + '\n' + (e && e.stack || ''));
-      this.setBannerError('生成失败：' + msg);
+      Zotero.debug('Zotero Graph Links UI: build failed: ' + msg + '\n' + (e && e.stack || ''));
+      this.setBannerError('生成失败：' + this.friendlyErrorText(e, '请稍后再试'));
     }
     finally {
       if (buildBtn) buildBtn.disabled = false;
@@ -1135,7 +1291,7 @@ var ZoteroGraphUI = {
       if (seed.needsConfirm) {
         this.setStatus('标题检索返回多条结果，已取第一条：' + seed.title + '；建议改用 DOI。');
       }
-      this.setStatus('拉取参考文献与施引文献…');
+      this.setStatus('拉取参考文献与被引文献…');
       raw = await source.loadNeighborhood(seed.paperId);
     }
     catch (e) {
@@ -1534,12 +1690,11 @@ var ZoteroGraphUI = {
     this.render(graph);
     this.updateFilterControls();
     const suffix = this.hasActiveFilters() ? '（已筛选）' : '';
-    this.setStatus('显示 ' + graph.nodes.length + ' 个节点，' + graph.edges.length
-      + ' 条边' + suffix);
+    this.setStatus('显示 ' + this.graphSummary(graph) + suffix);
   },
 
   /**
-   * 「重新布局」：按当前筛选后的图从头排一遍（清掉固定节点）。
+   * 「重排」：按当前筛选后的图从头排一遍（清掉固定节点）。
    * 不能用 rawGraph——那会把用户正在看的筛选结果整个丢掉；按钮和 R 键都走这里。
    */
   relayout() {
@@ -1555,8 +1710,7 @@ var ZoteroGraphUI = {
     this.render(graph);
     this.updateFilterControls();
     const suffix = this.hasActiveFilters() ? '（已筛选）' : '';
-    this.setStatus('已重新布局 · ' + graph.nodes.length + ' 个节点，'
-      + graph.edges.length + ' 条边' + suffix);
+    this.setStatus('已重排 · ' + this.graphSummary(graph) + suffix);
   },
 
   clearFilters() {
@@ -1575,8 +1729,7 @@ var ZoteroGraphUI = {
     this.updateFilterControls();
     if (this.state.rawGraph) {
       this.render(this.state.rawGraph);
-      this.setStatus('已清除筛选 · ' + this.state.rawGraph.nodes.length + ' 个节点，'
-        + this.state.rawGraph.edges.length + ' 条边');
+      this.setStatus('已清除筛选 · ' + this.graphSummary(this.state.rawGraph));
     }
   },
 
@@ -1589,6 +1742,7 @@ var ZoteroGraphUI = {
     svg.classList.remove('zg-edge-lod');
     this.state.edgeLod = false;
     this.state.hoverId = null;
+    this.state.labelHoverId = null;
     this.state.timelineCallouts = null;
 
     // 统一 viewport：所有边/节点都挂在其下，缩放平移只改这一层
@@ -1615,7 +1769,7 @@ var ZoteroGraphUI = {
       // 引擎/依赖缺失不能只在日志里留一行：清空画布并在可见横幅写原因
       const message = String(e && e.message ? e.message : e);
       Zotero.debug('Zotero Graph Links UI: makeLayout failed: ' + message);
-      this.setBannerError('布局初始化失败：' + message);
+      this.setBannerError(this.friendlyErrorText(e, '布局没算出来，请关掉窗口重新打开再试'));
       return;
     }
     this.state.graph = graph;
@@ -1697,6 +1851,7 @@ var ZoteroGraphUI = {
       this.showEmptyDetail('当前筛选条件下没有符合条件的节点。');
       this.updateActionButtons(null);
     }
+    this.refreshLabelVisibility();
   },
 
   /**
@@ -1829,14 +1984,27 @@ var ZoteroGraphUI = {
         this.selectNode(node.id);
         this.openSelected();
       });
-      if (isOverview && !chartMode) {
-        // 总览默认一条边都不画：悬停节点时只把与它直接相连的边画出来（离开即收）。
-        // 平移/拖拽进行中不抢焦点，否则图动的时候边跟着乱闪
-        group.addEventListener('mouseenter', () => {
-          if (!this.state.drag) this.setHoverNode(node.id);
+      if (!chartMode) {
+        // 悬停任意节点都临时显示它的标签；总览另把与它直接相连的边画出来（离开即收）。
+        // 平移/拖拽进行中不抢焦点，否则图动的时候标签/边跟着乱闪
+        // 用冒泡的 mouseover/mouseout 而不是 mouseenter/mouseleave：后者在 SVG <g>
+        // 上不能稳定触发（点在 <circle> 上，进不到组）。组内换目标不算离开。
+        group.addEventListener('mouseover', evt => {
+          if (evt.relatedTarget && group.contains(evt.relatedTarget)) return;
+          if (this.state.drag) return;
+          if (isOverview) this.setHoverNode(node.id);
+          if (this.state.labelHoverId !== node.id) {
+            this.state.labelHoverId = node.id;
+            this.refreshLabelVisibility();
+          }
         });
-        group.addEventListener('mouseleave', () => {
-          if (this.state.hoverId === node.id) this.setHoverNode(null);
+        group.addEventListener('mouseout', evt => {
+          if (evt.relatedTarget && group.contains(evt.relatedTarget)) return;
+          if (this.state.labelHoverId === node.id) {
+            this.state.labelHoverId = null;
+            this.refreshLabelVisibility();
+          }
+          if (isOverview && this.state.hoverId === node.id) this.setHoverNode(null);
         });
       }
 
@@ -1845,6 +2013,14 @@ var ZoteroGraphUI = {
       const opacity = this.nodeOpacity(node);
       node.r = r;
       const sim = seedIDSet.has(node.id) ? 1 : (simToSeed.get(node.id) || 0);
+      // 标签排序依据（越小越优先）：种子/中心置顶，总览按度数，孤立点永不进预算
+      if (isOverview) {
+        node.labelRank = node.isolated ? Infinity
+          : (node.id === this.state.overviewCenterId ? -1 : -(Number(node.degree) || 0));
+      }
+      else {
+        node.labelRank = node.relation === 'seed' ? -1 : -sim;
+      }
       const title = svgEl('title');
       title.textContent = this.nodeTooltip(node, sim, { isOverview, chartMode });
       let circle;
@@ -1862,7 +2038,10 @@ var ZoteroGraphUI = {
         return group;
       }
       circle = this.makeNodeCircle(r, style, opacity, level, '4 3');
-      const text = svgEl('text', { x: '0', y: String(r + 14), 'text-anchor': 'middle', 'font-size': '11' });
+      const text = svgEl('text', {
+        x: '0', y: String(r + 14), 'text-anchor': 'middle', 'font-size': '11',
+        class: 'zg-label-hidden'
+      });
       text.textContent = this.nodeLabel(node);
       group.appendChild(circle);
       group.appendChild(text);
@@ -1927,7 +2106,6 @@ var ZoteroGraphUI = {
         + ', nodes=' + layout.nodes.length + ', algorithm=' + layout.algorithm);
       if (cutByBudget) {
         this.showToast(this.textf('zg-overview-force-budget', {
-          ms: elapsed,
           iterations: Math.max(0, (layout.iterations || 0)
             - (this.state.layoutBudgetIterStart || 0))
         }), { key: 'force-budget', kind: 'warn' });
@@ -1960,7 +2138,8 @@ var ZoteroGraphUI = {
     const overview = this.state.scope === 'overview';
     if (mode === 'radial' || mode === 'timeline') {
       if (typeof ZoteroGraphLayoutModes === 'undefined') {
-        throw new Error('布局模块未加载：modules/layout-modes.js');
+        Zotero.debug('Zotero Graph Links UI: modules/layout-modes.js not loaded');
+        throw new Error('布局没能加载，请关掉窗口重新打开；仍不行请重装插件');
       }
       return ZoteroGraphLayoutModes.create(mode, {
         nodes: graph.nodes,
@@ -1977,7 +2156,8 @@ var ZoteroGraphUI = {
       });
     }
     if (typeof ZoteroGraphForce === 'undefined') {
-      throw new Error('布局模块未加载：modules/force-layout.js');
+      Zotero.debug('Zotero Graph Links UI: modules/force-layout.js not loaded');
+      throw new Error('布局没能加载，请关掉窗口重新打开；仍不行请重装插件');
     }
     // 模型空间与受力尺度都由布局模块按节点数标定：800×600 只是 60 节点档的参考尺寸，
     // 300 个节点挤在同一个框（同一段弦长）里必然糊成一片 —— 那是画面问题，不是算法问题。
@@ -1989,7 +2169,7 @@ var ZoteroGraphUI = {
       radii,
       algorithm: 'auto'
     };
-    // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重新布局」也会被
+    // 从确定性布局切回来时接着当前坐标算。用一次就清掉，否则「重排」也会被
     // 这份旧坐标钉住，用户按 R 看不出任何变化。
     if (this.state.layoutResume && this.state.layoutResume.length) {
       spec.positions = this.state.layoutResume;
@@ -2136,11 +2316,66 @@ var ZoteroGraphUI = {
     };
   },
 
+  /** 标签截断：按词边界保留区分尾部（中文无空格则硬截），避免多条标签截成同一句 */
+  shortLabel(title, max = 28) {
+    const s = String(title || 'untitled').trim();
+    if (s.length <= max) return s;
+    const cut = s.slice(0, max - 1);
+    const sp = cut.lastIndexOf(' ');
+    const head = sp >= max * 0.6 ? cut.slice(0, sp) : cut;
+    return head.replace(/[\s,;:.\-]+$/, '') + '…';
+  },
+
   nodeLabel(node) {
-    const title = String(node.title || 'untitled');
-    const short = title.length > 20 ? title.slice(0, 19) + '…' : title;
     // 库内/疑似/未收录已经用节点颜色区分（图例也给了色块），标签里不再加 [库内]/[未] 后缀
-    return short + (node.relation === 'seed' ? ' [种子]' : '');
+    return this.shortLabel(node.title, 28) + (node.relation === 'seed' ? ' [种子]' : '');
+  },
+
+  /** 缩放档位 → 常显标签数：缩得越小越少，避免大图缩略时满屏文字噪点 */
+  labelBudget(k, overview) {
+    const tiers = overview
+      ? [[0.9, 40], [0.6, 16], [0.35, 8], [0, 4]]
+      : [[0.9, 30], [0.6, 14], [0.35, 8], [0, 4]];
+    const zoom = Number(k) || 1;
+    for (const [min, n] of tiers) if (zoom >= min) return n;
+    return 4;
+  },
+
+  /** 按 labelRank 取预算内的节点 id（选中/悬停始终在内；孤立点不占名额） */
+  pickLabeledNodes(nodes, { budget, alwaysIds } = {}) {
+    const keep = new Set(alwaysIds || []);
+    const limit = Math.max(0, Math.floor(Number(budget) || 0));
+    const rankOf = n => (Number.isFinite(n.labelRank) ? n.labelRank : Infinity);
+    const ranked = (nodes || []).slice().sort((a, b) => {
+      const ra = rankOf(a), rb = rankOf(b);
+      if (ra === rb) return 0;
+      return ra < rb ? -1 : 1;
+    });
+    for (const n of ranked) {
+      if (keep.size >= limit) break;
+      if (!Number.isFinite(n.labelRank)) continue;
+      keep.add(n.id);
+    }
+    return keep;
+  },
+
+  /** 按当前缩放档位与选中/悬停状态刷新哪些标签显示（只改变化的节点，避免整图重排） */
+  refreshLabelVisibility() {
+    const layout = this.state.layout;
+    if (!layout || layout.mode === 'timeline') return;
+    const overview = this.state.scope === 'overview';
+    const k = this.state.view ? this.state.view.k : 1;
+    const budget = this.labelBudget(k, overview);
+    const always = [this.state.selectedId, this.state.hoverId, this.state.labelHoverId]
+      .filter(Boolean);
+    const keep = this.pickLabeledNodes(layout.nodes, { budget, alwaysIds: always });
+    for (const n of layout.nodes) {
+      if (!n.text) continue;
+      const show = keep.has(n.id);
+      if (n.labelShown === show) continue;
+      n.labelShown = show;
+      n.text.classList.toggle('zg-label-hidden', !show);
+    }
   },
 
   // ---- 力参数实时调节 ----
@@ -2259,7 +2494,7 @@ var ZoteroGraphUI = {
    *
    * 关键一条：切回力导向要把「当前坐标」交给它当初始坐标。力导向的螺旋初值会得到一个
    * 完全陌生的形状，用户刚在放射状里看到的分布就白看了；从当前坐标接着算，图形是连续
-   * 演化过去的。只有用户自己点「重新布局」（或按 R）才回到无初值重排。
+   * 演化过去的。只有用户自己点「重排」（或按 R）才回到无初值重排。
    */
   setLayoutMode(mode) {
     if (!ZoteroGraphLayoutModes || !ZoteroGraphLayoutModes.isKnownMode(mode)) return;
@@ -2281,7 +2516,7 @@ var ZoteroGraphUI = {
         ? (this.state.scope === 'overview' ? 'zg-layout-status-radial-overview' : 'zg-layout-status-radial')
         : 'zg-layout-status-timeline');
     const label = this.text(key) || mode;
-    this.setStatus(label + ' · ' + graph.nodes.length + ' 个节点，' + graph.edges.length + ' 条边');
+    this.setStatus(label + ' · ' + this.graphSummary(graph));
   },
 
   /** 当前落点，用于切回力导向时续算。带 pinned 一起给（拖拽中的临时固定）；松手已解除 */
@@ -2301,11 +2536,6 @@ var ZoteroGraphUI = {
       const el = document.getElementById(id);
       if (el) el.disabled = deterministic;
     }
-    const panel = document.getElementById('forcePanel');
-    if (panel) {
-      panel.hidden = deterministic;
-      panel.classList.toggle('zg-forces-disabled', deterministic);
-    }
     const app = document.querySelector('.zg-app');
     if (app) app.classList.toggle('zg-no-forces', deterministic);
     for (const id of ['repulsionValue', 'attractionValue', 'linkDistanceValue']) {
@@ -2317,6 +2547,7 @@ var ZoteroGraphUI = {
       const key = deterministic ? 'zg-force-disabled-hint' : 'zg-force-hint';
       hint.textContent = this.text(key) || key;
     }
+    this.applyForcePanelUi();
   },
 
   /**
@@ -2430,6 +2661,7 @@ var ZoteroGraphUI = {
       n.text.setAttribute('font-size', fs.toFixed(2));
       n.text.setAttribute('y', String((n.r || this.nodeRadius(n)) + fs + 3));
     }
+    this.refreshLabelVisibility();
   },
 
   applyView() {
@@ -2716,6 +2948,16 @@ var ZoteroGraphUI = {
       x1: tl.plot.left.toFixed(2), y1: tl.axisY.toFixed(2),
       x2: tl.plot.right.toFixed(2), y2: tl.axisY.toFixed(2)
     }));
+    // 纵轴说明：同一年从下往上堆，点数即该年文献数（没有数值刻度，只能靠一句话说明）
+    if (tl.caption) {
+      const note = svgEl('text', {
+        class: 'zg-tl-axis-note',
+        x: tl.caption.x.toFixed(2), y: tl.caption.y.toFixed(2)
+      });
+      note.textContent = this.text('zg-timeline-axis-note')
+        || '纵轴：同一年从下往上堆，每点 1 篇，堆得越高该年文献越多';
+      chart.appendChild(note);
+    }
 
     if (tl.unknown) {
       const u = tl.unknown;
@@ -2734,14 +2976,28 @@ var ZoteroGraphUI = {
     }
     viewport.insertBefore(chart, viewport.firstChild);
 
+    // 引线与标签分层画：所有引线在下、标签（带纸底）在上。
+    // 旧版逐个 callout 画「引线 + 标签」，后面那组的引线会从前面标签的文字上划过去；
+    // 分层后跨行引线最多伸到标签纸底边缘就被遮住，不再切字。
     const callouts = svgEl('g', { class: 'zg-tl-callouts' });
+    const leaderLayer = svgEl('g', { class: 'zg-tl-leaders' });
+    const labelLayer = svgEl('g', { class: 'zg-tl-labels' });
     const map = new Map();
     for (const callout of tl.callouts) {
-      const group = svgEl('g', { class: 'zg-tl-callout' });
-      group.appendChild(svgEl('line', {
+      leaderLayer.appendChild(svgEl('line', {
         class: 'zg-tl-leader',
         x1: callout.leader.x1.toFixed(2), y1: callout.leader.y1.toFixed(2),
         x2: callout.leader.x2.toFixed(2), y2: callout.leader.y2.toFixed(2)
+      }));
+      const group = svgEl('g', { class: 'zg-tl-callout' });
+      // 纸底色块垫在文字下：压住穿过的网格线与引线，深浅主题都取 --zg-bg
+      group.appendChild(svgEl('rect', {
+        class: 'zg-tl-label-bg',
+        x: (callout.x - callout.width / 2 + 2).toFixed(2),
+        y: (callout.y - 13).toFixed(2),
+        width: Math.max(0, callout.width - 4).toFixed(2),
+        height: '17',
+        rx: '3'
       }));
       const label = svgEl('text', {
         class: 'zg-tl-label',
@@ -2750,9 +3006,11 @@ var ZoteroGraphUI = {
       });
       label.textContent = callout.label;
       group.appendChild(label);
-      callouts.appendChild(group);
+      labelLayer.appendChild(group);
       map.set(callout.id, group);
     }
+    callouts.appendChild(leaderLayer);
+    callouts.appendChild(labelLayer);
     viewport.appendChild(callouts);
     this.state.timelineCallouts = map;
   },
@@ -2984,25 +3242,25 @@ var ZoteroGraphUI = {
     this.zoomAt(evt.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
   },
 
-  /** 键盘快捷键：缩放/适应/重排/Tab 轮选/方向键平移（Shift+方向键移动选中节点） */
+  /**
+   * 键盘快捷键：缩放/适应/重排/N·P 轮选节点/方向键平移（Shift+方向键移动选中节点）。
+   * Tab 不再拦截：焦点落在画布上时 Tab 照常走向下一个控件，键盘用户才出得了画布。
+   */
   onGraphKeyDown(evt) {
-    const tag = (evt.target && evt.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    const target = evt.target || null;
+    const tag = (target && target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea'
+      || tag === 'button' || tag === 'a' || tag === 'summary'
+      || (target && target.isContentEditable)) return;
     const key = evt.key;
     if (key === '+' || key === '=') { this.cancelAutoFit(); this.zoomCenter(1.2); evt.preventDefault(); }
     else if (key === '-' || key === '_') { this.cancelAutoFit(); this.zoomCenter(1 / 1.2); evt.preventDefault(); }
     else if (key === '0') { this.cancelAutoFit(); this.resetView(); evt.preventDefault(); }
     else if (key === 'f' || key === 'F') { this.cancelAutoFit(); this.fitView(); evt.preventDefault(); }
     else if (key === 'r' || key === 'R') { this.relayout(); evt.preventDefault(); }
-    else if (key === 'Tab') {
-      const nodes = this.state.layout ? this.state.layout.nodes : [];
-      if (!nodes.length) return;
-      evt.preventDefault();
-      let idx = nodes.findIndex(n => n.id === this.state.selectedId);
-      idx = (idx + (evt.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
-      this.selectNode(nodes[idx].id);
-      const n = nodes[idx], v = this.state.view;
-      this.setView(400 - n.x * v.k, 300 - n.y * v.k, v.k);
+    else if (key === 'n' || key === 'N' || key === 'p' || key === 'P') {
+      const dir = (key === 'p' || key === 'P') ? -1 : 1;
+      if (this.cycleSelectedNode(dir)) evt.preventDefault();
     }
     else if (key.indexOf('Arrow') === 0) {
       evt.preventDefault();
@@ -3023,6 +3281,18 @@ var ZoteroGraphUI = {
       }
       else this.pan(d[0], d[1]);
     }
+  },
+
+  /** 键盘切换选中：按当前布局顺序取上一个/下一个节点并居中，无节点返回 false */
+  cycleSelectedNode(dir) {
+    const nodes = this.state.layout ? this.state.layout.nodes : [];
+    if (!nodes.length) return false;
+    let idx = nodes.findIndex(n => n.id === this.state.selectedId);
+    idx = (idx + (dir < 0 ? -1 : 1) + nodes.length) % nodes.length;
+    this.selectNode(nodes[idx].id);
+    const n = nodes[idx], v = this.state.view;
+    this.setView(400 - n.x * v.k, 300 - n.y * v.k, v.k);
+    return true;
   },
 
   selectNode(id) {
@@ -3081,6 +3351,8 @@ var ZoteroGraphUI = {
         el.classList.toggle('selected', cid === id);
       }
     }
+    // 选中节点必须在标签预算之外也显示（总览/低缩放下常显只有几条）
+    this.refreshLabelVisibility();
     // 箭头只跟选中节点走：换选中就重画，取消选中就清空
     this.paintArrows(id);
     this.showDetail(node, graph);
@@ -3227,18 +3499,10 @@ var ZoteroGraphUI = {
     return stats;
   },
 
-  /** 详情折叠区「更多信息」：节点口径、记录来源与匹配依据 */
+  /** 详情折叠区「更多信息」：连线构成、记录来源与匹配依据（节点半径/透明度等绘制参数不上界面） */
   buildDetailMore(node, overview, degree) {
     const label = key => this.text(key) || key.replace(/^zg-/, '');
-    const radius = (this.state.layout?.nodes.find(n => n.id === node.id)?.r
-      || this.nodeRadius(node)).toFixed(1);
     const more = [];
-    more.push(['节点半径', radius + '（统一尺寸，不随'
-      + (overview ? '连线数' : '关联度') + '变化）']);
-    if (!overview) {
-      more.push(['节点透明度', this.nodeOpacity(node).toFixed(2)
-        + '（与种子关联度越高越明显）']);
-    }
     if (overview) {
       more.push([label('zg-detail-degree'), this.textf('zg-detail-degree-value', {
         inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
@@ -3379,12 +3643,16 @@ var ZoteroGraphUI = {
     const fg = this.themeVar('--zg-fg', '#26221c');
     const focus = this.themeVar('--zg-focus', '#2e6472');
     const font = '"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif';
+    const labelK = this.state.view && this.state.view.k ? this.state.view.k : 1;
     const base = '.zg-edge{vector-effect:non-scaling-stroke}'
       + '.zg-edge-preview{display:none}'
       + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
       + '.zg-node.seed circle{stroke-width:4}'
       + '.zg-node text{fill:' + fg
-      + ';font-family:' + font + '}'
+      + ';font-family:' + font
+      + ';paint-order:stroke;stroke:' + this.themeVar('--zg-bg', '#fbf8f1')
+      + ';stroke-width:' + (3 / labelK).toFixed(2) + ';stroke-linejoin:round}'
+      + '.zg-node text.zg-label-hidden{display:none}'
       + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4;opacity:1}'
       + '.zg-node.selected text{font-weight:600}'
       // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
@@ -3410,7 +3678,8 @@ var ZoteroGraphUI = {
       + '.zg-tl-grid{stroke:' + muted + ';stroke-opacity:0.16;stroke-width:1}'
       + '.zg-tl-tick{stroke:' + muted + ';stroke-opacity:0.35;stroke-width:1}'
       + '.zg-tl-tick.major{stroke-opacity:0.55}'
-      + '.zg-tl-tick-label{fill:' + muted + ';font-family:' + font + ';font-size:11px}'
+      + '.zg-tl-tick-label{fill:' + muted + ';font-family:' + font + ';font-size:12px}'
+      + '.zg-tl-axis-note{fill:' + muted + ';font-family:' + font + ';font-size:12px}'
       + '.zg-tl-unknown-panel{fill:' + surface + ';stroke:' + border + ';stroke-width:1}'
       + '.zg-tl-unknown-title{fill:' + fg + ';font-weight:600;font-size:12px;font-family:' + font + '}'
       + '.zg-tl-mark circle{stroke-width:1.2}'

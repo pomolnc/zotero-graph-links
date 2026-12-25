@@ -346,6 +346,18 @@ test('时间轴：关键节点有限标注，标注不越界且同行不重叠',
     assert.ok(Math.abs(callout.leader.x2 - node.x) < TOLERANCE);
     assert.ok(Math.abs(callout.leader.y2 - (node.y - node.markRadius - 1)) < TOLERANCE);
   }
+  // 标注贴在各自年份柱正上方（只在贴边时为不出画布向里收），不横向搬到别处找空位；
+  // 引线从标注底部垂直落下（旧版扇形排开后引线成斜穿全图的对角线）
+  const tickX = new Map(tl.ticks.map(t => [t.year, t.x]));
+  for (const callout of tl.callouts) {
+    const node = byId.get(callout.id);
+    const markX = tickX.get(node.columnYear);
+    const lo = tl.plot.left + callout.width / 2;
+    const hi = tl.plot.right - callout.width / 2;
+    const expected = hi >= lo ? Math.max(lo, Math.min(hi, markX)) : (tl.plot.left + tl.plot.right) / 2;
+    assert.ok(Math.abs(callout.x - expected) < 1e-6, '标注应贴年份柱：' + callout.id);
+    assert.ok(Math.abs(callout.leader.x1 - callout.x) < 1e-9, '引线起点在标注正下方：' + callout.id);
+  }
   // 同一行的标签区间不能相交（至少留 tlKeyGap）
   const rows = new Map();
   for (const callout of tl.callouts) {
@@ -522,4 +534,73 @@ test('不传 spread 时放射状结果与不传之前逐点一致（种子视图
   assert.equal(firstDrift(withDefault, again), null);
   const evenly = Modes.radial({ nodes: graph.nodes, edges: graph.edges, center: 'C', spread: 'even' });
   assert.ok(firstDrift(withDefault, evenly), 'spread 必须是可选参数，不能悄悄改变默认排法');
+});
+
+test('时间轴：纵轴说明在刻度下方，未知年份区排在说明之下且说明落在画布内', () => {
+  const { Modes } = cached;
+  const layout = Modes.timeline(mini());
+  const tl = layout.timeline;
+  assert.ok(tl.caption, '必须给出纵轴说明的位置');
+  assert.equal(tl.caption.x, tl.plot.left);
+  assert.ok(tl.caption.y > tl.axisY + 16, '说明要在年份刻度文字下方');
+  assert.ok(tl.unknown && tl.unknown.y > tl.caption.y, '未知年份区要让出说明那一行');
+  const allKnown = Modes.timeline({
+    nodes: [{ id: 's', title: 'only', year: 2020, relation: 'seed' }], edges: []
+  });
+  assert.ok(allKnown.height > allKnown.timeline.caption.y + 6, '说明行必须落在画布内');
+});
+
+test('时间轴：同一年份的关键标注贴着年份柱逐行上叠，不横向扇到别的年份上空', () => {
+  const { Modes } = cached;
+  const nodes = [
+    { id: 'S', title: 'Seed', year: 2012, relation: 'seed' },
+    { id: 'A', title: 'Dynamic Active Robotic Welding Control', year: 2012, relation: 'reference', citationCount: 90 },
+    { id: 'B', title: 'A Review of Recent Advances in Surgical Vision', year: 2012, relation: 'reference', citationCount: 80 },
+    { id: 'C', title: 'Pseudo-admittance Control for Autonomous Laser', year: 2012, relation: 'reference', citationCount: 70 }
+  ];
+  const edges = nodes.slice(1).map((n, i) => ({ source: 'S', target: n.id, sim: 0.9 - i * 0.05 }));
+  const layout = Modes.timeline({ nodes, edges });
+  const tl = layout.timeline;
+  const callouts = tl.callouts;
+  assert.equal(callouts.length, 4, '四条关键标注都应保留');
+  const yearX = tl.ticks.find(t => t.year === 2012).x;
+  for (const c of callouts) {
+    assert.ok(Math.abs(c.x - yearX) < 1e-6, '标注中心要落在 2012 年份柱上：' + c.x);
+    assert.ok(Math.abs(c.leader.x1 - c.x) < 1e-9, '引线要从标注底部落出');
+    assert.ok(c.leader.y1 < c.leader.y2, '引线向下指向点');
+  }
+  // 同年 4 条互相重叠，只能各占一行，自下而上连续 0..3（不左右挪位）
+  assert.equal(callouts.map(c => c.row).sort().join(','), '0,1,2,3');
+  const byRow = [...callouts].sort((a, b) => a.row - b.row);
+  for (let r = 1; r < byRow.length; r++) {
+    assert.ok(Math.abs((byRow[r - 1].y - byRow[r].y) - Modes.CONST.tlKeyRowH) < 1e-9, '逐行上移一个行高');
+  }
+  // 最上一行标签顶部仍在画布内
+  assert.ok(byRow[byRow.length - 1].y - 13 >= 0, '标注带顶出画布');
+});
+
+test('时间轴：关键标注标题按词边界截断，不再固定砍在半截单词上', () => {
+  const { Modes } = cached;
+  const max = Modes.CONST.tlKeyChars;
+  const title = 'A Review of Recent Advances in Robotic Surgical Welding';
+  const label = Modes.timelineLabel({ title });
+  assert.ok(Array.from(label).length <= max, '长度不得超过 tlKeyChars：' + label);
+  assert.ok(label.endsWith('…'), '超长标题要带省略号');
+  const head = label.slice(0, -1);
+  const words = new Set(title.split(' '));
+  for (const token of head.split(' ')) {
+    assert.ok(words.has(token), '不能截出半截单词：' + token + '（完整标签：' + label + '）');
+  }
+  // 早空格标题不为凑整词砍成一句没信息量的「Stability and…」：保留 ≥70% 长度，按字符硬截
+  const early = Modes.timelineLabel({ title: 'Stability and transparency for bilateral teleoperation' });
+  assert.ok(early.endsWith('…'));
+  assert.ok(Array.from(early).length > Math.floor(max * 0.85), '不能砍到 10 来字：' + early);
+  assert.ok(early.startsWith('Stability and trans'), '应保留区分用的词干：' + early);
+  // 短标题原样返回；中文无空格按字数硬截且不超长
+  assert.equal(Modes.timelineLabel({ title: 'Short Title' }), 'Short Title');
+  const cjk = '基于视觉感知的机器人焊接熔池动态特征与自适应控制方法研究';
+  const cjkLabel = Modes.timelineLabel({ title: cjk });
+  assert.equal(Array.from(cjkLabel).length, max);
+  assert.ok(cjkLabel.endsWith('…'));
+  assert.ok(cjk.startsWith(cjkLabel.slice(0, -1)));
 });

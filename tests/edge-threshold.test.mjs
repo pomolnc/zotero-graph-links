@@ -239,3 +239,12 @@ test('setEdgesVisible：原地切换边层，不重新 render、不动布局与�
   assert.equal(state.selectedId, 'n1');
   assert.match(statuses[1], /已隐藏全部连线（1 条）/);
 });
+
+test('edgeNoticeFor：超阈值被隐藏才提示，手动显示/无边/时间轴都不提示', () => {
+  const { UI } = cached;
+  const ui = uiWith(UI, {});
+  assert.equal(ui.edgeNoticeFor({ edgeCount: 399, visible: false }, false).show, true);
+  assert.equal(ui.edgeNoticeFor({ edgeCount: 399, visible: true }, false).show, false);
+  assert.equal(ui.edgeNoticeFor({ edgeCount: 0, visible: false }, false).show, false);
+  assert.equal(ui.edgeNoticeFor({ edgeCount: 399, visible: false }, true).show, false);
+});

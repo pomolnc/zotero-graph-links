@@ -20,7 +20,8 @@
 
   /* 字体与尺度（两套主题共用） */
   --zg-font-ui: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --zg-fs-xs: 11.5px;
+/* 小字档统一 12px 起：徽标、元信息、图例不再小到 11px 一档 */
+  --zg-fs-xs: 12px;
   --zg-fs-sm: 12px;
   --zg-fs-control: 12.5px;
   --zg-fs-base: 13px;
@@ -292,24 +293,16 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-app {
   display: grid;
   grid-template-columns: 1fr 320px;
-  grid-template-rows: auto auto 1fr auto;
-  /* 头部（主操作 + 筛选）合成一块，力参数行在确定性布局下可隐藏；用命名区域换模板 */
+  grid-template-rows: auto 1fr auto;
+  /* 头部（主操作 + 筛选 + 可折叠的布局参数）合成一块，画布占满其余高度 */
   grid-template-areas:
     "top top"
-    "forces forces"
     "main side"
     "status status";
   gap: var(--zg-space-3);
   height: 100vh;
   padding: var(--zg-space-3);
   box-sizing: border-box;
-}
-.zg-app.zg-no-forces {
-  grid-template-rows: auto 1fr auto;
-  grid-template-areas:
-    "top top"
-    "main side"
-    "status status";
 }
 
 /* 头部：主操作行 + 筛选行合成同一条底，两行之间只留 8px，不再各占一个网格行 */
@@ -352,7 +345,6 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-filters input[type="range"] { width: 120px; }
 
 .zg-forces {
-  grid-area: forces;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -364,7 +356,8 @@ button:focus-visible, input[type="range"]:focus-visible {
 }
 /* display:flex 会盖掉 UA 的 [hidden]{display:none} */
 .zg-forces[hidden] { display: none; }
-.zg-forces label span {
+.zg-forces .zg-force-value,
+.zg-filters .zg-filter-value {
   color: var(--zg-fg);
   font-variant-numeric: tabular-nums;
 }
@@ -416,6 +409,34 @@ button:focus-visible, input[type="range"]:focus-visible {
   border-color: var(--zg-error);
   border-left-width: 3px;
   background: var(--zg-error-bg);
+}
+
+/* 连线默认隐藏提示条：与错误横幅同位置居中，但可点击（右侧带「显示连线」按钮） */
+.zg-edge-notice {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 88%;
+  padding: 5px 8px 5px 14px;
+  border: 1px solid var(--zg-warn-border);
+  border-radius: var(--zg-radius-lg);
+  background: var(--zg-warn-bg);
+  color: var(--zg-fg);
+  font-size: var(--zg-fs-sm);
+  line-height: 1.5;
+  box-shadow: 0 2px 10px var(--zg-shadow);
+}
+.zg-edge-notice[hidden] { display: none; }
+.zg-edge-notice button {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 10px;
+  font-size: var(--zg-fs-xs);
 }
 
 /* 缩放条做成分段式控件：三个按钮共用一条底，百分比当读数 */
@@ -546,7 +567,20 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-node.zg-node-dragging circle { stroke: var(--zg-focus); stroke-width: calc(3px * var(--zg-stroke-scale, 1)); }
 .zg-node circle { stroke-width: calc(2px * var(--zg-stroke-scale, 1)); }
 .zg-node.seed circle { stroke-width: calc(4px * var(--zg-stroke-scale, 1)); }
-.zg-node text { fill: var(--zg-fg); font-size: 11px; pointer-events: none; }
+/* 标签自带纸底描边，压在节点/连线上仍清楚；描边宽度随 --zg-stroke-scale 反向缩放，
+   屏幕宽度恒为 3px（与时间轴标注同一套做法） */
+/* 字号只走 SVG 的 font-size 属性（applyLabelScale 按 11/k 反向缩放），这里不能写死
+   font-size：样式表规则会盖过呈现属性，低缩放下标签就缩成 3px 看不见 */
+.zg-node text {
+  fill: var(--zg-fg);
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--zg-bg);
+  stroke-width: calc(3px * var(--zg-stroke-scale, 1));
+  stroke-linejoin: round;
+}
+/* 限量显示：只保留种子/选中/悬停与当前缩放档位预算内的标签 */
+.zg-node text.zg-label-hidden { display: none; }
 /* 库内/疑似/未收录只靠颜色区分，标签里不再加 [库内] 之类的后缀 */
 .zg-node.matched circle { fill: var(--zg-node-ok); stroke: var(--zg-node-ok-stroke); }
 .zg-node.ambiguous circle { fill: var(--zg-node-amb); stroke: var(--zg-node-amb-stroke); stroke-dasharray: calc(4px * var(--zg-stroke-scale, 1)) calc(3px * var(--zg-stroke-scale, 1)); }
@@ -565,7 +599,13 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-tl-tick-label {
   fill: var(--zg-fg-muted);
   font-family: var(--zg-font-ui);
-  font-size: 11px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.zg-tl-axis-note {
+  fill: var(--zg-fg-muted);
+  font-family: var(--zg-font-ui);
+  font-size: 12px;
   pointer-events: none;
 }
 .zg-tl-unknown-panel { fill: var(--zg-surface); stroke: var(--zg-border); stroke-width: 1; }
@@ -583,6 +623,8 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-tl-mark.selected circle { stroke: var(--zg-focus); stroke-width: calc(2.6px * var(--zg-stroke-scale, 1)); }
 /* 关键节点标注：文字自带纸底描边，压在线/点上仍清楚；引线画到点上方 */
 .zg-tl-callout { pointer-events: none; }
+/* 标注纸底色块：只负责遮住穿过标注带下面的网格线/引线，不是装饰边框 */
+.zg-tl-label-bg { fill: var(--zg-bg); stroke: none; }
 .zg-tl-label {
   fill: var(--zg-fg);
   font-family: var(--zg-font-ui);
@@ -755,6 +797,39 @@ button:focus-visible, input[type="range"]:focus-visible {
 .zg-overview-detail { flex: 1 1 100%; }
 .zg-overview-detail[hidden] { display: none; }
 .zg-overview-line { line-height: 1.55; }
+
+/* 警示行：截断 / 身份冲突 / 无骨架常驻在头部工具栏下方一行，没有警示时整行收起 */
+.zg-overview-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--zg-space-2);
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--zg-warn-border);
+  border-radius: var(--zg-radius-lg);
+  background: var(--zg-warn-bg);
+  color: var(--zg-fg);
+  font-size: var(--zg-fs-sm);
+  line-height: 1.5;
+}
+/* display:flex 会盖掉 UA 的 [hidden]{display:none} */
+.zg-overview-warn[hidden] { display: none; }
+.zg-overview-warn::before {
+  content: "⚠";
+  flex: none;
+  color: var(--zg-warn-border);
+}
+.zg-overview-warn-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.zg-overview-warn button {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 10px;
+  font-size: var(--zg-fs-sm);
+}
 
 /* 临时通知：浮在窗口右下角（状态栏上方），不参与工具栏/网格排版。
    默认 6s 后由 graph.js 定时移除；× 可立即关闭。 */

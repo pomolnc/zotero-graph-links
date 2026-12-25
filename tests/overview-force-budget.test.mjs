@@ -76,6 +76,10 @@ function makeHarness(initialNow) {
   let now = initialNow;
   const toastHost = makeElement('div');
   const detailLines = makeElement('div');
+  const overviewWarn = makeElement('div');
+  overviewWarn.hidden = true;
+  const overviewWarnText = makeElement('span');
+  overviewWarn.appendChild(overviewWarnText);
   const rafQueue = new Map();
   let rafId = 1;
   const timers = new Map();
@@ -87,6 +91,8 @@ function makeHarness(initialNow) {
     getElementById(id) {
       if (id === 'toastHost') return toastHost;
       if (id === 'overviewDetailLines') return detailLines;
+      if (id === 'overviewWarn') return overviewWarn;
+      if (id === 'overviewWarnText') return overviewWarnText;
       return null;
     },
     createElement(tag) { return makeElement(tag); }
@@ -157,7 +163,8 @@ function makeHarness(initialNow) {
     return true;
   };
   return {
-    ui, state, layout, toastHost, detailLines, rafQueue, timers, flushOne,
+    ui, state, layout, toastHost, detailLines, overviewWarn, overviewWarnText,
+    rafQueue, timers, flushOne,
     setNow(value) { now = value; },
     now() { return now; },
     tickCount() { return tickCount; },
@@ -204,7 +211,8 @@ test('预算截停后拖动/调参续算重置计时并继续推进，不被旧�
   h.flushOne();
   assert.equal(h.rafQueue.size, 0);
   assert.equal(h.toastHost.children.length, 1, '同一 key 的通知必须就地更新，不能堆叠');
-  assert.match(toastText(h.toastHost.children[0]), /3001/);
+  assert.match(toastText(h.toastHost.children[0]), /"iterations":2/, '同一 key 更新为本轮轮数');
+  assert.doesNotMatch(toastText(h.toastHost.children[0]), /"ms"/, '提示里不带毫秒');
   assert.equal(h.pendingTimers(), 1, '同一 toast 重新计时只保留一个定时器');
 });
 
@@ -317,7 +325,7 @@ test('showToast 的 × 按钮可立即关闭，并清掉对应定时器', () => 
   assert.equal(h.pendingTimers(), 0, '手动关闭后定时器一并清掉');
 });
 
-test('updateCoverage：警示改为右下角 toast 并留档在统计详情，按前缀清理不误伤预算提示', () => {
+test('updateCoverage：截断/冲突进常驻警示行与统计详情，不弹 toast，无警示时收起', () => {
   const h = makeHarness(1000);
   h.ui.showToast('budget', { key: 'force-budget' });
   const coverage = {
@@ -340,17 +348,34 @@ test('updateCoverage：警示改为右下角 toast 并留档在统计详情，�
     snapshotReused: 0
   };
   h.ui.updateCoverage({ coverage });
+  // 预算 toast 不受影响；覆盖提醒不再弹 toast（常驻警示行才是入口）
   const keys = h.toastHost.children.map(t => t.getAttribute('data-toast-key'));
-  assert.deepEqual(keys, ['force-budget', 'overview-truncated', 'overview-conflicts']);
-  assert.match(toastText(h.toastHost.children[1]), /^zg-overview-truncated:/);
-  assert.match(toastText(h.toastHost.children[2]), /^zg-overview-conflicts:/);
+  assert.deepEqual(keys, ['force-budget'], '截断/冲突不弹 6 秒 toast');
+  assert.equal(h.overviewWarn.hidden, false, '有警示时常驻行显示');
+  assert.match(h.overviewWarnText.textContent, /zg-overview-warn-truncated:\{"dropped":1\}/);
+  assert.match(h.overviewWarnText.textContent, / · zg-overview-warn-conflicts:\{"count":2\}/);
   const detailText = h.detailLines.children.map(c => c.textContent).join('\n');
-  assert.match(detailText, /zg-overview-truncated:/, '统计详情保留截断结论');
-  assert.match(detailText, /zg-overview-conflicts:/, '统计详情保留冲突结论');
+  assert.match(detailText, /zg-overview-truncated:/, '统计详情保留截断完整句');
+  assert.match(detailText, /zg-overview-conflicts:/, '统计详情保留冲突完整句');
 
-  // 重算后冲突消失：只清 overview- 前缀，预算提示保留
+  // 重算后冲突消失：警示行只留截断，统计详情同步去掉冲突句
   h.ui.updateCoverage({ coverage: { ...coverage, conflictRecords: 0 } });
-  const keys2 = h.toastHost.children.map(t => t.getAttribute('data-toast-key'));
-  assert.deepEqual(keys2, ['force-budget', 'overview-truncated']);
+  assert.equal(h.overviewWarn.hidden, false);
+  assert.match(h.overviewWarnText.textContent, /zg-overview-warn-truncated:/);
+  assert.doesNotMatch(h.overviewWarnText.textContent, /conflicts/);
   assert.equal(h.detailLines.children.some(c => /zg-overview-conflicts:/.test(c.textContent)), false);
+
+  // 截断也消失：整行收起，不占高度
+  h.ui.updateCoverage({ coverage: { ...coverage, conflictRecords: 0, truncated: { total: 1, dropped: 0, droppedFetched: 0, droppedUnfetched: 0 } } });
+  assert.equal(h.overviewWarn.hidden, true);
+  assert.equal(h.overviewWarnText.textContent, '');
+});
+
+test('总览警示行 DOM 与入口齐全：graph.xhtml 有 overviewWarn/overviewWarnText/overviewWarnMore，绑定展开统计详情', () => {
+  const xhtml = fs.readFileSync(new URL('../content/graph.xhtml', import.meta.url), 'utf8');
+  assert.match(xhtml, /id="overviewWarn" class="zg-overview-warn" hidden="hidden"/);
+  assert.match(xhtml, /id="overviewWarnText"/);
+  assert.match(xhtml, /id="overviewWarnMore"[^>]*data-l10n-id="zg-overview-warn-more"/);
+  const js = fs.readFileSync(uiFile, 'utf8');
+  assert.match(js, /getElementById\('overviewWarnMore'\)[\s\S]{0,120}toggleOverviewDetails\(true\)/);
 });

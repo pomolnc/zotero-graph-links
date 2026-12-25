@@ -1,45 +1,84 @@
-<?xml version="1.0"?>
-<vbox xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+<vbox id="zotero-graph-prefs" xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
       xmlns:html="http://www.w3.org/1999/xhtml">
-  <groupbox>
-    <label><html:h2>Zotero Graph Links</html:h2></label>
-    <html:p>Generate a Connected Papers-style related-paper graph from the selected Zotero item.</html:p>
-    <html:p>OpenAlex 免 API Key，建议使用。选择 Semantic Scholar 但未填写 API Key 时会自动降级到 OpenAlex。</html:p>
+  <groupbox aria-label="数据源">
+    <label><html:h2>数据源</html:h2></label>
+    <hbox align="center">
+      <html:label for="zg-provider" style="flex: 1;">数据源</html:label>
+      <menulist id="zg-provider" preference="extensions.zotero-graph.provider" native="true">
+        <menupopup>
+          <menuitem label="OpenAlex（免 API Key，推荐）" value="openalex"/>
+          <menuitem label="Semantic Scholar（需 API Key）" value="semanticScholar"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <description>OpenAlex 免 API Key，推荐使用；选 Semantic Scholar 但没填 API Key 时会自动降级到 OpenAlex。</description>
+    <hbox align="center">
+      <html:label for="zg-api-key" style="flex: 1;">Semantic Scholar API Key</html:label>
+      <html:input id="zg-api-key" type="text" preference="extensions.zotero-graph.apiKey" style="width: 220px;"/>
+    </hbox>
+    <description>可选，仅数据源选 Semantic Scholar 时使用。</description>
+  </groupbox>
 
-    <html:label for="zg-provider">Data source</html:label>
-    <html:select id="zg-provider" preference="extensions.zotero-graph.provider">
-      <html:option value="openalex" label="OpenAlex (no API key, recommended)"/>
-      <html:option value="semanticScholar" label="Semantic Scholar (requires API key; otherwise falls back to OpenAlex)"/>
-    </html:select>
+  <groupbox aria-label="图谱范围">
+    <label><html:h2>图谱范围</html:h2></label>
+    <hbox align="center">
+      <html:label for="zg-scope" style="flex: 1;">判断「已在库内」时检查的文献库范围</html:label>
+      <menulist id="zg-scope" preference="extensions.zotero-graph.scope" native="true">
+        <menupopup>
+          <menuitem label="当前文献库 / 所选文献库" value="currentLibrary"/>
+          <menuitem label="全部文献库" value="allLibraries"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <hbox align="center">
+      <html:label for="zg-max-candidates" style="flex: 1;">候选池大小</html:label>
+      <html:input id="zg-max-candidates" type="number" min="20" max="1000" step="1"
+                  preference="extensions.zotero-graph.maxCandidates" style="width: 80px;"/>
+    </hbox>
+    <description>默认 400；实际节点数还受该文献的参考文献数量限制。</description>
+    <hbox align="center">
+      <html:label for="zg-max-nodes" style="flex: 1;">图谱最多画多少个节点</html:label>
+      <html:input id="zg-max-nodes" type="number" min="10" max="800" step="1"
+                  preference="extensions.zotero-graph.maxNodes" style="width: 80px;"/>
+    </hbox>
+    <description>默认 300。</description>
+  </groupbox>
 
-    <html:label for="zg-api-key">Semantic Scholar API key (optional; only used with Semantic Scholar source)</html:label>
-    <html:input id="zg-api-key" type="text" preference="extensions.zotero-graph.apiKey"/>
+  <groupbox aria-label="连线与共被引">
+    <label><html:h2>连线与共被引</html:h2></label>
+    <hbox align="center">
+      <html:label for="zg-min-shared" style="flex: 1;">连成一条边至少共享的参考文献 / 被引文献数</html:label>
+      <html:input id="zg-min-shared" type="number" min="1" max="10" step="1"
+                  preference="extensions.zotero-graph.minShared" style="width: 80px;"/>
+    </hbox>
+    <description>默认 2：两篇文献至少共享这么多篇参考文献或被引文献，才会连成一条边。</description>
+    <hbox align="center">
+      <html:label for="zg-edge-threshold" style="flex: 1;">连线数阈值</html:label>
+      <html:input id="zg-edge-threshold" type="number" min="0" max="20000" step="1"
+                  preference="extensions.zotero-graph.edgeCountThreshold" style="width: 80px;"/>
+    </hbox>
+    <description>默认 240：连线超过这个条数时默认隐藏全部连线，可在图谱窗口工具栏临时显示。</description>
+    <hbox align="center">
+      <html:label for="zg-max-citing" style="flex: 1;">共被引抽样篇数</html:label>
+      <html:input id="zg-max-citing" type="number" min="0" max="60" step="1"
+                  preference="extensions.zotero-graph.maxCitingPapers" style="width: 80px;"/>
+    </hbox>
+    <description>默认 20：抽多少篇引用文献来算共被引。</description>
+  </groupbox>
 
-    <html:label for="zg-scope">Library scope for “already in library” check</html:label>
-    <html:select id="zg-scope" preference="extensions.zotero-graph.scope">
-      <html:option value="currentLibrary" label="Current library / selected libraries"/>
-      <html:option value="allLibraries" label="All libraries"/>
-    </html:select>
-
-    <html:label for="zg-max-candidates">Candidate pool size (default 400; actual nodes are limited by how many references the paper has)</html:label>
-    <html:input id="zg-max-candidates" type="number" min="20" max="1000" preference="extensions.zotero-graph.maxCandidates"/>
-
-    <html:label for="zg-max-citing">Citing papers sampled for co-citation (default 20)</html:label>
-    <html:input id="zg-max-citing" type="number" min="0" max="60" preference="extensions.zotero-graph.maxCitingPapers"/>
-
-    <html:label for="zg-max-nodes">Maximum nodes in graph (default 300)</html:label>
-    <html:input id="zg-max-nodes" type="number" min="10" max="800" preference="extensions.zotero-graph.maxNodes"/>
-
-    <html:label for="zg-edge-threshold">Edge count threshold: above this many edges, hide all edges by default (default 240; ≤ shows edges)</html:label>
-    <html:input id="zg-edge-threshold" type="number" min="0" max="20000" preference="extensions.zotero-graph.edgeCountThreshold"/>
-
-    <html:label for="zg-min-shared">Minimum shared references/citations for an edge (default 2)</html:label>
-    <html:input id="zg-min-shared" type="number" min="1" max="10" preference="extensions.zotero-graph.minShared"/>
-
-    <html:label for="zg-cache-days">Cache lifetime in days (default 14)</html:label>
-    <html:input id="zg-cache-days" type="number" min="0" max="90" preference="extensions.zotero-graph.cacheDays"/>
-
-    <html:label for="zg-max-records">Max records saved per side, references / citations (default 300; excess is reported as truncated)</html:label>
-    <html:input id="zg-max-records" type="number" min="1" max="5000" preference="extensions.zotero-graph.maxRecordsPerType"/>
+  <groupbox aria-label="缓存与记录">
+    <label><html:h2>缓存与记录</html:h2></label>
+    <hbox align="center">
+      <html:label for="zg-cache-days" style="flex: 1;">缓存有效期（天）</html:label>
+      <html:input id="zg-cache-days" type="number" min="0" max="90" step="1"
+                  preference="extensions.zotero-graph.cacheDays" style="width: 80px;"/>
+    </hbox>
+    <description>默认 14。</description>
+    <hbox align="center">
+      <html:label for="zg-max-records" style="flex: 1;">每侧保存记录上限：引用 / 被引</html:label>
+      <html:input id="zg-max-records" type="number" min="1" max="5000" step="1"
+                  preference="extensions.zotero-graph.maxRecordsPerType" style="width: 80px;"/>
+    </hbox>
+    <description>默认 300；数据源返回的条数超出时，条目面板会提示截断了多少条。</description>
   </groupbox>
 </vbox>

@@ -49,12 +49,16 @@ var ZoteroGraphLayoutModes = {
     tlPlotMinH: 170,
     tlBaselineGap: 12,
     tlAxisLabelGap: 16,
+    // 纵轴说明固定占一行：年份刻度下方、未知年份区上方，不压点也不压刻度
+    tlAxisNoteGap: 18,
+    tlAxisNoteH: 16,
     tlRowPad: 3,
     tlTickGapPx: 52,
     tlTickLabelGapPx: 34,
-    // 关键节点标注：最多 12 个，标题截 18 字符，行高 22，同排标签至少留 8px
+    // 关键节点标注：最多 12 个，标题按词边界截到 24 字符，行高 22，同排标签至少留 8px；
+    // 标注贴在各自年份柱正上方，与邻柱挤在同一行放不下时才逐行往上叠
     tlKeyMax: 12,
-    tlKeyChars: 18,
+    tlKeyChars: 24,
     tlKeyFontSize: 12,
     tlKeyRowH: 22,
     tlKeyGap: 8,
@@ -482,6 +486,7 @@ var ZoteroGraphLayoutModes = {
       + (calloutRows ? (calloutRows - 1) * cfg.tlKeyRowH + 24 : 8);
     const axisY = plotTop + frame.plotH;
     const tickLabelY = axisY + cfg.tlAxisLabelGap;
+    const captionY = tickLabelY + cfg.tlAxisNoteGap;
 
     const nodeByIndex = new Array(count);
     const metaYears = [];
@@ -489,10 +494,11 @@ var ZoteroGraphLayoutModes = {
       seedMode, isSeedIndex, simOfIndex, keySet
     });
 
-    // 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例
+    // 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例；
+    // 整块下移一行，给纵轴说明留位
     const unknown = this._placeTimelineUnknown(nodeByIndex, unknownIdx, axisY, frame, srcNodes, {
       simOfIndex, keySet
-    });
+    }, cfg.tlAxisNoteH);
 
     // ---- 7. 刻度：每个年份都有刻度线；有数据/间隔够的位置加年份数字与网格线 ----
     const ticks = this._timelineTicks(dataYears, minYear, maxYear, frame.yearX, frame.yearW);
@@ -503,7 +509,7 @@ var ZoteroGraphLayoutModes = {
     const width = frame.plotLeft + frame.plotW + cfg.tlMarginX;
     const height = unknown
       ? unknown.y + unknown.height + cfg.tlMarginBottom
-      : tickLabelY + 14 + cfg.tlMarginBottom;
+      : captionY + 8 + cfg.tlMarginBottom;
 
     return this.shell(spec, prep, {
       nodes: nodeByIndex,
@@ -518,6 +524,7 @@ var ZoteroGraphLayoutModes = {
           bottom: axisY, width: frame.plotW, height: frame.plotH
         },
         axisY,
+        caption: { x: frame.plotLeft, y: captionY },
         yearW: frame.yearW,
         dotRadius: frame.dotR,
         rowStep: frame.rowStep,
@@ -574,11 +581,19 @@ var ZoteroGraphLayoutModes = {
     return { yearW, plotLeft, plotRight, plotW, yearX, dotR, slotColGap, rowStep, slotCols, plotH };
   },
 
-  /** 关键节点标注错行：同一年份升序排，贪心放进第一条不与前标相交的行 */
+  /**
+   * 关键节点标注错行：按年份升序，每条标注只放在自己年份柱正上方（最左/最右几年
+   * 为不出画布向里收），同一行放不下就往上开一行，同行标签之间至少留 tlKeyGap。
+   *
+   * 不横向「扇形摊开」：那样虽能把 12 条压成 3 行，但标注被挪到离自己年份几百 px
+   * 之外，引线全成斜穿整张图的对角线、彼此交叉（截图里像一团蜘蛛网）。贴柱竖落
+   * 之后同年/相邻年份挤在一起时逐行往上叠，读起来就是「这几列年份的关键文献」的
+   * 竖排；跨行引线由绘制层压在标签纸底之下，不会从别的标注文字上划过去。
+   */
   _timelineCalloutSlots(keyList, srcNodes, frame, cfg) {
     const keyKnown = keyList.filter(i => this.yearOf(srcNodes[i]) != null)
       .sort((a, b) => (this.yearOf(srcNodes[a]) - this.yearOf(srcNodes[b])) || (a - b));
-    const rowEnds = [];
+    const rowIntervals = [];
     const pendingCallouts = [];
     for (const i of keyKnown) {
       const label = this.timelineLabel(srcNodes[i]);
@@ -586,16 +601,23 @@ var ZoteroGraphLayoutModes = {
       const markX = frame.yearX(this.yearOf(srcNodes[i]));
       const minCx = frame.plotLeft + width / 2;
       const maxCx = frame.plotRight - width / 2;
+      // 年份柱正上方；只有贴着左右边的年份才为了让标签留在绘图区内向里挪半个标签宽
       const cx = maxCx >= minCx
         ? Math.max(minCx, Math.min(maxCx, markX))
         : (frame.plotLeft + frame.plotRight) / 2;
+      const fits = row => {
+        for (const [l, rr] of rowIntervals[row] || []) {
+          if (cx - width / 2 < rr + cfg.tlKeyGap && cx + width / 2 > l - cfg.tlKeyGap) return false;
+        }
+        return true;
+      };
       let row = 0;
-      while (row < rowEnds.length && cx - width / 2 < rowEnds[row] + cfg.tlKeyGap) row++;
-      if (row === rowEnds.length) rowEnds.push(cx + width / 2);
-      else rowEnds[row] = Math.max(rowEnds[row], cx + width / 2);
+      while (row < rowIntervals.length && !fits(row)) row++;
+      if (row === rowIntervals.length) rowIntervals.push([]);
+      rowIntervals[row].push([cx - width / 2, cx + width / 2]);
       pendingCallouts.push({ id: srcNodes[i].id, index: i, label, x: cx, width, row });
     }
-    return { pendingCallouts, calloutRows: rowEnds.length };
+    return { pendingCallouts, calloutRows: rowIntervals.length };
   },
 
   /** 已知年份节点：落在对应年份槽内，自底向上按行、槽内按列居中排开 */
@@ -636,7 +658,7 @@ var ZoteroGraphLayoutModes = {
   },
 
   /** 未知年份附录：横排紧凑点阵，宽度跟绘图区一致，不参与年份轴比例 */
-  _placeTimelineUnknown(nodeByIndex, unknownIdx, axisY, frame, srcNodes, ctx) {
+  _placeTimelineUnknown(nodeByIndex, unknownIdx, axisY, frame, srcNodes, ctx, offset) {
     if (!unknownIdx.length) return null;
     const cfg = this.CONST;
     const { simOfIndex, keySet } = ctx;
@@ -644,7 +666,7 @@ var ZoteroGraphLayoutModes = {
     const cols = Math.max(1, Math.min(cfg.tlUnknownMaxCols,
       Math.floor((frame.plotW - panelPad * 2) / frame.slotColGap)));
     const rows = Math.ceil(unknownIdx.length / cols);
-    const panelY = axisY + cfg.tlUnknownGap;
+    const panelY = axisY + cfg.tlUnknownGap + (offset || 0);
     const titleY = panelY + panelPad + 10;
     const titleX = frame.plotLeft + panelPad;
     const gridTop = panelY + panelPad + cfg.tlUnknownTitleH;
@@ -682,7 +704,7 @@ var ZoteroGraphLayoutModes = {
     };
   },
 
-  /** 标注几何：基线在绘图区上方按行错开，引线指到点的中心上方 */
+  /** 标注几何：基线在绘图区上方按行错开，引线从标注底部竖直落向点的中心上方 */
   _timelineCallouts(pendingCallouts, nodeByIndex, plotTop, cfg) {
     return pendingCallouts.map(item => {
       const node = nodeByIndex[item.index];
@@ -811,12 +833,25 @@ var ZoteroGraphLayoutModes = {
     return ticks;
   },
 
-  /** 关键节点标签用的短标题：截断但不改数据（完整标题仍在 node.title 与悬停提示里） */
+  /**
+   * 关键节点标签用的短标题：截断但不改数据（完整标题仍在 node.title 与悬停提示里）。
+   * 英文按词边界收尾，不把最后一个词切成半截（旧版固定砍在第 17 个字符，
+   * 一串 "A review of recen…" 前缀全一样，分不出谁是谁）；中文无空格直接按字数截。
+   */
   timelineLabel(node) {
     const max = this.CONST.tlKeyChars;
-    const raw = String((node && node.title) || 'untitled').trim() || 'untitled';
-    if (raw.length <= max) return raw;
-    return raw.slice(0, max - 1) + '…';
+    const raw = (String((node && node.title) || '').replace(/\s+/g, ' ').trim()) || 'untitled';
+    const chars = Array.from(raw);
+    if (chars.length <= max) return raw;
+    const head = chars.slice(0, max - 1).join('');
+    const cut = head.lastIndexOf(' ');
+    // 词边界太靠前（比如第 3 个词后面就是长词）时，为凑整词把标签砍到 10 来字并不划算：
+    // 标签短到分不出谁是谁，比单词被切一半更糟。保留 ≥70% 长度才按词边界收，否则按字符硬截。
+    if (cut >= Math.ceil((max - 1) * 0.7)) {
+      const trimmed = head.slice(0, cut).trim();
+      if (trimmed) return trimmed + '…';
+    }
+    return head + '…';
   },
 
   /** 确定性字宽估算（只用于标签错行，不读 DOM）：CJK/全角按 1em，其余按 0.56em */

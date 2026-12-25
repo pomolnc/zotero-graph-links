@@ -32,8 +32,9 @@ test('重复候选在关联行显示「重复候选 ×N」与说明', () => {
   });
   assert.equal(badges.length, 1, '必须显示一条重复候选徽标');
   assert.equal(badges[0].text, '重复候选 ×2');
-  assert.match(badges[0].title, /2 个条目共享同一 DOI/);
-  assert.match(badges[0].title, /同库优先/);
+  assert.match(badges[0].title, /库里可能有 2 篇是同一篇/);
+  assert.match(badges[0].title, /同一库中入库较早的那篇/);
+  assert.doesNotMatch(badges[0].title, /itemID|共享同一 DOI/, 'tooltip 不再用数据库口径');
 });
 
 test('无冲突或旧记录（缺 localConflicts）不显示冲突徽标', () => {

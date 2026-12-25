@@ -168,7 +168,7 @@ test('row tooltips repeat title, year, direction and local availability', () => 
   const tip = childOf(rowGroups(svg)[0], 'title').textContent;
   assert.match(tip, /A work/);
   assert.match(tip, /\(2005\)/);
-  assert.match(tip, /本文引用/);
+  assert.match(tip, /· 引用/);
   assert.match(tip, /库内/);
 });
 

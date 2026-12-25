@@ -23,6 +23,9 @@ function startup({ id, version, rootURI }, reason) {
     if (Zotero.PreferencePanes && typeof Zotero.PreferencePanes.register === 'function') {
       Zotero.PreferencePanes.register({
         pluginID: id,
+        // 固定 id：条目面板页脚「调大上限」按钮用 Zotero.Utilities.Internal.openPreferences()
+        // 直接打开本面板；不传 id 会生成随机 plugin-pane-xxx，外部无法引用。
+        id: 'zotero-graph-prefs',
         src: rootURI + 'content/preferences.xhtml',
         scripts: [rootURI + 'content/preferences.js']
       });

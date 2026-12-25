@@ -93,7 +93,7 @@ test('both panes show the same summary so a stale pane is visible', () => {
   ZoteroGraphItemPane.applySummary(refsCtx, { records: [] });
   ZoteroGraphItemPane.applySummary(netCtx, { records: [] });
   assert.equal(shot[0], shot[1]);
-  assert.equal(shot[0], '引用 26 · 施引 20');
+  assert.equal(shot[0], '引用 26 · 被引 20');
 
   shot.length = 0;
   ZoteroGraphItemPane.applySummary(refsCtx, null);
