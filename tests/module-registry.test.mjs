@@ -108,7 +108,11 @@ function allModules(relations, cache) {
     force: { kind: 'force-layout' },
     layoutModes: { kind: 'layout-modes' },
     overview: { kind: 'overview' },
-    itemPane: { kind: 'item-pane' }
+    itemPane: { kind: 'item-pane' },
+    syncFormat: { kind: 'sync-format' },
+    syncMerge: { kind: 'sync-merge' },
+    syncStore: { kind: 'sync-store' },
+    sync: { kind: 'sync' }
   };
 }
 

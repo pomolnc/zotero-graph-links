@@ -1,0 +1,168 @@
+{
+  "at": "2026-12-27T14:29:21.617Z",
+  "ok": true,
+  "error": null,
+  "before": {
+    "status": {
+      "enabled": true,
+      "state": "idle",
+      "error": null,
+      "warning": null,
+      "userID": 3561009,
+      "deviceId": "zg-my5xxmkl-hqji0osi",
+      "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+      "collectionID": 279,
+      "collectionKey": "55I6E2NF",
+      "localEntries": 3,
+      "syncedEntries": 3,
+      "tombstoneEntries": 0,
+      "pendingUpload": 0,
+      "pendingDelete": 0,
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "corruptCount": 0,
+      "unknownNotes": 0,
+      "lastSyncAt": 1798381687407,
+      "lastScanAt": 1798381687407
+    },
+    "entry": {
+      "rev": 1797254070854,
+      "sha": "4643337ad5496bd59486f08ba45662190bbf61e2c55b203e8186c9adf8ddb963",
+      "deviceId": "zg-my5xxmkl-hqji0osi",
+      "total": 1,
+      "noteIDs": [
+        11230
+      ],
+      "noteKeys": [
+        "LBZ6S6JC"
+      ],
+      "updatedAt": 1797254070854,
+      "writtenAt": 1798381686547
+    },
+    "notes": [
+      {
+        "id": 11229,
+        "key": "2MKIUMZ4",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:S5YYDC3L · 1/1"
+      },
+      {
+        "id": 11230,
+        "key": "LBZ6S6JC",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:4XZZSJ3T · 1/1"
+      },
+      {
+        "id": 11231,
+        "key": "QBPUTIK5",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:DL3YNRYV · 1/1"
+      }
+    ]
+  },
+  "savedUpdatedAt": 1798381761618,
+  "statusRightAfterSave": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my5xxmkl-hqji0osi",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 279,
+    "collectionKey": "55I6E2NF",
+    "localEntries": 3,
+    "syncedEntries": 3,
+    "tombstoneEntries": 0,
+    "pendingUpload": 1,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798381687407,
+    "lastScanAt": 1798381687407
+  },
+  "after": {
+    "status": {
+      "enabled": true,
+      "state": "idle",
+      "error": null,
+      "warning": null,
+      "userID": 3561009,
+      "deviceId": "zg-my5xxmkl-hqji0osi",
+      "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+      "collectionID": 279,
+      "collectionKey": "55I6E2NF",
+      "localEntries": 3,
+      "syncedEntries": 3,
+      "tombstoneEntries": 0,
+      "pendingUpload": 0,
+      "pendingDelete": 0,
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "corruptCount": 0,
+      "unknownNotes": 0,
+      "lastSyncAt": 1798381763347,
+      "lastScanAt": 1798381763347
+    },
+    "entry": {
+      "rev": 1798381761618,
+      "sha": "cb444524d9b8b09c0e82ebe1298ad2fd5a194670a7516ffa510c5681f3ab3328",
+      "deviceId": "zg-my5xxmkl-hqji0osi",
+      "total": 1,
+      "noteIDs": [
+        11232
+      ],
+      "noteKeys": [
+        "KI575Q46"
+      ],
+      "updatedAt": 1798381761618,
+      "writtenAt": 1798381763257
+    },
+    "notes": [
+      {
+        "id": 11229,
+        "key": "2MKIUMZ4",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:S5YYDC3L · 1/1"
+      },
+      {
+        "id": 11231,
+        "key": "QBPUTIK5",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:DL3YNRYV · 1/1"
+      },
+      {
+        "id": 11232,
+        "key": "KI575Q46",
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:4XZZSJ3T · 1/1"
+      }
+    ],
+    "tombstones": []
+  },
+  "oldNotesTrashed": {
+    "LBZ6S6JC": {
+      "id": 11230,
+      "deleted": true
+    }
+  },
+  "entryStatus": {
+    "enabled": true,
+    "state": "synced",
+    "rev": 1798381761618,
+    "label": ""
+  },
+  "liveTitles": [
+    "ZGL 同步数据 · u:3561009:S5YYDC3L · 1/1",
+    "ZGL 同步数据 · u:3561009:DL3YNRYV · 1/1",
+    "ZGL 同步数据 · u:3561009:4XZZSJ3T · 1/1"
+  ]
+}

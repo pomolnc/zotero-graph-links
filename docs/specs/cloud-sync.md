@@ -1,6 +1,6 @@
 # 云端同步规格（调研 · 可行性验证 · 实施计划）
 
-> 状态：**阶段 2 已完成（2026-12-27）· 尚未接入 Zotero（待阶段 3）**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；阶段 2 的生产纯模块在 `modules/sync-format.js`、`modules/sync-merge.js`（单测 `tests/sync-format.test.mjs`、`tests/sync-merge.test.mjs`），原型与真机探针仍在 `scripts/spikes/cloud-sync/`。
+> 状态：**阶段 3 已完成（2026-12-27）· 待阶段 4/5 文档收尾、跨设备实测与加固**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；生产模块在 `modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`（单测 `tests/sync-{format,merge,store,orchestrator,exclusion}.test.mjs` + `tests/helpers/sync-harness.mjs`），已在 `bootstrap.js` 加载并接入设置页/图谱窗口/条目面板；原型与真机探针仍在 `scripts/spikes/cloud-sync/`。
 > 分支：`spike/cloud-sync-feasibility`。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
 
 ## 1. 结论摘要
@@ -111,6 +111,26 @@ relations.json (v2，本地真相)
 
 与 §4.2 的投影字符数差 99,592，来自补进的 `totals/truncated`（真实数据 655 条带这两个字段）；笔记条数、分片分布与最大单片不变。计时口径：解码与 Node 对照仍计在编码段里，合并体检单列。
 
+### 4.5 阶段 3 真机验证（2026-12-27，Zotero 10.0.8，userID 3561009）
+
+为避免把 667 条真实记录全量写进真实文库，真机验证先用 3 条真实条目的最小数据（`build/relations-stage3-backup.json` 备份原文件 → 替换为 3 条 fixture → 验证完恢复并逐字节比对），探针与截图归档 `docs/assets/verification/cloud-sync-phase3/`。
+
+| 场景 | 结果 |
+|---|---|
+| 设置页 | 4 组原有设置 + 新增「云端同步（实验性）」分组正常渲染；未启用时勾选框未选中、「立即同步」禁用、进度/提示隐藏、状态行「未启用。本地已保存 667 条引用记录；开启后会全部上传到你的 Zotero 文库（首次约 667 条），之后只同步改动。」 |
+| 首次全量 | 开启后建专用分类（`Zotero Graph Links · 同步数据（请勿删除）`）并上传 3 条笔记，标题 `ZGL 同步数据 · u:3561009:<key> · 1/1`，状态 `已开启 · 空闲 · 本地 3 条 · 已上传 3 条`，`lastSyncAt` 落盘 |
+| 本地修改 → 自动上传 | `saveForItem` 后立即 `pendingUpload=1`；防抖（1.5s）后自动写入新修订笔记、旧修订进回收站、状态 `rev` 更新为新 `updatedAt`、笔记数保持 3 |
+| 本地删除 → 墓碑 | `removeForItem` 自动写墓碑笔记（`ZGL 同步数据 · 已移除 · u:3561009:DL3YNRYV`），旧条目笔记进回收站，`syncedEntries=2` / `tombstoneEntries=1` |
+| 同步笔记被删 → 补写 | 手动把一条同步笔记移入回收站后 `syncNow()` 返回 `uploaded=1`（`missing-notes`），新修订笔记生成、旧笔记留在回收站 |
+| 模拟另一台设备更新 | 按格式直接往分类写入 `deviceId=zg-remote-probe`、`updatedAt` 更新的笔记；**仅靠 Notifier 拉取排期**（794ms 内）自动合并：本地 `relations` 记录变 2 条（新增远端施引）、`state` 采纳远端 `rev/sha/deviceId`、旧本机笔记退回收站、远端笔记得以保留 |
+| 模拟另一台设备删除 | 写入更新的墓碑笔记，约 877ms 内自动删除本地条目、写 `relations.removed[localKey]`、条目笔记进回收站、`tombstones` 记下远端墓碑 |
+| 设置页开关点击 | 取消勾选 → 偏好 `syncEnabled=false`、`nowBtn` 禁用、同步笔记与分类原样保留；再次勾选 → 复用既有分类与墓碑、增量同步回 `idle`；再取消 → 正常停用 |
+| 图谱窗口徽标 | 工具栏显示药丸徽标「云端同步：已上传 2 / 2 条」，`title` 说明专用分类与设置入口 |
+| 条目面板页脚 | 引用与被引 / 关系图谱两个 section 页脚均显示「云端同步：此条已上传」 |
+| 清理 | 停用后移除本次 3 条 fixture 产生的全部同步笔记（含回收站旧修订）与专用分类、删除状态文件；恢复 `relations.json`（items 667 / papers 27184 / removed 0，与备份逐字节一致）；Zotero 退出后无 `parent.lock`、偏好无 `syncEnabled=true` 残留 |
+
+**验证观察（非缺陷）**：手工构造的远端载荷如果不是本机投影器的规范形状（如 `papers` 缺 `citationCount/url`、`records` 带 `local*`），本机合并后重投影 `sha` 不同于远端 `sha`，会补写一次本机规范修订并退掉旧远端笔记，随后收敛。两台运行同一版本的设备互相上传的都是规范载荷，不会触发这次额外补写。
+
 ## 5. 实施计划（验证通过后的步骤）
 
 ### 阶段 2：纯逻辑模块 + 单测（零 Zotero 依赖）— ✅ 已完成（2026-12-27）
@@ -123,13 +143,20 @@ relations.json (v2，本地真相)
   - `modules/sync-merge.js`（`ZoteroGraphSyncMerge`）：`mergeRemoteEntry` 先按 `(updatedAt, deviceId, sha)` 判胜负；本地胜 `ignore`；远端胜但纯投影与远端载荷逐字符一致时 `noop`（兜住「本地还没记下已同步 sha」的重复写）；否则 `write`：`(type, paperId)`（重复键按出现顺序）对齐保留本地 `local*`、新记录置 `localLevel='missing'` 与默认值、元数据按「远端 papers > 本地记录 > 本地 papers 表 > 默认值」回退、远端记录里的 `local*` 一律不认、未知非本地字段透传、返回 `{ changed, winner, action, entry, papers, stats }`；`applyTombstone` 按同一条规则处理墓碑（更新/同刻墓碑删，旧墓碑忽略，无本地条目忽略）。纯函数，不改入参。
   - 单测：`tests/sync-format.test.mjs` 15 条、`tests/sync-merge.test.mjs` 15 条；删除 `tests/cloud-sync-spike.test.mjs`。`npm test` **340/340**。真实数据复检见 §4.4。
 
-### 阶段 3：存储与编排（接 Zotero）
+### 阶段 3：存储与编排（接 Zotero）— ✅ 已完成（2026-12-27）
 
 - 新增 `modules/sync-store.js`：确保/定位专用分类（创建、重名/被删/在回收站处理）；写修订（事务内新建笔记 + 退旧笔记）；扫描分类笔记（含回收站过滤）并分组；同步状态文件 `<ProfD>/zotero-graph-sync-state.json`（`deviceId`、`userId`、各条目 `noteKeys/rev/sha`、待写队列、最后扫描时间）。
 - 新增 `modules/sync.js`：生命周期（启用时初始化、停用时撤销）、脏标记（由 `relations.js` 在保存/`markMatched`/删除后调用或监听）、防抖写入、`Notifier` 拉取与回声抑制、合并落盘后广播 `zotero-graph:relations-changed`、状态查询（未启用/已同步条数/待上传）。
 - 修改：`bootstrap.js`（加载并 `publish` 新模块——唯一加载点）、`modules/core-registry.js`（`NAMES` 增 `syncFormat/syncMerge/syncStore/sync`）、`prefs.js`（`extensions.zotero-graph.syncEnabled` 默认 `false`；可选 `syncDebounceMs`）、`content/preferences.xhtml|.js`（同步分组：开关、状态、说明「会在文库创建专用分类，请勿删除/编辑」、首次全量进度）、`locale/{zh-CN,en-US}/zotero-graph.ftl`（键集对齐）、`content/graph.js` 与 `modules/item-pane.js`（只读状态行/待同步提示，轻量）、`content/style.css`（状态样式）。
 - 不改：`relations.js` 落盘格式（保持 v2），只在写入成功后通知同步层；`overview.js`/`identity.js` 维持现有 `isRegularItem()` 过滤，另加一条「跳过同步分类」的防御性检查与单测。
 - 验证：`node --check`；`npm test`（格式/合并/存储桩/排除性/回声抑制）；`sh scripts/deploy.sh` + 重启，真机单设备：开开关→首次全量→改一条→自动上传→回收站/清空→停用回退。
+- **实际落地补充**：
+  - `modules/sync-store.js`（`ZoteroGraphSyncStore`）：状态文件 `<ProfD>/zotero-graph-sync-state.json`（`version/deviceId/userID/libraryID/collectionID/collectionKey/entries/tombstones/lastSyncAt/lastScanAt/lastError`；损坏回退默认、串行写盘）；`ensureCollection()` 按 `collectionKey` → 按名字找存活 → 新建，返回 `{collection, created, recreated}`；`scanCollection(colID)` 按 `sha|deviceId|updatedAt|total` 归组修订并 `decodeEntry`，同时归组墓碑、未知格式与校验失败（`corrupt` 带 `noteIDs/noteKeys`）；`createNote/createNotes`（失败回滚已建笔记）、`trashNotes`、`listCollectionNotes`（`DB.columnQueryAsync` 查 `collectionItems`，退回 `reload('childItems')`）。
+  - `modules/sync.js`（`ZoteroGraphSync`）：`init/enable/disable/shutdown` 生命周期；`onLocalChange(localKey, deleted)` 由 `relations.js` 在 `saveForItem`/`markMatched`/`removeForItem` 写盘成功后调用；防抖上传（`syncDebounceMs` 默认 1500ms）；`Notifier` 只响应同步分类内笔记的 `add/modify/trash/delete`（拉取防抖 800ms）；`syncNow()` 串行队列，一轮 = `ensureCollection → scanCollection → _pullScan → _buildPlan → 分批上传（BATCH_SIZE 30，每批落盘+广播+让出主线程）`；回声抑制 = `_applyingRemote` 标记 + `_buildPlan` 用状态里的 `(rev, sha, noteKeys 仍存活)` 判 `same`；合并写 `rel.data` 后一次 `rel.save()` 并广播 `zotero-graph:relations-changed`；`getSyncCollectionID()` 供总览/身份索引排除；`getStatus()/getEntryStatus()` 供 UI；`subscribe()/zotero-graph:sync-status` 通知。
+  - **分类被删/被清空的处理**：`scanCollection` 为空时 `_buildPlan` 把本地仍存在的条目全部重写（`missing-notes`/`new`），`ensureCollection` 若 `collectionKey` 查不到且按名找不到会新建并记 `recreated`；**校验失败笔记不动不删**（`_corruptNoteIDs` 从清理集合中排除，状态里 `warning`/`corruptCount` 提示）；未知格式笔记只计入 `unknownNotes`；**账号更换**（`state.userID !== 当前 userID`）在 `_validateAccount` 抛错并回滚开关。
+  - UI：`content/preferences.xhtml|.js` 增加「云端同步（实验性）」分组（复选框开关不受 XUL `preference` 绑定驱动、脚本调 `sync.enable()/disable()`；「立即同步」调 `syncNow({trigger:'ui'})`；状态行/进度条/提示由 `sync.subscribe(render)` 驱动；脚本从 `Zotero.__zoteroGraph.modules.sync` 取单例）；`content/graph.xhtml|.js` 工具栏加 `#syncBadge` 药丸徽标（未启用隐藏；上传中/合并中/待上传/空闲/出错各有 FTL 文案与 `title` 说明）；`modules/item-pane.js` 两个 section 页脚加 `.zgp-foot-sync` 只读行（`已上传` / `待上传`）；`locale/{zh-CN,en-US}/zotero-graph.ftl` 新增 6 个 `zg-sync-badge-*` 键；`content/style.css` 加 `.zg-sync-badge`。
+  - 修改：`bootstrap.js`（加载并 `publish` 4 个 sync 模块、`shutdown` 先调 `ZoteroGraph.shutdownSync()`）、`modules/core-registry.js`（`NAMES` 增 4 项，不在 `PANEL_REQUIRED`/`WINDOW_REQUIRED`）、`main.js`（`init` 末尾 `initSync()`、新增 `shutdownSync()`）、`prefs.js`（`syncEnabled=false`、`syncDebounceMs=1500`）、`modules/relations.js`（写盘成功后 `_notifySync`）、`modules/overview.js` 与 `modules/identity.js`（`isSyncExcluded` 跳过同步分类笔记）。
+  - 测试：`tests/helpers/sync-harness.mjs`（内存文件系统 + Zotero 桩，vm 加载 5 个同步相关模块）、`tests/sync-store.test.mjs` 7 条、`tests/sync-orchestrator.test.mjs` 11 条、`tests/sync-exclusion.test.mjs` 4 条；`tests/module-registry.test.mjs` 补 4 个哑对象。`npm test` **362/362**。真机验证见 §4.5。
 
 ### 阶段 4：兼容、迁移与文档
 
@@ -161,4 +188,4 @@ relations.json (v2，本地真相)
 3. 群组库条目的关系 v1 暂不同步，是否接受。
 4. 是否需要图谱窗口/条目面板上的同步状态提示，还是只在设置页展示。
 
-> 进展（2026-12-27）：阶段 2 已按方案推进（纯逻辑模块不涉及这些开关）；第 1–3 项按方案执行，第 4 项在阶段 3 动 UI 前敲定，默认先只在设置页展示，图谱窗口/条目面板最多只加一行只读状态。
+> 进展（2026-12-27）：第 1–3 项按方案执行；第 4 项在阶段 3 已按「设置页为主 + 图谱徽标/面板页脚只读一行」落地；阶段 2、阶段 3 已完成（362/362，真机链路见 §4.5），阶段 4 的 API 文档/ADR 与阶段 5 的跨设备/故障注入/性能待做。

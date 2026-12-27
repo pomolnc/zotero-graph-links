@@ -1,0 +1,69 @@
+{
+  "at": "2026-12-27T14:31:30.699Z",
+  "ok": true,
+  "error": null,
+  "items": {
+    "S5YYDC3L": {
+      "id": 21,
+      "title": "4359308 Counterbalance device for laser knife"
+    },
+    "4XZZSJ3T": {
+      "id": 11138,
+      "title": "Data Driven Virtual Fixtures for Improved Shared Control"
+    }
+  },
+  "triggerFound": true,
+  "graphWindow": true,
+  "graphBadge": {
+    "hidden": false,
+    "text": "云端同步：已上传 2 / 2 条",
+    "title": "通过 Zotero 官方同步在专用分类「Zotero Graph Links · 同步数据（请勿删除）」里同步引用记录；请勿删除或手工编辑这些同步笔记。开关与进度见 Zotero 设置 → Zotero Graph Links 的「云端同步」。",
+    "className": "zg-sync-badge"
+  },
+  "graphTitle": "Zotero Graph Links · 全库总览",
+  "pickKey": "4XZZSJ3T",
+  "footSync": [
+    {
+      "text": "云端同步：此条已上传",
+      "visible": true
+    },
+    {
+      "text": "云端同步：此条已上传",
+      "visible": true
+    }
+  ],
+  "sections": [
+    {
+      "pane": "zotero-graph\\@example\\.com-zotero-graph-references",
+      "text": "引用与被引引用 1 · 被引 1引用 1 条 · 被引 1 条重新获取▾本文引用的文献→ 引用（1 条）→1阶段3真机验证引用（临时）Verify Bot · 2024 · Stage 3 Test未收录创建条目↗ 打开▾被引文献← 被引（1 条）←1阶段3远端设备新增施引（临时）Remote Dev · 2025 ·"
+    },
+    {
+      "pane": "zotero-graph\\@example\\.com-zotero-graph-network",
+      "text": "关系图谱引用 1 · 被引 1全图 ↗Data Driven Virtual Fixtures for Improved Shared Control (2018) · 种子文献Virtual Fixture Generation for Task Planning With Complex Geometries (2"
+    }
+  ],
+  "status": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my5xxmkl-hqji0osi",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 279,
+    "collectionKey": "55I6E2NF",
+    "localEntries": 2,
+    "syncedEntries": 2,
+    "tombstoneEntries": 1,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798381864182,
+    "lastScanAt": 1798381864182
+  }
+}

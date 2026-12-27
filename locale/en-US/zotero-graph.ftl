@@ -127,3 +127,12 @@ zg-action-need-selection = Select a node first
 zotero-graph-overview-menu =
     .label = Library overview graph…
     .accesskey = O
+
+# ---- Cloud sync (read-only badge in the graph window toolbar) ----
+# Value messages fetched by content/graph.js via textf; the switch and progress live in Zotero Settings.
+zg-sync-badge-idle = Cloud sync: { $synced } / { $local } uploaded
+zg-sync-badge-pending = Cloud sync: { $pending } pending
+zg-sync-badge-uploading = Cloud sync: uploading { $done } / { $total }
+zg-sync-badge-pulling = Cloud sync: merging remote changes
+zg-sync-badge-error = Cloud sync: error (see Settings)
+zg-sync-badge-title = Syncs citation records through official Zotero sync in the dedicated collection "{ $collection }"; do not edit these sync notes. Switch and progress are in Zotero Settings → Zotero Graph Links → Cloud Sync.

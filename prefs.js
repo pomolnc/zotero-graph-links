@@ -23,3 +23,8 @@ pref("extensions.zotero-graph.layoutFrameBudgetMs", 8);
 // 「显示连线」临时强制显示）。默认 240 对应 Gecko 软件光栅实测的流畅上限：240 条边
 // 以内一帧绘制增量约 1ms，2937 条边会到 ~130ms/帧（见 docs/specs/graph-performance.md §14/§19）
 pref("extensions.zotero-graph.edgeCountThreshold", 240);
+// 云端同步（借道 Zotero 官方数据同步的独立笔记通道）：默认关闭，由设置页手动开启。
+// 开启后会在个人文库建专用分类「Zotero Graph Links · 同步数据（请勿删除）」并写入同步笔记。
+pref("extensions.zotero-graph.syncEnabled", false);
+// 本地写入后延迟多久推送（毫秒）：合并短时间内连续保存，避免一改一连串写修订
+pref("extensions.zotero-graph.syncDebounceMs", 1500);

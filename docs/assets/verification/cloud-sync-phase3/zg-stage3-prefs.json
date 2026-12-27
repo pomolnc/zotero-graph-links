@@ -1,0 +1,112 @@
+{
+  "at": "2026-12-27T14:38:03.594Z",
+  "ok": true,
+  "error": null,
+  "href": "chrome://zotero/content/preferences/preferences.xhtml",
+  "dom": {
+    "zg-sync-group": {
+      "tag": "groupbox",
+      "hidden": false,
+      "text": "云端同步（实验性）启用云端同步立即同步开启后会在你的个人文库创建一个专用分类「Zotero Graph Links · 同步数据（请勿删除）」，把引用/被引记录存成独立笔记，通过你的 Zotero 账号同步到其它设备。请勿删除或手工编辑这些笔记；关闭开关只停止写入，不会删除已有笔记。已开启 · 空闲 · 本地 3 条 · 已上传 3 条\n上次同步：2026-12-27 22:37\n同步分类：Zotero Graph Links · 同步数据（请勿删除）已全部上传。之后每次抓取或删除引用记录，会在约 1.5 秒后自动写入新修订并交给 Zotero 同步。",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 207,
+        "y": 852,
+        "w": 578,
+        "h": 231
+      }
+    },
+    "zg-sync-enabled": {
+      "tag": "html:input",
+      "hidden": false,
+      "text": "",
+      "checked": true,
+      "disabled": false,
+      "rect": {
+        "x": 211,
+        "y": 917,
+        "w": 14,
+        "h": 14
+      }
+    },
+    "zg-sync-now": {
+      "tag": "html:button",
+      "hidden": false,
+      "text": "立即同步",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 312,
+        "y": 910,
+        "w": 76,
+        "h": 28
+      }
+    },
+    "zg-sync-status": {
+      "tag": "html:div",
+      "hidden": false,
+      "text": "已开启 · 空闲 · 本地 3 条 · 已上传 3 条\n上次同步：2026-12-27 22:37\n同步分类：Zotero Graph Links · 同步数据（请勿删除）",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 207,
+        "y": 1005,
+        "w": 578,
+        "h": 56
+      }
+    },
+    "zg-sync-progress-wrap": {
+      "tag": "hbox",
+      "hidden": true,
+      "text": "",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    "zg-sync-progress": {
+      "tag": "html:progress",
+      "hidden": false,
+      "text": "",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    "zg-sync-progress-text": {
+      "tag": "html:span",
+      "hidden": false,
+      "text": "",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    "zg-sync-hint": {
+      "tag": "html:div",
+      "hidden": false,
+      "text": "已全部上传。之后每次抓取或删除引用记录，会在约 1.5 秒后自动写入新修订并交给 Zotero 同步。",
+      "checked": false,
+      "disabled": false,
+      "rect": {
+        "x": 207,
+        "y": 1065,
+        "w": 578,
+        "h": 19
+      }
+    }
+  }
+}

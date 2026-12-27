@@ -41,6 +41,31 @@ var ZoteroGraphOverview = {
     return lib + '-' + key;
   },
 
+  /**
+   * 防御性排除：云端同步专用分类里的条目不是总览的种子。
+   * 同步笔记本来就不是 regular item，正常进不了总览；这里防的是用户误把普通条目拖进
+   * 同步分类、或未来同步对象变化把辅助条目带进总览。拿不到同步模块/分类 id 时照常收录。
+   */
+  isSyncExcluded(item) {
+    try {
+      if (!item || typeof item.getCollections !== 'function') return false;
+      const cols = item.getCollections() || [];
+      if (!cols.length) return false;
+      let sync = null;
+      if (typeof ZoteroGraphSync !== 'undefined' && ZoteroGraphSync) sync = ZoteroGraphSync;
+      else if (typeof Zotero !== 'undefined' && Zotero && Zotero.__zoteroGraph && Zotero.__zoteroGraph.modules) {
+        sync = Zotero.__zoteroGraph.modules.sync || null;
+      }
+      const colID = sync && typeof sync.getSyncCollectionID === 'function'
+        ? sync.getSyncCollectionID()
+        : null;
+      return !!(colID && cols.indexOf(colID) !== -1);
+    }
+    catch (e) {
+      return false;
+    }
+  },
+
   field(item, name) {
     try { return String(item.getField(name) || ''); }
     catch (e) { return ''; }
@@ -263,6 +288,7 @@ var ZoteroGraphOverview = {
     for (const item of items) {
       const key = this.itemKey(item);
       if (!key || byKey.has(key)) continue;
+      if (this.isSyncExcluded(item)) continue;
       const doi = this.field(item, 'DOI');
       const entry = store[key] || null;
       const node = {

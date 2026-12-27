@@ -293,7 +293,7 @@ var ZoteroGraphUI = {
       'overviewDetail', 'overviewDetailLines', 'toastHost',
       'overviewWarn', 'overviewWarnText', 'overviewWarnMore',
       'overviewDetailsToggle', 'coverageFilter',
-      'edgeNotice', 'edgeNoticeText', 'edgeNoticeShow', 'minSimName'];
+      'edgeNotice', 'edgeNoticeText', 'edgeNoticeShow', 'minSimName', 'syncBadge'];
     for (const id of required) {
       if (!document.getElementById(id)) {
         this.reportError('图谱窗口界面不完整，请重新安装插件后再试', '缺少 DOM 节点 #' + id);
@@ -317,6 +317,7 @@ var ZoteroGraphUI = {
       this.updateActionButtons(null);
       this.updateFilterControls();
       this.updateEdgeToggleUi();
+      this.initSyncBadge();
 
       this.bindGraphEvents();
       this.drawPlaceholder();
@@ -389,6 +390,72 @@ var ZoteroGraphUI = {
    * 写底部状态栏。常规状态不再同步到画布中央横幅：同一句话显示两遍既重复，
    * 又挡住节点。横幅只留给错误与非预期告警（setBannerError）。
    */
+  /**
+   * 云端同步只读徽标（工具栏）：未启用时隐藏；启用后显示 已上传/待上传/上传中/合并中/出错。
+   * 只读——开关与进度在 Zotero 设置页；这里只订阅同步模块的状态变化并更新文案。
+   */
+  initSyncBadge() {
+    const badge = document.getElementById('syncBadge');
+    if (!badge) return;
+    let sync = null;
+    try {
+      if (typeof ZoteroGraphSync !== 'undefined' && ZoteroGraphSync) sync = ZoteroGraphSync;
+    }
+    catch (e) { sync = null; }
+    if (!sync || typeof sync.getStatus !== 'function') {
+      badge.hidden = true;
+      return;
+    }
+    this.renderSyncBadge(sync.getStatus());
+    if (typeof sync.subscribe === 'function') {
+      this._syncUnsub = sync.subscribe(status => this.renderSyncBadge(status));
+      window.addEventListener('unload', () => {
+        try { if (this._syncUnsub) this._syncUnsub(); }
+        catch (e) { /* 卸载清理忽略 */ }
+        this._syncUnsub = null;
+      }, { once: true });
+    }
+  },
+
+  renderSyncBadge(status) {
+    const badge = document.getElementById('syncBadge');
+    if (!badge) return;
+    if (!status || !status.enabled) {
+      badge.hidden = true;
+      return;
+    }
+    let text = '';
+    const prog = status.progress || null;
+    if (status.state === 'uploading' && prog && prog.total > 0) {
+      text = this.textf('zg-sync-badge-uploading', { done: prog.done || 0, total: prog.total });
+    }
+    else if (status.state === 'pulling') {
+      text = this.text('zg-sync-badge-pulling');
+    }
+    else if (status.state === 'error') {
+      text = this.text('zg-sync-badge-error');
+    }
+    else if ((status.pendingUpload || 0) + (status.pendingDelete || 0) > 0) {
+      text = this.textf('zg-sync-badge-pending', {
+        pending: (status.pendingUpload || 0) + (status.pendingDelete || 0)
+      });
+    }
+    else {
+      text = this.textf('zg-sync-badge-idle', {
+        synced: status.syncedEntries || 0,
+        local: status.localEntries || 0
+      });
+    }
+    if (!text) text = 'zg-sync-badge';
+    badge.textContent = text;
+    const title = this.textf('zg-sync-badge-title', {
+      collection: status.collectionName || ''
+    });
+    if (title) badge.title = title;
+    if (status.error) badge.title = (title ? title + '\n' : '') + status.error;
+    badge.hidden = false;
+  },
+
   /**
    * 状态栏统一的节点/边摘要：连线被阈值默认隐藏时明说，避免出现
    * 「状态栏报 399 条边、画布上一根线都没有」的自相矛盾。

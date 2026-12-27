@@ -126,3 +126,12 @@ zg-action-need-selection = 请先选择一个节点
 zotero-graph-overview-menu =
     .label = 全库总览图谱…
     .accesskey = O
+
+# ---- 云端同步（图谱窗口工具栏只读徽标）----
+# 值形式消息，由 content/graph.js 用 textf 取用；完整开关/进度在 Zotero 设置页。
+zg-sync-badge-idle = 云端同步：已上传 { $synced } / { $local } 条
+zg-sync-badge-pending = 云端同步：待上传 { $pending } 条
+zg-sync-badge-uploading = 云端同步：上传中 { $done } / { $total } 条
+zg-sync-badge-pulling = 云端同步：正在合并远端改动
+zg-sync-badge-error = 云端同步：出错（在设置里查看）
+zg-sync-badge-title = 通过 Zotero 官方同步在专用分类「{ $collection }」里同步引用记录；请勿删除或手工编辑这些同步笔记。开关与进度见 Zotero 设置 → Zotero Graph Links 的「云端同步」。

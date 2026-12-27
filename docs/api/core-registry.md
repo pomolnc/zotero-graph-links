@@ -20,7 +20,7 @@
 |---|---|---|
 | `SLOT` | `'__zoteroGraph'` | 挂在 `Zotero` 上的键名，带命名空间避免抢注 |
 | `VERSION` | `2` | 槽位结构版本；窗口会检查槽位里有没有 `core.bind` |
-| `NAMES` | 逻辑名 → 全局名 | `cache/identity/relations/similarity/semanticScholar/openalex/layout/itemPane` |
+| `NAMES` | 逻辑名 → 全局名 | `cache/identity/relations/similarity/semanticScholar/openalex/layout/itemPane/syncFormat/syncMerge/syncStore/sync` |
 | `PANEL_REQUIRED` | 6 项 | 面板真正依赖的模块（含 `layout`、`itemPane`） |
 | `WINDOW_REQUIRED` | 6 项 | 窗口真正依赖的模块（含 `semanticScholar`，不含面板专属） |
 

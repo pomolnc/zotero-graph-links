@@ -44,6 +44,8 @@
         </select>
         <!-- 力参数折叠入口；确定性布局下整项隐藏（参数没有物理过程可调） -->
         <button id="forcesToggle" type="button" aria-expanded="false" data-l10n-id="zg-force-toggle"></button>
+        <!-- 云端同步只读徽标：未启用/模块缺失时隐藏；文案由 graph.js 按 FTL 填入 -->
+        <span id="syncBadge" class="zg-sync-badge" hidden="hidden"></span>
         <!-- 连线显隐：边数超过阈值 edgeCountThreshold 时默认不勾（隐藏全部连线），
              否则默认勾上显示全部；手动勾选只重画边层不重排，时间轴/无边时禁用 -->
         <label class="zg-overview-check" for="showEdgesToggle"><input type="checkbox" id="showEdgesToggle"/><span data-l10n-id="zg-show-edges"></span></label>

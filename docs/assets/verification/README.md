@@ -80,6 +80,14 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `cloud-sync-spike/real-machine-bignote.json` | 100,307 字符单条笔记经 Web API `GET /users/3561009/items/<key>` 回读与发送逐字符一致（`exact=true`, `serverVersion=87989`），清理后偏好已恢复 |
 | `cloud-sync-spike/format-report.json` | 真实 relations.json（667 条目 / 39,015 记录）同步投影体检：695 条笔记（639 单分片 + 28 两分片）、最大单片 HTML 100,312 字符、往返 667/667、与 node:crypto/Buffer 逐条一致、合并判定 9 场景全过 |
 | `cloud-sync-phase2/format-report.json` | 阶段 2 生产模块（`modules/sync-format.js` + `modules/sync-merge.js`，vm 裸上下文零宿主）真实数据复检：投影 695 条笔记（17,438,104 JSON 字符，含补上的 `totals/truncated`）、往返 667/667、无 `local*` 漏进载荷、自回声 667/667 零改写、模拟远端更新 667/667（保留本地匹配字段 38,352 个、新记录置 missing、重投影逐字符一致）、墓碑新删旧忽略各 667/667 |
+| `cloud-sync-phase3/stage3-prefs-disabled.png` | 阶段 3 真机（Zotero 10.0.8）：设置页「云端同步（实验性）」分组未启用态——勾选框未选中、「立即同步」禁用、进度/提示隐藏、状态行「未启用。本地已保存 667 条引用记录…」 |
+| `cloud-sync-phase3/stage3-prefs-enabled.png` | 阶段 3 真机：开启后状态「已开启 · 空闲 · 本地 3 条 · 已上传 3 条」、上次同步时间、同步分类名、「立即同步」可用与提示行（3 条最小数据验证，避免全量写入真实文库） |
+| `cloud-sync-phase3/stage3-graph-badge.png` | 阶段 3 真机：图谱窗口工具栏药丸徽标「云端同步：已上传 2 / 2 条」（远端拉取与本地删除各发生一次后的中间态），`title` 带专用分类与设置入口说明 |
+| `cloud-sync-phase3/stage3-item-pane.png` | 阶段 3 真机：条目面板「引用与被引」section 页脚只读行「云端同步：此条已上传」，列表为远端合并进来的 2 条记录 |
+| `cloud-sync-phase3/zg-stage3-{status,prefs}.json` | 阶段 3 真机：模块加载（`syncFormat/syncMerge/syncStore/sync`）、偏好默认 `syncEnabled=false`/`syncDebounceMs=1500`、667 条本地记录、设置页控件 id/文本/禁用/隐藏初值 |
+| `cloud-sync-phase3/zg-stage3-{enable,modify,delete,recover}.json` | 阶段 3 真机：首次全量 3 条笔记；`saveForItem` 后 `pendingUpload=1` 防抖上传新修订并退旧笔记；`removeForItem` 写墓碑并退旧笔记；同步笔记进回收站后 `syncNow()` 按 `missing-notes` 补写（`uploaded=1`） |
+| `cloud-sync-phase3/zg-stage3-{pull,rtomb,notes-diag,echo-diag}.json` | 阶段 3 真机：模拟远端设备写入更新笔记后 `Notifier` 拉取 794ms 内合并（本地 2 条记录、状态采纳远端 rev/sha/deviceId、旧笔记退回收站）；模拟远端墓碑 877ms 内删本地条目并写 `removed`；全部同步笔记修订流转诊断（含非规范载荷触发的一次补写收敛） |
+| `cloud-sync-phase3/zg-stage3-{toggle,ui,cleanup}.json` | 阶段 3 真机：设置页复选框点击「停用→再启用→停用」（停用不删笔记、再启用复用分类与墓碑）；图谱徽标与面板页脚 DOM 文本；清理后剩余同步笔记 0 / 分类 0 / 状态文件已删；真实 `relations.json` 已恢复（items 667 / papers 27184 / removed 0） |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 

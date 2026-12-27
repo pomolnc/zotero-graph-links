@@ -108,6 +108,7 @@ var ZoteroGraphItemPane = {
 .zgp-foot { color: var(--fill-secondary, #6f695d); font-size: 12px; margin-top: 6px; line-height: 1.55; }
 .zgp-foot-status { display: block; }
 .zgp-foot-trunc { display: block; margin-top: 3px; }
+.zgp-foot-sync { display: block; margin-top: 3px; }
 .zgp-foot-trunc .zgp-linkbtn { margin-left: 4px; }
 .zgp-legend { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
   border-top: 1px solid var(--fill-quinary, #8883);
@@ -426,7 +427,33 @@ var ZoteroGraphItemPane = {
       row.appendChild(link);
       foot.appendChild(row);
     }
+    const syncNote = this.syncFootnote(ctx && ctx.item);
+    if (syncNote) foot.appendChild(this.el(doc, 'div', { class: 'zgp-foot-sync' }, syncNote));
     body.appendChild(foot);
+  },
+
+  /**
+   * 云端同步的只读页脚提示（未启用/模块缺失/群组库时返回空串，不占一行）。
+   * 只查同步状态快照，不触发任何同步动作；开关与进度在 Zotero 设置页。
+   */
+  syncFootnote(item) {
+    try {
+      if (typeof ZoteroGraphSync === 'undefined' || !ZoteroGraphSync
+        || typeof ZoteroGraphSync.getEntryStatus !== 'function') return '';
+      if (typeof ZoteroGraphRelations === 'undefined' || !ZoteroGraphRelations
+        || typeof ZoteroGraphRelations.itemKey !== 'function') return '';
+      const localKey = ZoteroGraphRelations.itemKey(item);
+      if (!localKey) return '';
+      const st = ZoteroGraphSync.getEntryStatus(localKey);
+      if (!st || !st.enabled) return '';
+      if (st.state === 'synced') return '云端同步：此条已上传';
+      if (st.state === 'pending') return '云端同步：此条待上传（改动会自动写入同步笔记）';
+      if (st.state === 'none') return '';
+      return '';
+    }
+    catch (e) {
+      return '';
+    }
   },
 
   /** 打开 Zotero 设置里的某个面板（插件面板 id 见 PREF_PANE_ID）；API 缺失时静默返回 false */
@@ -957,8 +984,11 @@ var ZoteroGraphItemPane = {
       Zotero.debug('Zotero Graph ItemPane: paintMiniGraph failed: ' + e);
     });
 
-    body.appendChild(this.el(doc, 'div', { class: 'zgp-foot' },
-      '更新于 ' + this.fmtTime(entry.updatedAt) + ' · 与独立图谱窗口同一份数据来源'));
+    const netFoot = this.el(doc, 'div', { class: 'zgp-foot' },
+      '更新于 ' + this.fmtTime(entry.updatedAt) + ' · 与独立图谱窗口同一份数据来源');
+    const netSync = this.syncFootnote(item);
+    if (netSync) netFoot.appendChild(this.el(doc, 'div', { class: 'zgp-foot-sync' }, netSync));
+    body.appendChild(netFoot);
   },
 
   /** 空态下的「重新读取本地数据」：强制重读磁盘，不联网 */

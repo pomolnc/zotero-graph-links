@@ -17,6 +17,39 @@ var ZoteroGraph = {
     this.rootURI = rootURI;
     this.chromeRegistered = !!chromeRegistered;
     this.preloadRelations();
+    this.initSync();
+  },
+
+  /**
+   * 云端同步启动：偏好 syncEnabled 为 false 时只加载状态（不建分类、不写笔记）；
+   * 为 true 时注册 Notifier 并在后台跑一轮增量/全量同步。失败只写日志与同步状态，
+   * 不影响插件其它功能（同步模块缺失也不该拖垮主窗）。
+   */
+  initSync() {
+    try {
+      if (typeof ZoteroGraphSync === 'undefined' || !ZoteroGraphSync) return;
+      ZoteroGraphSync.init({ autoStart: true })
+        .then(status => {
+          this.log('sync init done, enabled=' + !!(status && status.enabled)
+            + ', state=' + (status && status.state));
+        })
+        .catch(e => this.log('sync init failed: ' + e));
+    }
+    catch (e) {
+      this.log('sync init skipped: ' + e);
+    }
+  },
+
+  shutdownSync() {
+    try {
+      if (typeof ZoteroGraphSync !== 'undefined' && ZoteroGraphSync
+        && typeof ZoteroGraphSync.shutdown === 'function') {
+        ZoteroGraphSync.shutdown();
+      }
+    }
+    catch (e) {
+      this.log('sync shutdown skipped: ' + e);
+    }
   },
 
   /**

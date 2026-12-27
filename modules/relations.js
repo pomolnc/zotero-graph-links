@@ -456,6 +456,7 @@ var ZoteroGraphRelations = {
     if (this.data.removed && this.data.removed[key]) delete this.data.removed[key];
 
     const written = await this.save();
+    if (written) this._notifySync(key, false);
     // 合并后本实例内存里可能是别处写的同 key 更新版本，以那份为准（数据一致）
     const stored = written ? (this.data.items[key] || entry) : entry;
     const persisted = written ? await this._verify(key) : false;
@@ -494,6 +495,7 @@ var ZoteroGraphRelations = {
     entry.updatedAt = Math.max(Date.now(), (entry.updatedAt || 0) + 1);
     const written = await this.save();
     if (!written) return false;
+    this._notifySync(key, false);
     return this._verify(key);
   },
 
@@ -507,7 +509,8 @@ var ZoteroGraphRelations = {
     delete this.data.items[key];
     if (!this.data.removed) this.data.removed = {};
     this.data.removed[key] = Math.max(Date.now(), prev + 1);
-    await this.save();
+    const written = await this.save();
+    if (written) this._notifySync(key, true);
     return existed;
   },
 
@@ -640,6 +643,17 @@ var ZoteroGraphRelations = {
       this.lastError = String((e && e.message) || e);
       return false;
     }
+  },
+
+  /** 写入成功后通知同步层（未启用/未加载时静默）：只报本地键，具体投影/去重由同步层做 */
+  _notifySync(key, deleted) {
+    try {
+      if (typeof ZoteroGraphSync !== 'undefined' && ZoteroGraphSync
+        && typeof ZoteroGraphSync.onLocalChange === 'function') {
+        ZoteroGraphSync.onLocalChange(key, !!deleted);
+      }
+    }
+    catch (e) { /* 同步通知失败不影响已完成的本地写入 */ }
   },
 
   _notify() {

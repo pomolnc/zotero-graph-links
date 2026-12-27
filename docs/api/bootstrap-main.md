@@ -8,7 +8,7 @@ Zotero 生命周期入口，无导出对象，只有约定的全局函数。
 |---|---|---|
 | `install(data, reason)` | 安装 | 空实现（无需迁移） |
 | `startup({id, version, rootURI}, reason)` | 启用 | 注册设置面板 → `registerChrome` → 预加载 `modules/*` → 加载 `main.js` → `ZoteroGraph.init` → `addToAllWindows` → `registerItemPanes` |
-| `shutdown(data, reason)` | 禁用/卸载 | `unregisterItemPanes` → `removeFromAllWindows` → 关闭所有 `zotero-graph-window` → `chromeHandle.destruct()` |
+| `shutdown(data, reason)` | 禁用/卸载 | `ZoteroGraph.shutdownSync()`（退订同步观察者）→ `unregisterItemPanes` → `removeFromAllWindows` → 关闭所有 `zotero-graph-window` → `chromeHandle.destruct()` |
 | `uninstall(data, reason)` | 卸载 | 删除 `extensions.zotero-graph.` 偏好分支 |
 | `onMainWindowLoad({window})` | 新主窗 | `ZoteroGraph.addToWindow(window)` |
 | `onMainWindowUnload({window})` | 主窗关闭 | `ZoteroGraph.removeFromWindow(window)` |
@@ -17,7 +17,7 @@ Zotero 生命周期入口，无导出对象，只有约定的全局函数。
 关键约束：
 
 - `registerChrome(manifestURI, [['content','zotero-graph', rootURI + 'content/', 'contentaccessible=yes']])` —— 第 3 项是 **provider 根**，所以 `chrome://zotero-graph/content/graph.xhtml` 映射到 `rootURI + 'content/graph.xhtml'`。传 `rootURI` 会导致弹窗打不开。
-- 预加载列表必须覆盖条目面板用到的模块（`cache/identity/relations/openalex/similarity/item-pane`）；漏一个 → 主窗口里 `ZoteroGraphXxx is not defined`。
+- 预加载列表必须覆盖条目面板与同步用到的模块（`cache/identity/relations/openalex/similarity/item-pane/sync-format/sync-merge/sync-store/sync`）；漏一个 → 主窗口里 `ZoteroGraphXxx is not defined`。
 - 每个步骤独立 `try/catch`，任何一步失败只记日志、不中断后续（否则一个面板注册失败会连带菜单消失）。
 
 ## `main.js` — `ZoteroGraph`
@@ -36,6 +36,7 @@ Zotero 生命周期入口，无导出对象，只有约定的全局函数。
 | `registerItemPanes()` | 注册 `zotero-graph-references`、`zotero-graph-network` 两个 section，`onRender` 调 `ZoteroGraphItemPane.mountReferences/mountNetwork` |
 | `unregisterItemPanes()` | 逐个 `unregisterSection`，清 `_paneKeys` |
 | `openGraph(window, {items, autoBuild})` | 优先 `openDialog('chrome://zotero-graph/content/graph.xhtml', ..., args)`；chrome 失败回退文件 URL；`args` 含 `itemIDs`、`autoBuild`、`scriptRoot=rootURI` |
+| `initSync()` / `shutdownSync()` | `init` 末尾调用 `ZoteroGraphSync.init({autoStart:true})`（默认关闭，只读偏好并在开启时启动）；`shutdown` 时退订观察者与定时器 |
 
 两个入口的差异（必须保留）：
 

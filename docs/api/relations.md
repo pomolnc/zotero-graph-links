@@ -68,6 +68,8 @@
 | `lastError` | 最近一次写盘/校验失败的原因，成功后置 `null` |
 | `findByPaperId(paperId)` | 跨条目反查：哪些条目存过这篇文献 |
 
+`saveForItem`、`markMatched`、`removeForItem` 在 `save()` 写盘成功后还会调 `_notifySync(key, deleted)`：若 `ZoteroGraphSync` 已加载则转给 `onLocalChange(key, deleted)` 排期上传同步修订/墓碑；未加载或同步关闭时静默跳过，不影响原有落盘语义。
+
 `saveForItem` 返回值上的 `persisted` 是**不可枚举**属性（不会写进 JSON）：写完回读文件确认该 key 真的在盘上才为 `true`。界面据此决定显示"已保存到本地"还是"写入本地存储失败，重启后会丢失"。
 
 ### 典型使用示例

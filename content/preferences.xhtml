@@ -81,4 +81,24 @@
     </hbox>
     <description>默认 300；数据源返回的条数超出时，条目面板会提示截断了多少条。</description>
   </groupbox>
+
+  <!-- 云端同步：默认关闭；开启后借道 Zotero 官方数据同步，在个人文库建专用分类存同步笔记。
+       控件不直接绑定 preference（需要先校验账号/建分类再落开关），由 content/preferences.js 驱动。 -->
+  <groupbox id="zg-sync-group" aria-label="云端同步">
+    <label><html:h2>云端同步（实验性）</html:h2></label>
+    <hbox align="center">
+      <html:input id="zg-sync-enabled" type="checkbox"/>
+      <html:label for="zg-sync-enabled" style="font-weight: 600;">启用云端同步</html:label>
+      <html:button id="zg-sync-now" type="button" disabled="disabled">立即同步</html:button>
+    </hbox>
+    <description>开启后会在你的个人文库创建一个专用分类「Zotero Graph Links · 同步数据（请勿删除）」，把引用/被引记录存成独立笔记，通过你的 Zotero 账号同步到其它设备。请勿删除或手工编辑这些笔记；关闭开关只停止写入，不会删除已有笔记。</description>
+    <html:div id="zg-sync-status" role="status" aria-live="polite"
+               style="margin-top: 6px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; color: var(--fill-secondary, #6f695d);">正在读取同步状态…</html:div>
+    <hbox id="zg-sync-progress-wrap" align="center" hidden="hidden" style="margin-top: 4px;">
+      <html:progress id="zg-sync-progress" max="1" value="0" style="width: 260px;"></html:progress>
+      <html:span id="zg-sync-progress-text" style="margin-left: 8px; font-size: 12px; color: var(--fill-secondary, #6f695d);"></html:span>
+    </hbox>
+    <html:div id="zg-sync-hint" hidden="hidden"
+               style="margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--fill-secondary, #6f695d);"></html:div>
+  </groupbox>
 </vbox>

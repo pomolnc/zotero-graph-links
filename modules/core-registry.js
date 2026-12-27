@@ -35,7 +35,13 @@ var ZoteroGraphCore = {
     // 全库/全分类总览构图（只读记录 + 活索引）。**不进 WINDOW_REQUIRED**：
     // 它只服务总览口径，缺了不该把整窗打不开（种子视图一行代码都不该被牵连）
     overview: 'ZoteroGraphOverview',
-    itemPane: 'ZoteroGraphItemPane'
+    itemPane: 'ZoteroGraphItemPane',
+    // 云端同步（阶段 2/3）：格式编解码、远端合并、Zotero 存储、编排。
+    // 都不进 WINDOW_REQUIRED / PANEL_REQUIRED：缺了同步只是没有同步功能，不能拖垮窗口与面板
+    syncFormat: 'ZoteroGraphSyncFormat',
+    syncMerge: 'ZoteroGraphSyncMerge',
+    syncStore: 'ZoteroGraphSyncStore',
+    sync: 'ZoteroGraphSync'
   },
 
   /** 面板（插件作用域）真正依赖的模块；缺了就不是"少个功能"，而是画不出来。 */

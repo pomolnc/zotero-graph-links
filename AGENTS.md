@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 340/340） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 362/362） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -47,7 +47,7 @@
 | `content/graph-boot.js` | 窗口启动器：取 `Zotero.__zoteroGraph` → `bind(window)` → 加载 `content/graph.js` | 模块加载与绑定 |
 | `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、边数阈值默认显隐连线（`edgeCountThreshold`，可手动切换）、总览焦点邻边、导出、主题 | 数据抓取细节 |
 | `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
-| `content/preferences.xhtml\|.js` | 设置面板 | — |
+| `content/preferences.xhtml\|.js` | 设置面板（其余项走 XUL `preference` 绑定；「云端同步」分组由脚本驱动开关/立即同步/状态/进度） | — |
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
 | `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
 | `modules/similarity.js` | `ZoteroGraphSimilarity`：IDF 加权 Jaccard、倒排索引构图、最短路径 | 网络 IO |
@@ -59,8 +59,10 @@
 | `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目（`paperFromRecord` / `importPaper`，含 silent 静默创建与查重） | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取、记录收录状态更新（`markMatched`） | 网络 IO |
-| `modules/sync-format.js` | `ZoteroGraphSyncFormat`：云端同步笔记格式（`zgl-sync/1`）、可移植键、纯 JS utf8/base64/sha256、`projectEntry`/`encodeEntry`/`encodeTombstone`/`parseNote`/`decodeEntry`/`mergeDecision`；零 DOM 零 Zotero（阶段 2 已实现，**阶段 3 才接入 bootstrap**，现在插件不加载它） | 网络 IO、落盘、合并改写 |
-| `modules/sync-merge.js` | `ZoteroGraphSyncMerge`：远端载荷合入本地（`mergeRemoteEntry` 保留本地 `local*`、新记录置 `missing`、元数据回退、回声/内容一致 `noop`；`applyTombstone` 新删旧忽略）；依赖 `ZoteroGraphSyncFormat` 的 `mergeDecision`，零 DOM 零 Zotero（阶段 2 已实现，阶段 3 接入 bootstrap） | 写盘、广播、Zotero API |
+| `modules/sync-format.js` | `ZoteroGraphSyncFormat`：云端同步笔记格式（`zgl-sync/1`）、可移植键、纯 JS utf8/base64/sha256、`projectEntry`/`encodeEntry`/`encodeTombstone`/`parseNote`/`decodeEntry`/`mergeDecision`；零 DOM 零 Zotero；阶段 3 起由 bootstrap 加载 | 网络 IO、落盘、合并改写 |
+| `modules/sync-merge.js` | `ZoteroGraphSyncMerge`：远端载荷合入本地（`mergeRemoteEntry` 保留本地 `local*`、新记录置 `missing`、元数据回退、回声/内容一致 `noop`；`applyTombstone` 新删旧忽略）；依赖 `ZoteroGraphSyncFormat` 的 `mergeDecision`，零 DOM 零 Zotero；阶段 3 起由 bootstrap 加载 | 写盘、广播、Zotero API |
+| `modules/sync-store.js` | `ZoteroGraphSyncStore`：同步状态文件 `<ProfD>/zotero-graph-sync-state.json` 读写；专用分类确保/重建（`ensureCollection`）；同步笔记创建/回收（`createNote/createNotes/trashNotes`）与分类扫描分组（`scanCollection`：条目修订/墓碑/未知/校验失败）；`listCollectionNotes` | 合并判定、节流编排、UI |
+| `modules/sync.js` | `ZoteroGraphSync`：云端同步编排——`init/enable/disable/shutdown`、防抖上传（`relations.js` 写盘后 `onLocalChange`）、`Notifier` 拉取（800ms 防抖）、`syncNow()`（扫描→`_pullScan`→`_buildPlan`→每批 30 条写修订/墓碑）、回声抑制、状态查询 `getStatus/getEntryStatus/getSyncCollectionID`、`subscribe` 广播 | 笔记格式细节、合并字段规则、渲染 |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
 | `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染；未收录行可一键「创建条目」并原地更新为库内 | 抓取决策 |
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
@@ -88,6 +90,9 @@
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
 | `tests/sync-format.test.mjs` | 云端同步格式（`modules/sync-format.js`，vm 裸上下文）：sha256/base64/UTF-8 与 node:crypto/Buffer 一致、可移植键 `makeKey/parseKey/toLocalKey`、`projectEntry` 剥 `local*` 与记录元数据（紧凑/展开两种入参投影一致、`totals/truncated` 可选、无 paperId 记录元数据内联）、分片边界与乱序拼装、篡改/缺片/重复/混键/截断/未知版本/坏结构检测、写入前 key/deviceId/版本/updatedAt/250k 上限校验、未知 kind 不误判、墓碑与合并判定对称收敛 | — |
 | `tests/sync-merge.test.mjs` | 云端同步合并（`modules/sync-merge.js` + `sync-format`，vm 裸上下文）：无本地条目物化（`missing` 默认值 + 远端元数据）、远端更新保留本地 `local*`、旧远端忽略、同刻 deviceId 决胜与同修订判 local、内容一致 `noop`、`(type, paperId)` 对齐与重复键、旧记录缺字段默认、元数据回退链（远端 papers > 本地记录 > 本地 papers 表 > 默认）、远端 `local*` 防注入、未知字段透传、入参不变、二次合并幂等且重投影逐字符还原远端载荷、双端收敛、墓碑新删旧忽略、坏解码入参拒绝、缺依赖报错 | — |
+| `tests/sync-store.test.mjs` | 云端同步存储（`modules/sync-store.js` + `tests/helpers/sync-harness.mjs` 内存桩）：`deviceId` 持久化、状态文件损坏回退默认、`ensureCollection` 首次创建/按 key 复用/被删后重建/按名字复用、`scanCollection` 修订与分片归组/未知与校验失败/回收站过滤、墓碑归组、状态文件写入 | — |
+| `tests/sync-orchestrator.test.mjs` | 云端同步编排（`modules/sync.js` + 内存桩）：首次全量上传、自回声判 `noop` 不再写、远端更新合并（保留 `local*`、新记录 `missing`、退旧修订）、本地修改上传与删除墓碑、远端墓碑删本地/旧墓碑忽略、同步笔记被删后补写、校验失败笔记不覆盖不删除并记 warning、群组库条目不参与、停用、账号更换拒绝、Notifier 事件过滤与防抖拉取、防抖自动推送 | — |
+| `tests/sync-exclusion.test.mjs` | 同步分类排除与设置页守护：`overview` 与 `identity` 跳过同步分类笔记（无同步模块时不误伤）、`prefs.js` 默认 `syncEnabled=false`、设置页控件 id 齐全且开关不带 `preference` 绑定、脚本存在 `sync.enable()/disable()/syncNow(` 与 `Zotero.__zoteroGraph` 取单例 | — |
 | `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |

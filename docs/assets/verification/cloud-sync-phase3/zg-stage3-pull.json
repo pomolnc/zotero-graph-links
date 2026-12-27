@@ -1,0 +1,156 @@
+{
+  "at": "2026-12-27T14:30:58.198Z",
+  "ok": true,
+  "error": null,
+  "localBefore": {
+    "updatedAt": 1798381761618,
+    "recordCount": 1,
+    "records": [
+      {
+        "paperId": "W9900000001",
+        "title": "阶段3真机验证引用（临时）",
+        "year": 2024,
+        "doi": "10.0000/stage3.verify",
+        "authors": [
+          "Verify Bot"
+        ],
+        "venue": "Stage 3 Test"
+      }
+    ]
+  },
+  "stateBefore": {
+    "rev": 1798381761618,
+    "sha": "cb444524d9b8b09c0e82ebe1298ad2fd5a194670a7516ffa510c5681f3ab3328",
+    "deviceId": "zg-my5xxmkl-hqji0osi",
+    "total": 1,
+    "noteIDs": [
+      11232
+    ],
+    "noteKeys": [
+      "KI575Q46"
+    ],
+    "updatedAt": 1798381761618,
+    "writtenAt": 1798381763257
+  },
+  "encoded": {
+    "total": 1,
+    "sha": "3cd6fb916204295e763515a07f2cbc23bec36e1d329d94440f083625501d83f4",
+    "notes": 1
+  },
+  "remoteNote": [
+    {
+      "id": 11235,
+      "key": "EYAFLKZF"
+    }
+  ],
+  "elapsedMs": 794,
+  "localAfter": {
+    "updatedAt": 1798381766618,
+    "recordCount": 2,
+    "records": [
+      {
+        "type": "reference",
+        "relation": "cites",
+        "direction": "out",
+        "label": "本文引用",
+        "paperId": "W9900000001",
+        "title": "阶段3真机验证引用（临时）",
+        "year": 2024,
+        "authors": [
+          "Verify Bot"
+        ],
+        "venue": "Stage 3 Test",
+        "doi": "10.0000/stage3.verify",
+        "citationCount": 0,
+        "url": "",
+        "localLevel": "missing",
+        "localItemID": null,
+        "localLibraryID": null,
+        "localConflicts": 0,
+        "localReason": ""
+      },
+      {
+        "type": "citation",
+        "relation": "citedBy",
+        "direction": "in",
+        "label": "引用本文",
+        "paperId": "W9900000002",
+        "title": "阶段3远端设备新增施引（临时）",
+        "year": 2025,
+        "authors": [
+          "Remote Dev"
+        ],
+        "venue": "Remote Test",
+        "doi": "10.0000/stage3.remote",
+        "citationCount": 0,
+        "url": "",
+        "localLevel": "missing",
+        "localItemID": null,
+        "localLibraryID": null,
+        "localConflicts": 0,
+        "localReason": ""
+      }
+    ]
+  },
+  "afterStatus": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my5xxmkl-hqji0osi",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 279,
+    "collectionKey": "55I6E2NF",
+    "localEntries": 2,
+    "syncedEntries": 2,
+    "tombstoneEntries": 1,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798381831496,
+    "lastScanAt": 1798381831496
+  },
+  "stateAfter": {
+    "rev": 1798381766618,
+    "sha": "3cd6fb916204295e763515a07f2cbc23bec36e1d329d94440f083625501d83f4",
+    "deviceId": "zg-remote-probe",
+    "total": 1,
+    "noteIDs": [
+      11235
+    ],
+    "noteKeys": [
+      "EYAFLKZF"
+    ],
+    "updatedAt": 1798381766618,
+    "writtenAt": 1798381859078
+  },
+  "liveNotes": [
+    {
+      "id": 11233,
+      "key": "BHXAW4F9",
+      "title": "ZGL 同步数据 · 已移除 · u:3561009:DL3YNRYV"
+    },
+    {
+      "id": 11234,
+      "key": "82LNYZNL",
+      "title": "ZGL 同步数据 · u:3561009:S5YYDC3L · 1/1"
+    },
+    {
+      "id": 11235,
+      "key": "EYAFLKZF",
+      "title": "ZGL 同步数据 · u:3561009:4XZZSJ3T · 1/1"
+    }
+  ],
+  "oldNotesTrashed": {
+    "KI575Q46": {
+      "id": 11232,
+      "deleted": true
+    }
+  }
+}

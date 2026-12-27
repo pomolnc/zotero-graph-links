@@ -84,7 +84,13 @@ function startup({ id, version, rootURI }, reason) {
     // 全库/全分类总览构图：只读已保存的引用记录 + 活索引，不联网。
     // 依赖 similarity 的倒排/IDF，必须排在其后
     'modules/overview.js',
-    'modules/item-pane.js'
+    'modules/item-pane.js',
+    // 云端同步：格式/合并（纯逻辑）必须排在存储与编排之前；
+    // 编排层运行期还会用到 relations（onLocalChange 回调），所以放在 relations 之后
+    'modules/sync-format.js',
+    'modules/sync-merge.js',
+    'modules/sync-store.js',
+    'modules/sync.js'
   ];
   for (const modulePath of modules) {
     try {
@@ -115,7 +121,11 @@ function startup({ id, version, rootURI }, reason) {
         force: typeof ZoteroGraphForce !== 'undefined' ? ZoteroGraphForce : null,
         layoutModes: typeof ZoteroGraphLayoutModes !== 'undefined' ? ZoteroGraphLayoutModes : null,
         overview: typeof ZoteroGraphOverview !== 'undefined' ? ZoteroGraphOverview : null,
-        itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null
+        itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null,
+        syncFormat: typeof ZoteroGraphSyncFormat !== 'undefined' ? ZoteroGraphSyncFormat : null,
+        syncMerge: typeof ZoteroGraphSyncMerge !== 'undefined' ? ZoteroGraphSyncMerge : null,
+        syncStore: typeof ZoteroGraphSyncStore !== 'undefined' ? ZoteroGraphSyncStore : null,
+        sync: typeof ZoteroGraphSync !== 'undefined' ? ZoteroGraphSync : null
       });
       log('core registry published, modules=' + Object.keys(slot.modules).length
         + (slot.missing.length ? ', missing=' + slot.missing.join(',') : ''));
@@ -171,6 +181,14 @@ function onMainWindowUnload({ window }) {
 }
 
 function shutdown(data, reason) {
+  try {
+    if (typeof ZoteroGraph !== 'undefined' && typeof ZoteroGraph.shutdownSync === 'function') {
+      ZoteroGraph.shutdownSync();
+    }
+  }
+  catch (e) {
+    log('sync shutdown failed: ' + e);
+  }
   try {
     if (typeof ZoteroGraph !== 'undefined') ZoteroGraph.unregisterItemPanes();
   }

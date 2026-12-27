@@ -202,6 +202,27 @@ var ZoteroGraphIdentity = {
     return result;
   },
 
+  /** 云端同步专用分类里的条目不算库内匹配目标（防误拖入的普通条目被索引当匹配候选） */
+  isSyncExcluded(item) {
+    try {
+      if (!item || typeof item.getCollections !== 'function') return false;
+      const cols = item.getCollections() || [];
+      if (!cols.length) return false;
+      let sync = null;
+      if (typeof ZoteroGraphSync !== 'undefined' && ZoteroGraphSync) sync = ZoteroGraphSync;
+      else if (typeof Zotero !== 'undefined' && Zotero && Zotero.__zoteroGraph && Zotero.__zoteroGraph.modules) {
+        sync = Zotero.__zoteroGraph.modules.sync || null;
+      }
+      const colID = sync && typeof sync.getSyncCollectionID === 'function'
+        ? sync.getSyncCollectionID()
+        : null;
+      return !!(colID && cols.indexOf(colID) !== -1);
+    }
+    catch (e) {
+      return false;
+    }
+  },
+
   async buildIndex(libraryIDs) {
     const index = {
       byDOI: new Map(),
@@ -263,6 +284,7 @@ var ZoteroGraphIdentity = {
     for (const item of items) {
       if (!item || typeof item.isRegularItem !== 'function' || !item.isRegularItem()) continue;
       if (libraryIDs && !libraryIDs.includes(item.libraryID)) continue;
+      if (this.isSyncExcluded(item)) continue;
 
       const doi = this.normalizeDOI(item.getField('DOI'));
       if (doi) this._put(index, 'byDOI', doi, item);

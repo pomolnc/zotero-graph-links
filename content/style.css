@@ -546,6 +546,25 @@ button:focus-visible, input[type="range"]:focus-visible {
   font-size: var(--zg-fs-sm);
 }
 
+/* 工具栏里的云端同步只读徽标：药丸形、次要色，仅作提示，不抢主操作 */
+.zg-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  padding: 2px 8px;
+  border: 1px solid var(--zg-border);
+  border-radius: var(--zg-radius-pill);
+  background: var(--zg-surface);
+  color: var(--zg-fg-muted);
+  font-size: var(--zg-fs-xs);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+.zg-sync-badge[hidden] { display: none; }
+
 /* ---------- 图的图元 ---------- */
 
 .zg-edge { stroke: var(--zg-edge); stroke-width: 1.4; opacity: 0.72; vector-effect: non-scaling-stroke; }
