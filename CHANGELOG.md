@@ -4,6 +4,14 @@
 
 ## [Unreleased] - 2026-12-16
 
+### 新增（2026-12-27）：云端同步阶段 2——纯逻辑模块与合并（分支 `spike/cloud-sync-feasibility`，未接入插件）
+
+- **`modules/sync-format.js`（`ZoteroGraphSyncFormat`，零 DOM 零 Zotero）**：从 `scripts/spikes/cloud-sync/proto.js` 提升为生产模块——`zgl-sync/1` 笔记格式（首行 `div[data-zgl-*]` + `<pre>` base64，墓碑单 div）、可移植键 `makeKey/parseKey/toLocalKey/isValidKey/isValidDeviceId`、纯 JS utf8/base64/sha256、`projectEntry`（剥 `local*` 与记录内文献元数据，papers 只带被引用元数据；紧凑/展开两种入参投影一致；补上原型漏掉的 `totals/truncated` 可选透传）、`encodeEntry/encodeTombstone/parseNote/decodeEntry`（写入前校验 key/deviceId/载荷版本/updatedAt 与 250,000 字符上限；解码校验载荷版本与结构，未知 kind 返回 `null`）、`mergeDecision`。
+- **`modules/sync-merge.js`（`ZoteroGraphSyncMerge`，纯函数）**：`mergeRemoteEntry(localEntry, remoteDecoded, localPapers, opts)` 先按 `(updatedAt, deviceId, sha)` 判胜负（本地胜 `ignore`；远端胜但纯投影与远端载荷逐字符一致时 `noop` 不写，兜住「本地还没记下已同步 sha」的重复写）；`write` 时 `(type, paperId)` 对齐保留本地 `local*`、新记录置 `localLevel='missing'` 与默认值、元数据按「远端 papers > 本地记录 > 本地 papers 表 > 默认值」回退、远端 `local*` 一律不认、未知非本地字段透传，返回 `{changed, winner, action, entry, papers, stats}`；`applyTombstone(localEntry, tombUpdatedAt)` 更新/同刻墓碑删、旧墓碑忽略、无本地条目忽略；不改入参。
+- **单测**：`tests/sync-format.test.mjs` 15 条（迁移原 spike 9 条 + 键/投影形状/版本/坏结构/上限/未知 kind 6 条）、`tests/sync-merge.test.mjs` 15 条（远端更新、旧远端忽略、同刻决胜、echo/noop、墓碑、`local*` 保留与防注入、元数据回退、入参不变、幂等与重投影逐字符一致、双端收敛、坏入参、缺依赖）；删除 `tests/cloud-sync-spike.test.mjs`。`npm test` **340/340**。
+- **真实数据复检**：`scripts/spikes/cloud-sync/analyze.mjs` 改在 `node:vm` 裸上下文加载生产模块并对真实 667 条（39,015 记录）复跑——投影 695 条笔记（17,438,104 JSON 字符；最大单片 100,312 字符）、往返 667/667、与 node:crypto/Buffer 667/667 一致、`local*` 漏进载荷 0、自回声 667/667 零改写；模拟远端更新 667/667（保留本地匹配字段 38,352 个、元数据刷新 664、新记录置 missing 667、被删记录消失 663、`totals/truncated` 保留 655、重投影逐字符一致 667/667）；墓碑新删/旧忽略各 667/667；判定 9 场景全过。报告归档 `docs/assets/verification/cloud-sync-phase2/format-report.json`。
+- **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 2 已完成、补载荷 JSON 字段与 §4.4 复检、阶段 2 落地明细）、`docs/INDEX.md`、`AGENTS.md`、`docs/assets/verification/README.md`。**尚未接入 `bootstrap.js`/`core-registry.js`（阶段 3）**。
+
 ### 验证（2026-12-27）：云端同步可行性（分支 `spike/cloud-sync-feasibility`，未合并）
 
 - **调研结论**：插件自定义数据只能借道 Zotero 官方数据同步——个人文库专用分类里的独立笔记（无自定义对象类型/插件 KV；文件同步只认附件；WorkBuddy 云服务与 `chrome://` 插件源/登录态不兼容）。只同步 `relations.items` + 被引 `papers` + `removed` 墓碑，剥掉 `local*` 本地字段（现有数据 194,001 个）；缓存与偏好不同步。

@@ -1,0 +1,175 @@
+{
+  "at": "2026-12-27T14:11:21.219Z",
+  "modules": [
+    "modules/sync-format.js",
+    "modules/sync-merge.js"
+  ],
+  "source": {
+    "file": "zotero-graph-relations.json",
+    "bytes": 17632191,
+    "entries": 667,
+    "papers": 27184,
+    "userID": 3561009
+  },
+  "format": {
+    "format": "zgl-sync/1",
+    "chunk": 100000,
+    "noteLimit": 250000
+  },
+  "projection": {
+    "entries": 667,
+    "totalJsonChars": 17438104,
+    "totalB64Chars": 23698488,
+    "totalNoteHtmlChars": 23915328,
+    "totalNotes": 695,
+    "singleChunk": 639,
+    "multiChunk": 28,
+    "maxChunks": 2,
+    "maxNoteHtmlLen": 100312,
+    "maxNoteHtmlTitle": "u:3561009:3KQFI4BN part 2",
+    "totalRecords": 39015,
+    "totalBundledPapers": 38977,
+    "localFieldsStripped": 194001,
+    "localFieldsLeaked": 0
+  },
+  "roundTrip": {
+    "ok": 667,
+    "failed": 0,
+    "failures": [],
+    "nodeCryptoAgree": 667,
+    "nodeCryptoDisagree": [],
+    "parsedNotes": 695
+  },
+  "timings": {
+    "mergeAllMs": 9990.1,
+    "encodeAllMs": 9546.9,
+    "decodeAllMs": 13.6
+  },
+  "merge": {
+    "scenarios": [
+      {
+        "name": "updatedAt 新者胜（local 新）",
+        "ab": "local",
+        "ba": "remote",
+        "expect": {
+          "ab": "local"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "updatedAt 新者胜（remote 新）",
+        "ab": "remote",
+        "ba": "local",
+        "expect": {
+          "ab": "remote"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "同刻不同设备：deviceId 大者胜（local 大）",
+        "ab": "local",
+        "ba": "remote",
+        "expect": {
+          "ab": "local"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "同刻不同设备：deviceId 大者胜（remote 大）",
+        "ab": "remote",
+        "ba": "local",
+        "expect": {
+          "ab": "remote"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "同刻同设备不同 sha：sha 大者胜",
+        "ab": "local",
+        "ba": "remote",
+        "expect": {
+          "ab": "local"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "同刻：墓碑胜活条目（local 墓碑）",
+        "ab": "local",
+        "ba": "remote",
+        "expect": {
+          "ab": "local"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "同刻：墓碑胜活条目（remote 墓碑）",
+        "ab": "remote",
+        "ba": "local",
+        "expect": {
+          "ab": "remote"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "旧墓碑 vs 新条目：新条目胜",
+        "ab": "remote",
+        "ba": "local",
+        "expect": {
+          "ab": "remote"
+        },
+        "symmetric": true,
+        "pass": true
+      },
+      {
+        "name": "完全相同的副本：判 local（幂等）",
+        "ab": "local",
+        "ba": "local",
+        "expect": {
+          "ab": "local"
+        },
+        "symmetric": true,
+        "pass": true
+      }
+    ],
+    "realData": {
+      "checked": 667,
+      "echoIgnored": 667,
+      "echoMissed": [],
+      "remoteWrites": 667,
+      "localFieldsPreserved": 38352,
+      "metadataRefreshed": 664,
+      "newRecordMissing": 667,
+      "droppedRecordGone": 663,
+      "metadataFallbackOk": 667,
+      "totalsPreserved": 655,
+      "reprojectExact": 667,
+      "failures": []
+    },
+    "tombstones": {
+      "newerDeletes": 667,
+      "olderChecked": 667,
+      "olderIgnored": 667,
+      "failures": []
+    },
+    "pass": true,
+    "crossDeviceConverge": true
+  },
+  "verdict": {
+    "zeroHostDependency": true,
+    "roundTripAllOk": true,
+    "nodeCryptoAllAgree": true,
+    "noLocalFieldsInPayload": true,
+    "mergeRulesPass": true,
+    "maxChunkWithinLimit": true,
+    "echoAllIgnored": true,
+    "mergeRealDataOk": true,
+    "tombstonesOk": true
+  }
+}

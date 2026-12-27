@@ -1,6 +1,6 @@
 # 云端同步规格（调研 · 可行性验证 · 实施计划）
 
-> 状态：**可行性验证通过（2026-12-27）· 尚未进入实现**。本文件先记录调研结论、真机与真实数据验证结果，再给出分阶段实施计划；生产代码尚未改动，原型与探针在 `scripts/spikes/cloud-sync/`。
+> 状态：**阶段 2 已完成（2026-12-27）· 尚未接入 Zotero（待阶段 3）**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；阶段 2 的生产纯模块在 `modules/sync-format.js`、`modules/sync-merge.js`（单测 `tests/sync-format.test.mjs`、`tests/sync-merge.test.mjs`），原型与真机探针仍在 `scripts/spikes/cloud-sync/`。
 > 分支：`spike/cloud-sync-feasibility`。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
 
 ## 1. 结论摘要
@@ -42,6 +42,7 @@ relations.json (v2，本地真相)
 ```
 
 - **笔记格式（v1）**：首行 `<div data-zgl-sync="1" data-zgl-kind="entry" data-zgl-key="u:…:KEY" data-zgl-rev="<updatedAt ms>" data-zgl-device="…" data-zgl-sha="<64hex>" data-zgl-part="i/n">ZGL 同步数据 · <key> · i/n</div>`，第二行 `<pre data-zgl-part="i">BASE64</pre>`；base64 只含 `[A-Za-z0-9+/=]`，放进 `<pre>` 不会被 HTML 改写（真机 100,307 字符逐字符一致）。首行文本即 Zotero 列表里显示的标题，用户可辨认。墓碑为 `data-zgl-kind="tomb"` 的单 div 笔记，无 `<pre>`。
+- **载荷 JSON（投影形状）**：`{ v: 1, updatedAt, provider, seed, counts, [totals], [truncated], records, papers }`。`records` 只保留非 `local*` 的紧凑字段（`type/relation/direction/label/paperId/mutual/…`，文献元数据不留在记录里），`papers` 是该条目记录引用到的元数据（只取 `title/year/authors/venue/doi/citationCount/url`）。字段顺序固定；无论入参是 relations 磁盘紧凑形状还是内存展开形状，投影出的 JSON 逐字符一致（sha 才能跨设备比较、做回声判定）。`totals`/`truncated` 存在才写（可行性验证原型漏了这两个字段，合到另一台设备会丢「已截断 N 条」提示，生产模块已补，见 §4.4）。
 - **只增不改的修订**：条目更新时新建一条（或 n 条）新修订笔记并删除旧修订，**不原地改旧笔记**。原因：两端同时改同一条笔记会触发 Zotero 对象级冲突弹窗（用户不该为内部数据做选择）；新建/删除是不同 key，不会冲突，应用层再按条目合并。真机已验证原地修改也能干净同步（版本 87980→87981），但产品采用只增不改。
 - **合并**：按条目比较 `(updatedAt, tombstone, deviceId, sha)`——`updatedAt` 大者胜；同刻墓碑胜活条目；再按 `deviceId`、`sha` 字典序大者胜；对参数顺序对称，两台设备必选出同一赢家（原型已随机遍历验证）。远端载荷合入本地时：`records` 按 `(type, paperId)` 对齐，远端不带 `local*`，本地已有记录的 `local*` 保留、新记录先置 `missing` 等下次匹配；`papers` 以并集写入；`updatedAt` 取胜者。
 - **写入路径**：relations 保存 / `markMatched` / 删除后标脏条目 → 防抖（约 1.5–2s）→ 事务内新建修订笔记 + 退旧修订 → 交给 Zotero 自动同步。**不调用 `Zotero.Sync.Runner.sync()`**；状态以条目的 `version/synced` 与 `Notifier` 事件为准。回写合并时用最近一次远端 `sha` 抑制回声（避免自己写的修订又被当远端改写）。
@@ -55,10 +56,10 @@ relations.json (v2，本地真相)
 
 | 材料 | 位置 | 用途 |
 |---|---|---|
-| 格式/分片/合并原型 | `scripts/spikes/cloud-sync/proto.js` | 纯 JS（零宿主依赖）utf8/base64/sha256、`projectEntry/encodeEntry/encodeTombstone/parseNote/decodeEntry/mergeDecision` |
-| 真实数据体检 | `scripts/spikes/cloud-sync/analyze.mjs` | 读真实 `zotero-graph-relations.json`（只读），报告落 `build/sync-spike-format-report.json` |
+| 格式/分片/合并原型（存档） | `scripts/spikes/cloud-sync/proto.js` | 可行性验证期间的纯 JS 原型，已被 `modules/sync-format.js` 取代，留作验证存档 |
+| 真实数据体检 | `scripts/spikes/cloud-sync/analyze.mjs` | 读真实 `zotero-graph-relations.json`（只读）；阶段 2 起在 `node:vm` 裸上下文加载生产模块并含合并/墓碑体检，报告落 `build/sync-phase2-report.json`（§4.4） |
 | 真机探针 | `scripts/spikes/cloud-sync/real-machine-{env,probe,restore,bignote}.js` | 在 Zotero「执行 JavaScript」里跑；结果写 `<ProfD>/zg-sync-*.json`；探针自带清理与偏好恢复 |
-| 单测 | `tests/cloud-sync-spike.test.mjs` | 9 条，`node:vm` 裸上下文加载原型，`node:crypto`/`Buffer` 作对照组 |
+| 单测（阶段 2） | `tests/sync-format.test.mjs`（15 条）、`tests/sync-merge.test.mjs`（15 条） | `node:vm` 裸上下文加载生产模块，`node:crypto`/`Buffer` 作对照组；原 `tests/cloud-sync-spike.test.mjs` 9 条已迁入并删除 |
 
 ### 4.2 结果
 
@@ -94,13 +95,33 @@ relations.json (v2，本地真相)
 - 处理：探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过文件同步，结束后 `Zotero.Prefs.clear` 恢复；恢复后 prefs.js 已无该键。
 - 结论：**数据同步与文件同步是独立的两段**，文件同步故障不影响数据上传本身（关掉后每次数据同步 1.2–2.7s 完成）；但 `Runner.sync()` 走串行队列会被卡住的会话堵住，所以插件的写路径/状态展示不能依赖它，见 §3 与 §6。
 
+### 4.4 阶段 2 复检（2026-12-27，生产模块）
+
+`node scripts/spikes/cloud-sync/analyze.mjs` 改为在 `node:vm` 裸上下文里加载 `modules/sync-format.js` 与 `modules/sync-merge.js`（仍不给 btoa / TextEncoder / crypto / Zotero，证明生产模块零宿主依赖），对同一份真实数据复跑；报告归档 `docs/assets/verification/cloud-sync-phase2/format-report.json`。
+
+| 检查 | 结果 |
+|---|---|
+| 投影 | 667 条目 / 39,015 记录 → 17,438,104 JSON 字符 → 23,698,488 base64 字符 → 23,915,328 笔记 HTML 字符；695 条笔记（639 单分片 + 28 两分片），最大单片 100,312 字符；剥掉 `local*` 194,001 个，漏进载荷 0 个 |
+| 往返与对照 | 往返 667/667；纯 JS sha256/base64 与 `node:crypto`/`Buffer` 667/667 一致 |
+| 耗时 | 编码（含每条的 decode 与 Node 对照）9.5s；解析 695 条 13.6ms；合并体检 10.0s |
+| 自回声 | 667/667 条按本机 `device/sha` 判 `local`、零改写 |
+| 模拟远端更新（`updatedAt+1000`、改首篇标题、删末尾一条、加一条新施引） | 667/667 写入成功且重投影与远端载荷逐字符一致：按 `(type, paperId)` 保留本地匹配字段 38,352 个、元数据刷新 664、新记录置 `missing` 667、被删记录消失 663（其余 4 条本就不足两条记录，无可删）、`totals/truncated` 保留 655、失败 0 |
+| 墓碑 | 更新墓碑删除 667/667；更早墓碑忽略 667/667 |
+| 合并判定 | 9 个场景 + 跨设备收敛全过 |
+
+与 §4.2 的投影字符数差 99,592，来自补进的 `totals/truncated`（真实数据 655 条带这两个字段）；笔记条数、分片分布与最大单片不变。计时口径：解码与 Node 对照仍计在编码段里，合并体检单列。
+
 ## 5. 实施计划（验证通过后的步骤）
 
-### 阶段 2：纯逻辑模块 + 单测（零 Zotero 依赖）
+### 阶段 2：纯逻辑模块 + 单测（零 Zotero 依赖）— ✅ 已完成（2026-12-27）
 
 - 新增 `modules/sync-format.js`：从原型提升（`projectEntry` / `encodeEntry` / `encodeTombstone` / `parseNote` / `decodeEntry` / `mergeDecision` / 纯 JS 编解码与 sha256）；补 `tests/sync-format.test.mjs`（迁移现有 9 条）。
-- 新增 `modules/sync-merge.js`：`mergeRemoteEntry(localEntry, remoteDecoded, localPapers)` 与 `applyTombstone`——records 按 `(type, paperId)` 对齐保留本地 `local*`、papers 取并集、返回是否变化与胜者来源；补单测（远端更新覆盖、旧数据不覆盖、同刻决胜、墓碑删除、本地字段保留、幂等）。
+- 新增 `modules/sync-merge.js`：`mergeRemoteEntry(localEntry, remoteDecoded, localPapers, opts)` 与 `applyTombstone(localEntry, tombUpdatedAt)`——records 按 `(type, paperId)` 对齐保留本地 `local*`、papers 取并集、返回是否变化与胜者来源；补单测（远端更新覆盖、旧数据不覆盖、同刻决胜、墓碑删除、本地字段保留、幂等）。
 - 验证：`npm test` 全绿；对真实数据复跑 `analyze.mjs` 类型体检（往返/合并）。
+- **实际落地补充**：
+  - `modules/sync-format.js`（`ZoteroGraphSyncFormat`）：常量（`FORMAT/PAYLOAD_VERSION/CHUNK/NOTE_LIMIT/…`）、可移植键 `makeKey/parseKey/toLocalKey/isValidKey/isValidDeviceId`、零宿主编码、`projectEntry`（紧凑/展开两种入参投影一致；记录里的 `local*` 与文献元数据都剥离；`totals/truncated` 可选透传）、`encodeEntry/encodeTombstone/parseNote/decodeEntry`（写入前校验 key/deviceId/载荷版本/updatedAt 与 250,000 字符上限；解码校验载荷版本与结构，未知 `kind` 笔记返回 `null` 不误判）、`mergeDecision`。
+  - `modules/sync-merge.js`（`ZoteroGraphSyncMerge`）：`mergeRemoteEntry` 先按 `(updatedAt, deviceId, sha)` 判胜负；本地胜 `ignore`；远端胜但纯投影与远端载荷逐字符一致时 `noop`（兜住「本地还没记下已同步 sha」的重复写）；否则 `write`：`(type, paperId)`（重复键按出现顺序）对齐保留本地 `local*`、新记录置 `localLevel='missing'` 与默认值、元数据按「远端 papers > 本地记录 > 本地 papers 表 > 默认值」回退、远端记录里的 `local*` 一律不认、未知非本地字段透传、返回 `{ changed, winner, action, entry, papers, stats }`；`applyTombstone` 按同一条规则处理墓碑（更新/同刻墓碑删，旧墓碑忽略，无本地条目忽略）。纯函数，不改入参。
+  - 单测：`tests/sync-format.test.mjs` 15 条、`tests/sync-merge.test.mjs` 15 条；删除 `tests/cloud-sync-spike.test.mjs`。`npm test` **340/340**。真实数据复检见 §4.4。
 
 ### 阶段 3：存储与编排（接 Zotero）
 
@@ -139,3 +160,5 @@ relations.json (v2，本地真相)
 2. 同步默认关闭（用户手动开启），首次开启做一次全量上传——是否接受。
 3. 群组库条目的关系 v1 暂不同步，是否接受。
 4. 是否需要图谱窗口/条目面板上的同步状态提示，还是只在设置页展示。
+
+> 进展（2026-12-27）：阶段 2 已按方案推进（纯逻辑模块不涉及这些开关）；第 1–3 项按方案执行，第 4 项在阶段 3 动 UI 前敲定，默认先只在设置页展示，图谱窗口/条目面板最多只加一行只读状态。

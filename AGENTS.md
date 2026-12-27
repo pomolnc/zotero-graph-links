@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 319/319） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 340/340） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -59,6 +59,8 @@
 | `modules/overview.js` | `ZoteroGraphOverview`：全库/全分类总览构图（身份归并、边证据、覆盖率、截断、中心规则），零 DOM 零网络 | 网络 IO、布局、绘制 |
 | `modules/identity.js` | `ZoteroGraphIdentity`：本地库索引（模糊匹配的标题/年份/作者预计算）、DOI>标题匹配、导入条目（`paperFromRecord` / `importPaper`，含 silent 静默创建与查重） | 图谱布局 |
 | `modules/relations.js` | `ZoteroGraphRelations`：引用/施引落盘与读取、记录收录状态更新（`markMatched`） | 网络 IO |
+| `modules/sync-format.js` | `ZoteroGraphSyncFormat`：云端同步笔记格式（`zgl-sync/1`）、可移植键、纯 JS utf8/base64/sha256、`projectEntry`/`encodeEntry`/`encodeTombstone`/`parseNote`/`decodeEntry`/`mergeDecision`；零 DOM 零 Zotero（阶段 2 已实现，**阶段 3 才接入 bootstrap**，现在插件不加载它） | 网络 IO、落盘、合并改写 |
+| `modules/sync-merge.js` | `ZoteroGraphSyncMerge`：远端载荷合入本地（`mergeRemoteEntry` 保留本地 `local*`、新记录置 `missing`、元数据回退、回声/内容一致 `noop`；`applyTombstone` 新删旧忽略）；依赖 `ZoteroGraphSyncFormat` 的 `mergeDecision`，零 DOM 零 Zotero（阶段 2 已实现，阶段 3 接入 bootstrap） | 写盘、广播、Zotero API |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
 | `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染；未收录行可一键「创建条目」并原地更新为库内 | 抓取决策 |
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
@@ -84,11 +86,12 @@
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
 | `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：状态行与截断行分开；截断行显示数据源返回数、每侧上限、截断条数；「调大「每侧保存记录上限」↗」按钮点击调 `Zotero.Utilities.Internal.openPreferences('zotero-graph-prefs')`（bootstrap 注册同 id）；未截断不显示截断行 | — |
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
-| `tests/cloud-sync-spike.test.mjs` | 云端同步可行性验证原型（`scripts/spikes/cloud-sync/proto.js`，vm 裸上下文加载）：sha256/base64/UTF-8 与 node:crypto/Buffer 一致、分片边界与乱序拼装、篡改/缺片/重复/混键/截断检测、投影剥 `local*` 与 papers 子集、墓碑与合并判定对称/收敛；**spike 专用，生产模块入 `modules/` 后迁到对应测试** | — |
+| `tests/sync-format.test.mjs` | 云端同步格式（`modules/sync-format.js`，vm 裸上下文）：sha256/base64/UTF-8 与 node:crypto/Buffer 一致、可移植键 `makeKey/parseKey/toLocalKey`、`projectEntry` 剥 `local*` 与记录元数据（紧凑/展开两种入参投影一致、`totals/truncated` 可选、无 paperId 记录元数据内联）、分片边界与乱序拼装、篡改/缺片/重复/混键/截断/未知版本/坏结构检测、写入前 key/deviceId/版本/updatedAt/250k 上限校验、未知 kind 不误判、墓碑与合并判定对称收敛 | — |
+| `tests/sync-merge.test.mjs` | 云端同步合并（`modules/sync-merge.js` + `sync-format`，vm 裸上下文）：无本地条目物化（`missing` 默认值 + 远端元数据）、远端更新保留本地 `local*`、旧远端忽略、同刻 deviceId 决胜与同修订判 local、内容一致 `noop`、`(type, paperId)` 对齐与重复键、旧记录缺字段默认、元数据回退链（远端 papers > 本地记录 > 本地 papers 表 > 默认）、远端 `local*` 防注入、未知字段透传、入参不变、二次合并幂等且重投影逐字符还原远端载荷、双端收敛、墓碑新删旧忽略、坏解码入参拒绝、缺依赖报错 | — |
 | `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
-| `scripts/spikes/cloud-sync/*` | 云端同步可行性验证（2026-12-27）：`proto.js` 格式/分片/合并原型、`analyze.mjs` 真实数据体检、`real-machine-*.js` 真机探针（结果归档 `docs/assets/verification/cloud-sync-spike/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载**，生产实现另建 `modules/sync-*.js` | 运行时代码 |
+| `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`real-machine-*.js` 真机探针（结果归档 `docs/assets/verification/cloud-sync-{spike,phase2}/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
 

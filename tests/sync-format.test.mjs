@@ -1,7 +1,7 @@
 /**
- * 云端同步可行性验证原型的单元测试（scripts/spikes/cloud-sync/proto.js）。
+ * 云端同步格式模块（modules/sync-format.js）单元测试。
  *
- * 原型在 node:vm 裸上下文里加载：**不提供** btoa / TextEncoder / crypto.subtle / Zotero，
+ * 模块在 node:vm 裸上下文里加载：**不提供** btoa / TextEncoder / crypto.subtle / Zotero，
  * 一旦实现偷偷依赖宿主能力，用例会在加载或调用时直接抛错。
  * 另用 node:crypto 与 Buffer 作为独立对照组：纯 JS 的 sha256 / base64 / UTF-8 必须逐字节一致。
  */
@@ -12,7 +12,7 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const protoFile = fileURLToPath(new URL('../scripts/spikes/cloud-sync/proto.js', import.meta.url));
+const formatFile = fileURLToPath(new URL('../modules/sync-format.js', import.meta.url));
 
 function load() {
   const context = {
@@ -20,11 +20,14 @@ function load() {
     Infinity, NaN, isFinite, parseInt, parseFloat
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(protoFile, 'utf8'), context, { filename: protoFile });
-  return context.ZoteroGraphSyncSpike;
+  vm.runInContext(fs.readFileSync(formatFile, 'utf8'), context, { filename: formatFile });
+  return context.ZoteroGraphSyncFormat;
 }
 const S = load();
 const shaNode = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+// vm 沙箱里造出来的对象原型属于另一个 realm，deepStrictEqual 会嫌「不是同一引用」；
+// 比较前统一过一遍 JSON，变回宿主的普通对象。
+const plain = (v) => JSON.parse(JSON.stringify(v));
 
 test('sha256Hex matches node:crypto on ASCII, Chinese, emoji and 100k-char inputs', () => {
   const samples = ['', 'abc', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), 'a'.repeat(1000),
@@ -53,7 +56,24 @@ test('b64Decode rejects malformed input instead of silently truncating', () => {
   }
 });
 
-test('projectEntry strips local* fields, bundles only referenced papers, and is deterministic', () => {
+test('portable keys build, parse and map back to relations local keys', () => {
+  const personal = S.makeKey('u', 3561009, 'D7MMPRVQ');
+  assert.equal(personal, 'u:3561009:D7MMPRVQ');
+  assert.deepEqual(plain(S.parseKey(personal)), { kind: 'u', ownerID: 3561009, itemKey: 'D7MMPRVQ' });
+  assert.equal(S.makeKey('g', 42, 'ABCD2345'), 'g:42:ABCD2345');
+  assert.deepEqual(plain(S.parseKey('g:42:ABCD2345')), { kind: 'g', ownerID: 42, itemKey: 'ABCD2345' });
+  assert.equal(S.toLocalKey(personal, 1), '1-D7MMPRVQ');
+  assert.equal(S.toLocalKey(personal, 0), '');
+  assert.equal(S.toLocalKey('bad-key', 1), '');
+  for (const bad of ['u:abc:AAAAAAAA', 'x:1:AAAAAAAA', 'u:1:AA-AA', 'u:1:', ':1:AAAAAAAA', 'u:1:AAAAAAAA\n', 'u:1:AAAAAAAA"']) {
+    assert.equal(S.parseKey(bad), null, 'should reject ' + JSON.stringify(bad));
+  }
+  assert.throws(() => S.makeKey('x', 1, 'AAAAAAAA'), /同步键/);
+  assert.throws(() => S.makeKey('u', 0, 'AAAAAAAA'), /ownerID/);
+  assert.throws(() => S.makeKey('u', 1, 'bad key'), /同步键/);
+});
+
+test('projectEntry strips local* fields and record metadata, bundles only referenced papers, and is deterministic', () => {
   const entry = {
     updatedAt: 1766843000000, provider: 'openalex',
     seed: { paperId: 'W1', title: '种子', year: 2020 },
@@ -76,6 +96,52 @@ test('projectEntry strips local* fields, bundles only referenced papers, and is 
   assert.equal(JSON.stringify(S.projectEntry(entry, papers)), JSON.stringify(p));
 });
 
+test('projectEntry emits the same payload for compact disk entries and expanded memory entries', () => {
+  const compact = {
+    updatedAt: 5000, provider: 'openalex', seed: { paperId: 'W1' }, counts: { references: 1, citations: 1 },
+    totals: { references: 3, citations: 1 },
+    truncated: { references: 2, citations: 0, total: 2, limit: 1 },
+    records: [
+      { type: 'reference', relation: 'cites', direction: 'out', label: '本文引用', paperId: 'W2', mutual: true,
+        localLevel: 'matched', localItemID: 11, localLibraryID: 1, localConflicts: 0, localReason: 'DOI' }
+    ]
+  };
+  const papers = { W2: { title: '被引', year: 2019, authors: ['A'], venue: 'V', doi: '10.1/w2', citationCount: 5, url: 'u' } };
+  // 内存展开形状：记录上带着元数据（relations._expandRecord 的结果）
+  const expanded = {
+    updatedAt: 5000, provider: 'openalex', seed: { paperId: 'W1' }, counts: { references: 1, citations: 1 },
+    totals: compact.totals, truncated: compact.truncated,
+    records: [
+      { type: 'reference', relation: 'cites', direction: 'out', label: '本文引用', paperId: 'W2',
+        title: '被引', year: 2019, authors: ['A'], venue: 'V', doi: '10.1/w2', citationCount: 5, url: 'u',
+        localLevel: 'matched', localItemID: 11, localLibraryID: 1, localConflicts: 0, localReason: 'DOI', mutual: true }
+    ]
+  };
+  const fromCompact = JSON.stringify(S.projectEntry(compact, papers));
+  const fromExpanded = JSON.stringify(S.projectEntry(expanded, papers));
+  assert.equal(fromExpanded, fromCompact);
+  const parsed = JSON.parse(fromCompact);
+  assert.deepEqual(Object.keys(parsed), ['v', 'updatedAt', 'provider', 'seed', 'counts', 'totals', 'truncated', 'records', 'papers']);
+  assert.deepEqual(parsed.records[0], {
+    type: 'reference', relation: 'cites', direction: 'out', label: '本文引用', paperId: 'W2', mutual: true
+  });
+  assert.deepEqual(parsed.papers.W2, papers.W2);
+  // 没有 totals/truncated 的条目不会凭空多出这两个键
+  const bare = S.projectEntry({ updatedAt: 1, records: [] }, {});
+  assert.deepEqual(Object.keys(bare), ['v', 'updatedAt', 'provider', 'seed', 'counts', 'records', 'papers']);
+});
+
+test('projectEntry keeps metadata inline only for records without a paperId', () => {
+  const entry = {
+    updatedAt: 9, provider: 'openalex',
+    records: [{ type: 'reference', relation: 'cites', direction: 'out', label: '本文引用', paperId: '',
+      title: '无 ID 文献', year: 2001, authors: ['Z'], venue: 'V', doi: '', citationCount: 0, url: '' }]
+  };
+  const p = S.projectEntry(entry, {});
+  assert.equal(p.records[0].title, '无 ID 文献');
+  assert.equal(Object.keys(p.papers).length, 0);
+});
+
 test('encodeEntry emits CHUNK-sized base64 slices with a readable title and verifiable envelope', () => {
   const payload = {
     v: 1, updatedAt: 1766843000123, provider: 'openalex',
@@ -92,6 +158,7 @@ test('encodeEntry emits CHUNK-sized base64 slices with a readable title and veri
   assert.equal(p.updatedAt, 1766843000123);
   assert.equal(p.sha, shaNode(JSON.stringify(payload)));
   assert.equal(p.title, 'ZGL 同步数据 · u:3561009:ABCD2345 · 1/1');
+  assert.match(enc.notes[0], /data-zgl-rev="1766843000123"/);
   const dec = S.decodeEntry(enc.notes);
   assert.equal(dec.ok, true);
   assert.equal(dec.errors.length, 0);
@@ -169,17 +236,73 @@ test('decodeEntry rejects tampered, missing, duplicated, mixed-key or truncated 
   // 非同步笔记（普通 Zotero 笔记 HTML）返回 null，不误判
   assert.equal(S.parseNote('<p>普通笔记</p>'), null);
   assert.equal(S.parseNote('ZGL 同步数据 · 随便写的文字'), null);
-  assert.equal(S.decodeEntry([]).ok, false);
+  const none = S.decodeEntry([]);
+  assert.equal(none.ok, false);
+  assert.equal(none.payload, null);
+  assert.deepEqual(Array.from(none.errors), ['没有可解析的分片']);
+});
+
+test('parseNote skips unknown kinds, bad keys or bad devices instead of crashing', () => {
+  const html = S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'd', payload: { v: 1, updatedAt: 1, provider: null, seed: null, counts: null, records: [], papers: {} } }).notes[0];
+  assert.equal(S.parseNote(html.replace('data-zgl-kind="entry"', 'data-zgl-kind="future"')), null);
+  assert.equal(S.parseNote(html.replace('data-zgl-key="u:1:AAAAAAAA"', 'data-zgl-key="bad key"')), null);
+  assert.equal(S.parseNote(html.replace('data-zgl-device="d"', 'data-zgl-device="a\\"b"')), null);
+  assert.equal(S.parseNote(html.replace('data-zgl-sha="', 'data-zgl-sha="zz')), null);
+  // 标题文字不像本格式的普通 div 笔记也不误判
+  assert.equal(S.parseNote('<div data-zgl-sync="1" data-zgl-kind="tomb" data-zgl-key="bad" data-zgl-rev="1" data-zgl-device="d">x</div>'), null);
+});
+
+test('decodeEntry rejects unknown payload versions and malformed payload shapes', () => {
+  // 未知版本/坏结构不能被 encodeEntry 拦下（那是写入侧校验），这里手工造笔记模拟远端将来版本或损坏
+  const craft = (payload) => {
+    const json = JSON.stringify(payload);
+    const b64 = S.b64Encode(S.utf8ToBytes(json));
+    const sha = S.sha256Hex(json);
+    return S.buildEntryHtml('u:1:AAAAAAAA', Number(payload.updatedAt) || 0, sha, 'd', 1, 1, b64);
+  };
+  let dec = S.decodeEntry([craft({ v: 2, updatedAt: 7, records: [], papers: {} })]);
+  assert.equal(dec.ok, false);
+  assert.ok(dec.errors.some(e => /版本/.test(e)));
+  dec = S.decodeEntry([craft({ v: 1, updatedAt: 7, records: 'nope', papers: {} })]);
+  assert.equal(dec.ok, false);
+  assert.ok(dec.errors.some(e => /结构/.test(e)));
+  dec = S.decodeEntry([craft({ v: 1, updatedAt: 7, records: [], papers: [] })]);
+  assert.equal(dec.ok, false);
+  assert.ok(dec.errors.some(e => /结构/.test(e)));
+  dec = S.decodeEntry([craft({ v: 1, updatedAt: 7, records: [] })]);
+  assert.equal(dec.ok, false);
+  assert.ok(dec.errors.some(e => /结构/.test(e)));
+});
+
+test('encodeEntry and encodeTombstone reject bad inputs and oversized notes up front', () => {
+  const payload = { v: 1, updatedAt: 100, provider: null, seed: null, counts: null, records: [], papers: {} };
+  assert.throws(() => S.encodeEntry({ key: 'bad', deviceId: 'd', payload }), /key/);
+  assert.throws(() => S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'bad device', payload }), /deviceId/);
+  assert.throws(() => S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'd', payload: null }), /载荷/);
+  assert.throws(() => S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'd', payload: { ...payload, v: 2 } }), /版本/);
+  assert.throws(() => S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'd', payload: { ...payload, updatedAt: NaN } }), /updatedAt/);
+  assert.throws(() => S.encodeTombstone('bad', 1, 'd'), /key/);
+  assert.throws(() => S.encodeTombstone('u:1:AAAAAAAA', 1, 'bad device'), /deviceId/);
+  assert.throws(() => S.encodeTombstone('u:1:AAAAAAAA', NaN, 'd'), /时间戳/);
+  // 分片大于 250k 上限的笔记会在写入前被拦下，而不是写到一半被同步打回
+  const big = { ...payload, provider: 'x'.repeat(200000) };
+  assert.throws(() => S.encodeEntry({ key: 'u:1:AAAAAAAA', deviceId: 'd', payload: big }, { chunk: 249900 }),
+    /上限/);
 });
 
 test('tombstone note encodes and parses without payload, and beats an entry at the same timestamp', () => {
   const html = S.encodeTombstone('u:1:AAAAAAAA', 2000, 'dev-a');
+  assert.ok(!html.includes('<pre'));
   const p = S.parseNote(html);
   assert.equal(p.kind, 'tomb');
   assert.equal(p.key, 'u:1:AAAAAAAA');
   assert.equal(p.updatedAt, 2000);
   assert.equal(p.deviceId, 'dev-a');
   assert.equal(p.title, 'ZGL 同步数据 · 已移除 · u:1:AAAAAAAA');
+  // 墓碑笔记不是条目分片，拼装时明确报错而不是当成空条目
+  const dec = S.decodeEntry([html]);
+  assert.equal(dec.ok, false);
+  assert.ok(dec.errors.some(e => /kind=tomb/.test(e)));
   assert.equal(S.mergeDecision({ updatedAt: 2000, deviceId: 'dev-a', tombstone: true },
     { updatedAt: 2000, deviceId: 'dev-b', tombstone: false }), 'local');
   assert.equal(S.mergeDecision({ updatedAt: 2000, deviceId: 'dev-a', tombstone: false },

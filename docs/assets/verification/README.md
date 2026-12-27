@@ -79,6 +79,7 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `cloud-sync-spike/real-machine-probe.json` | 云端同步可行性验证主探针（2026-12-27，Zotero 10.0.8）：专用分类 + 3 条笔记（含 100,000 字符分片）创建/入库重读逐字符一致/自动同步 1.91s/修改升版 87980→87981/Notifier 事件（含 skipAutoSync）/笔记与同步分类不被当作常规条目/回收站与清空同步无错误/无残留 |
 | `cloud-sync-spike/real-machine-bignote.json` | 100,307 字符单条笔记经 Web API `GET /users/3561009/items/<key>` 回读与发送逐字符一致（`exact=true`, `serverVersion=87989`），清理后偏好已恢复 |
 | `cloud-sync-spike/format-report.json` | 真实 relations.json（667 条目 / 39,015 记录）同步投影体检：695 条笔记（639 单分片 + 28 两分片）、最大单片 HTML 100,312 字符、往返 667/667、与 node:crypto/Buffer 逐条一致、合并判定 9 场景全过 |
+| `cloud-sync-phase2/format-report.json` | 阶段 2 生产模块（`modules/sync-format.js` + `modules/sync-merge.js`，vm 裸上下文零宿主）真实数据复检：投影 695 条笔记（17,438,104 JSON 字符，含补上的 `totals/truncated`）、往返 667/667、无 `local*` 漏进载荷、自回声 667/667 零改写、模拟远端更新 667/667（保留本地匹配字段 38,352 个、新记录置 missing、重投影逐字符一致）、墓碑新删旧忽略各 667/667 |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
