@@ -1,0 +1,548 @@
+{
+  "at": "2026-12-27T13:47:38.112Z",
+  "ok": true,
+  "error": null,
+  "env": {
+    "zotero": "10.0.8",
+    "userID": 3561009,
+    "username": "pomolnc",
+    "libID": 1,
+    "autoSync": true,
+    "hasCredentials": true,
+    "syncInProgressAtStart": false,
+    "subtle": true
+  },
+  "steps": {
+    "start": {
+      "waitedForIdleMs": 0,
+      "syncInProgress": false
+    },
+    "collection": {
+      "id": 279,
+      "key": "3BB3THH3",
+      "created": true,
+      "version": 0,
+      "synced": false
+    },
+    "collectionCreated": {
+      "sync": {
+        "waitedMs": 0,
+        "ms": 1272,
+        "errs": [],
+        "status": ""
+      }
+    },
+    "projection": {
+      "readMs": 361,
+      "entries": 667,
+      "sample": {
+        "key": "u:3561009:D7MMPRVQ",
+        "jsonLen": 6127,
+        "b64Len": 8312,
+        "records": 12,
+        "papers": 12
+      },
+      "largest": {
+        "key": "u:3561009:UER297YS",
+        "jsonLen": 103760,
+        "b64Len": 140800,
+        "records": 220,
+        "papers": 218
+      }
+    },
+    "encode": {
+      "ms": 2,
+      "sample": {
+        "sha": "5d55e38b4e79fee85a82a398f58143ef0e350019dc7caa4d8169664a84e1e7dd",
+        "parts": [
+          {
+            "part": 1,
+            "total": 1,
+            "chunkLen": 8312,
+            "htmlLen": 8633
+          }
+        ]
+      },
+      "largest": {
+        "sha": "6f2b3b4c2c91c7ae1f4c80cacf2b39e94243dc2e29dfdb97f56abb2ac061ee7b",
+        "parts": [
+          {
+            "part": 1,
+            "total": 2,
+            "chunkLen": 100000,
+            "htmlLen": 100321
+          },
+          {
+            "part": 2,
+            "total": 2,
+            "chunkLen": 40800,
+            "htmlLen": 41121
+          }
+        ]
+      }
+    },
+    "create": {
+      "ms": 402,
+      "unsynced": [
+        11229,
+        11230,
+        11231
+      ],
+      "notes": [
+        {
+          "id": 11229,
+          "key": "LTCTEZV8",
+          "version": 0,
+          "synced": false
+        },
+        {
+          "id": 11230,
+          "key": "WKICC6N7",
+          "version": 0,
+          "synced": false
+        },
+        {
+          "id": 11231,
+          "key": "SMWN39HK",
+          "version": 0,
+          "synced": false
+        }
+      ]
+    },
+    "preSyncInspect": {
+      "sample": {
+        "id": 11229,
+        "key": "LTCTEZV8",
+        "sentLen": 8633,
+        "gotLen": 8633,
+        "exactRoundTrip": true,
+        "firstDiff": -1,
+        "reloadErr": null,
+        "version": 0,
+        "synced": false,
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:D7MMPRVQ · 1/1",
+        "collections": [
+          279
+        ],
+        "parsed": true,
+        "attrs": {
+          "data-zgl-sync": "1",
+          "data-zgl-kind": "entry",
+          "data-zgl-key": "u:3561009:D7MMPRVQ",
+          "data-zgl-rev": "2026-12-27T13:47:39.832Z",
+          "data-zgl-device": "spike-device",
+          "data-zgl-sha": "5d55e38b4e79fee85a82a398f58143ef0e350019dc7caa4d8169664a84e1e7dd",
+          "data-zgl-part": "1/1"
+        },
+        "payloadLen": 8312,
+        "prePart": 1,
+        "jsonLen": 6127
+      },
+      "big": [
+        {
+          "id": 11230,
+          "key": "WKICC6N7",
+          "sentLen": 100321,
+          "gotLen": 100321,
+          "exactRoundTrip": true,
+          "firstDiff": -1,
+          "reloadErr": null,
+          "version": 0,
+          "synced": false,
+          "deleted": false,
+          "title": "ZGL 同步数据 · u:3561009:UER297YS · 1/2",
+          "collections": [
+            279
+          ],
+          "parsed": true,
+          "attrs": {
+            "data-zgl-sync": "1",
+            "data-zgl-kind": "entry",
+            "data-zgl-key": "u:3561009:UER297YS",
+            "data-zgl-rev": "2026-12-27T13:47:39.832Z",
+            "data-zgl-device": "spike-device",
+            "data-zgl-sha": "6f2b3b4c2c91c7ae1f4c80cacf2b39e94243dc2e29dfdb97f56abb2ac061ee7b",
+            "data-zgl-part": "1/2"
+          },
+          "payloadLen": 100000,
+          "prePart": 1,
+          "jsonLen": 73183
+        },
+        {
+          "id": 11231,
+          "key": "SMWN39HK",
+          "sentLen": 41121,
+          "gotLen": 41121,
+          "exactRoundTrip": true,
+          "firstDiff": -1,
+          "reloadErr": null,
+          "version": 0,
+          "synced": false,
+          "deleted": false,
+          "title": "ZGL 同步数据 · u:3561009:UER297YS · 2/2",
+          "collections": [
+            279
+          ],
+          "parsed": true,
+          "attrs": {
+            "data-zgl-sync": "1",
+            "data-zgl-kind": "entry",
+            "data-zgl-key": "u:3561009:UER297YS",
+            "data-zgl-rev": "2026-12-27T13:47:39.832Z",
+            "data-zgl-device": "spike-device",
+            "data-zgl-sha": "6f2b3b4c2c91c7ae1f4c80cacf2b39e94243dc2e29dfdb97f56abb2ac061ee7b",
+            "data-zgl-part": "2/2"
+          },
+          "payloadLen": 40800,
+          "prePart": 2,
+          "jsonLen": 30577
+        }
+      ],
+      "eventsAfterCreate": [
+        {
+          "event": "add",
+          "id": 11229,
+          "t": 1761,
+          "key": null,
+          "skipAutoSync": false
+        },
+        {
+          "event": "add",
+          "id": 11230,
+          "t": 1955,
+          "key": null,
+          "skipAutoSync": false
+        },
+        {
+          "event": "add",
+          "id": 11231,
+          "t": 2070,
+          "key": null,
+          "skipAutoSync": false
+        }
+      ],
+      "unsynced": [
+        11229,
+        11230,
+        11231
+      ]
+    },
+    "upload1": {
+      "sync": {
+        "waitedMs": 0,
+        "ms": 1911,
+        "errs": [],
+        "status": ""
+      }
+    },
+    "postSync1": {
+      "notes": [
+        {
+          "id": 11229,
+          "key": "LTCTEZV8",
+          "version": 87980,
+          "synced": true,
+          "deleted": false
+        },
+        {
+          "id": 11230,
+          "key": "WKICC6N7",
+          "version": 87980,
+          "synced": true,
+          "deleted": false
+        },
+        {
+          "id": 11231,
+          "key": "SMWN39HK",
+          "version": 87980,
+          "synced": true,
+          "deleted": false
+        }
+      ],
+      "unsynced": [],
+      "queue": false,
+      "eventsAfterSync": [
+        {
+          "event": "add",
+          "id": 11229,
+          "t": 1761,
+          "key": null,
+          "skipAutoSync": false
+        },
+        {
+          "event": "add",
+          "id": 11230,
+          "t": 1955,
+          "key": null,
+          "skipAutoSync": false
+        },
+        {
+          "event": "add",
+          "id": 11231,
+          "t": 2070,
+          "key": null,
+          "skipAutoSync": false
+        }
+      ],
+      "col": {
+        "key": "3BB3THH3",
+        "version": 87977,
+        "synced": true
+      }
+    },
+    "serverEcho": {
+      "sample": {
+        "found": false,
+        "version": 87980
+      },
+      "big": [
+        {
+          "found": false,
+          "version": 87980
+        },
+        {
+          "found": true,
+          "version": 87980,
+          "serverVersion": 87980,
+          "serverLen": 41121,
+          "sentLen": 41121,
+          "exact": true,
+          "firstDiff": -1,
+          "serverHasAttrs": true,
+          "serverTitle": null
+        }
+      ]
+    },
+    "modify": {
+      "vBefore": 87980,
+      "b64Len": 8344,
+      "sha": "a44adc28268de7a9a2b1d1fb44df2ee71f4556e5cc3a75eb7333d5e8bf826435",
+      "htmlLen": 8665,
+      "afterSave": {
+        "id": 11229,
+        "key": "LTCTEZV8",
+        "version": 87980,
+        "synced": false,
+        "deleted": false
+      },
+      "unsynced": [],
+      "events": [
+        {
+          "event": "modify",
+          "id": 11229,
+          "t": 5317,
+          "key": null,
+          "skipAutoSync": false
+        }
+      ],
+      "inspect": {
+        "id": 11229,
+        "key": "LTCTEZV8",
+        "sentLen": 8665,
+        "gotLen": 8665,
+        "exactRoundTrip": true,
+        "firstDiff": -1,
+        "reloadErr": null,
+        "version": 87980,
+        "synced": false,
+        "deleted": false,
+        "title": "ZGL 同步数据 · u:3561009:D7MMPRVQ · 1/1",
+        "collections": [
+          279
+        ],
+        "parsed": true,
+        "attrs": {
+          "data-zgl-sync": "1",
+          "data-zgl-kind": "entry",
+          "data-zgl-key": "u:3561009:D7MMPRVQ",
+          "data-zgl-rev": "2026-12-27T13:47:43.397Z",
+          "data-zgl-device": "spike-device",
+          "data-zgl-sha": "a44adc28268de7a9a2b1d1fb44df2ee71f4556e5cc3a75eb7333d5e8bf826435",
+          "data-zgl-part": "1/1"
+        },
+        "payloadLen": 8344,
+        "prePart": 1,
+        "jsonLen": 6153
+      },
+      "afterSync": {
+        "id": 11229,
+        "key": "LTCTEZV8",
+        "version": 87981,
+        "synced": true,
+        "deleted": false
+      },
+      "queue": false,
+      "echo": {
+        "found": true,
+        "version": 87981,
+        "serverVersion": 87981,
+        "serverLen": 8665,
+        "sentLen": 8665,
+        "exact": true,
+        "firstDiff": -1,
+        "serverHasAttrs": true,
+        "serverTitle": null
+      }
+    },
+    "upload2": {
+      "sync": {
+        "waitedMs": 0,
+        "ms": 1254,
+        "errs": [],
+        "status": ""
+      }
+    },
+    "remoteLike": {
+      "v": 87981,
+      "synced": false,
+      "events": [
+        {
+          "event": "modify",
+          "id": 11229,
+          "t": 6934,
+          "key": null,
+          "skipAutoSync": true
+        }
+      ],
+      "unsynced": [
+        11229
+      ]
+    },
+    "exclusion": {
+      "topLevelTotal": 4810,
+      "topLevelNotes": 7,
+      "ourNotesAreNotes": true,
+      "ourNotesInRegularSet": 0,
+      "collectionChildCount": 3,
+      "collectionChildrenAreNotes": true,
+      "collectionChildKeys": [
+        "LTCTEZV8",
+        "WKICC6N7",
+        "SMWN39HK"
+      ]
+    },
+    "cleanupTrash": {
+      "sync": {
+        "waitedMs": 0,
+        "ms": 2712,
+        "errs": [],
+        "status": ""
+      }
+    },
+    "cleanupErase": {
+      "sync": {
+        "waitedMs": 0,
+        "ms": 1550,
+        "errs": [],
+        "status": ""
+      }
+    }
+  },
+  "events": [
+    {
+      "event": "add",
+      "id": 11229,
+      "t": 1761,
+      "key": null,
+      "skipAutoSync": false
+    },
+    {
+      "event": "add",
+      "id": 11230,
+      "t": 1955,
+      "key": null,
+      "skipAutoSync": false
+    },
+    {
+      "event": "add",
+      "id": 11231,
+      "t": 2070,
+      "key": null,
+      "skipAutoSync": false
+    },
+    {
+      "event": "modify",
+      "id": 11229,
+      "t": 5317,
+      "key": null,
+      "skipAutoSync": false
+    },
+    {
+      "event": "modify",
+      "id": 11229,
+      "t": 6934,
+      "key": null,
+      "skipAutoSync": true
+    }
+  ],
+  "cleanup": {
+    "notes": [],
+    "col": null,
+    "syncs": {},
+    "final": {
+      "remainingNotes": [
+        false,
+        false,
+        false
+      ],
+      "colStillExists": false,
+      "colNamedStillExists": false,
+      "unsynced": [],
+      "queue": false
+    },
+    "trashed": {
+      "noteIDs": [
+        11229,
+        11230,
+        11231
+      ],
+      "colID": 279
+    },
+    "trashSync": {
+      "waitedMs": 0,
+      "ms": 2712,
+      "errs": [],
+      "status": ""
+    },
+    "afterTrash": {
+      "notes": [
+        {
+          "id": 11229,
+          "key": "LTCTEZV8",
+          "deleted": true,
+          "synced": true,
+          "version": 87985
+        },
+        {
+          "id": 11230,
+          "key": "WKICC6N7",
+          "deleted": true,
+          "synced": true,
+          "version": 87985
+        },
+        {
+          "id": 11231,
+          "key": "SMWN39HK",
+          "deleted": true,
+          "synced": true,
+          "version": 87985
+        }
+      ],
+      "col": {
+        "id": 279,
+        "deleted": true,
+        "version": 87982,
+        "synced": true
+      },
+      "unsynced": [],
+      "queue": false
+    },
+    "eraseSync": {
+      "waitedMs": 0,
+      "ms": 1550,
+      "errs": [],
+      "status": ""
+    }
+  }
+}

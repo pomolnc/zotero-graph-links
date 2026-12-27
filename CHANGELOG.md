@@ -4,6 +4,16 @@
 
 ## [Unreleased] - 2026-12-16
 
+### 验证（2026-12-27）：云端同步可行性（分支 `spike/cloud-sync-feasibility`，未合并）
+
+- **调研结论**：插件自定义数据只能借道 Zotero 官方数据同步——个人文库专用分类里的独立笔记（无自定义对象类型/插件 KV；文件同步只认附件；WorkBuddy 云服务与 `chrome://` 插件源/登录态不兼容）。只同步 `relations.items` + 被引 `papers` + `removed` 墓碑，剥掉 `local*` 本地字段（现有数据 194,001 个）；缓存与偏好不同步。
+- **方案**：`zgl-sync/1` 笔记（base64 JSON + sha256 + 分片，单片 ≤100,000 字符，带 key/rev/device/part 属性，首行标题「ZGL 同步数据 · <key> · i/n」）；只增不改的修订笔记（新建 + 退旧，规避 Zotero 对象级冲突弹窗）；墓碑 `kind=tomb`；拉取走 `Notifier` 观察 item 事件 + 扫分类；合并按 `(updatedAt, tombstone, deviceId, sha)` 决胜，两端收敛。详见 `docs/specs/cloud-sync.md`。
+- **新增（仅验证用，未被插件加载）**：`scripts/spikes/cloud-sync/proto.js`（纯 JS 格式/分片/合并原型）、`analyze.mjs`（真实数据体检）、`real-machine-{env,probe,restore,bignote}.js`（Zotero 真机探针）；`tests/cloud-sync-spike.test.mjs`（9 条）；结果归档 `docs/assets/verification/cloud-sync-spike/`。
+- **真机（Zotero 10.0.8，userID 3561009，我的文库）**：专用分类 + 3 条笔记（8,312 / 100,000 / 40,800 字符 base64）创建 402ms、入库重读逐字符一致、标题正确；上传 1.91s（version 87980，3 条 `synced=true`，无错误）；原地修改 1.25s 升版 87980→87981；`skipAutoSync` 保存的 `modify` 事件可被观察者识别（模拟远端写库）；笔记均 `isNote() && !isRegularItem()`、分类子项只有笔记；回收站 + 同步 2.71s（`deleted/synced=true`）、清空 + 同步 1.55s 后无残留。另建 100,307 字符单条笔记上传 2.26s 后用 Web API `GET /users/3561009/items/<key>` 回读：`exact=true`（serverLen=sentLen=100307），随后清理。
+- **真实数据（667 条目 / 39,015 记录 / 17.63MB）**：投影 695 条笔记（639 单分片 + 28 两分片，最大单片 HTML 100,312 字符），往返 667/667，纯 JS sha256/base64 与 `node:crypto`/`Buffer` 667/667 一致，全量编码 12.8s（均摊 ≈19ms/条）；9 个合并场景 + 200 组随机副本对称收敛全过。
+- **环境发现**：本机 WebDAV 文件同步不可达（`nas.home.xyz:5005` 返回 403）时启动同步长期停在「正在同步文件」，`Runner.stop()` 无效，数据同步早已完成但 `Runner.sync()` 被串行队列堵住。探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过（结束 `clear` 恢复，已确认 prefs.js 无残留）。**实现约定**：写路径不等 `Runner.sync()`，靠 Zotero 保存后自动同步与 `Notifier`；状态以条目 `version/synced` 为准。
+- **测试**：`npm test` **319/319**。文档：`docs/specs/cloud-sync.md`（新增）、`docs/INDEX.md`、`AGENTS.md`、`docs/assets/verification/README.md`。
+
 ### 修复（2026-12-25）：体验走查 P2 六项
 
 - **#11 条目面板页脚拆两行，截断给动作入口**（`modules/item-pane.js`）：`.zgp-foot` 拆成 `.zgp-foot-status`（只写「数据源 OpenAlex · 更新于 … · 已保存到本地」）与 `.zgp-foot-trunc`（仅截断时出现：「已截断 N 条：数据源返回 引用 a · 被引 b，上限 …」+「调大「每侧保存记录上限」 ↗」按钮）；按钮走 `openPreferencesPane('zotero-graph-prefs')` → `Zotero.Utilities.Internal.openPreferences()` 直达设置页对应项（`bootstrap.js` 为面板补注册 `id`）。页脚字号 12px，行高 1.55。

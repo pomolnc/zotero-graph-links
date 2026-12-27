@@ -1,0 +1,141 @@
+# 云端同步规格（调研 · 可行性验证 · 实施计划）
+
+> 状态：**可行性验证通过（2026-12-27）· 尚未进入实现**。本文件先记录调研结论、真机与真实数据验证结果，再给出分阶段实施计划；生产代码尚未改动，原型与探针在 `scripts/spikes/cloud-sync/`。
+> 分支：`spike/cloud-sync-feasibility`。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
+
+## 1. 结论摘要
+
+- 官方能用来同步**插件自定义数据**的通道只有一条：把数据塞进 Zotero 自己会同步的对象——**个人文库里的独立笔记**，交给 **Zotero 数据同步（Data Sync）** 上传/下发。没有插件 KV、没有自定义对象类型、插件也读不到 `ProfD` 下别的设备。
+- 需要跨设备同步的只有 `zotero-graph-relations.json` 里的「条目 → 引用/被引记录 + 文献元数据」；本地字段（`local*`）、匹配缓存、TTL 缓存、偏好都不该跨设备。
+- 推荐形态：个人文库下一个**专用分类**，每条关系对应 1~N 条**只增不改的修订笔记**（`zgl-sync/1` 载荷，base64 JSON + sha256 + 分片，单片 ≤100,000 字符），删除用墓碑笔记；拉取靠 `Zotero.Notifier` 监听条目事件；合并按条目 `updatedAt` 新者胜、同刻墓碑优先、再按 `deviceId`/`sha` 字典序决胜。
+- 可行性验证全部通过：真机 3 条笔记（含 100,000 字符分片）创建→上传→修改→回收站→清空全链路无错误；100,307 字符笔记经 Web API GET 回读**逐字符一致**；真实 667 条投影成 695 条笔记（639 单分片 + 28 条两分片），往返 667/667，纯 JS 校验和与 `node:crypto` 667/667 一致。
+- 环境发现：本机 WebDAV 文件同步不可达（NAS 返回 403）时启动同步会长期停在「正在同步文件」，数据同步阶段已完成但 `Runner.sync()` 会被排队堵住。**同步写路径不能等 `Runner.sync()`**，要靠 Zotero 自己的自动同步（保存后约 3 秒）与 `Notifier` 观察结果。
+
+## 2. 调研：官方同步机制与限制
+
+| 机制 | 能否承载插件数据 | 范围 | 关键限制 |
+|---|---|---|---|
+| 数据同步（Data Sync） | **可以**（借道独立笔记） | 个人库 + 群组库的条目、笔记、分类、标签、批注、附件元数据；免费不限量 | 只认 Zotero 对象模型，无插件自定义类型；同一对象两端同时改会弹对象级冲突窗口；单笔记字段硬上限 250,000 字符 |
+| 文件同步（File Sync） | 不适合 | 附件文件本体（Zotero Storage 免费 300MB；WebDAV 仅个人库） | 只同步挂载在条目上的附件文件；本机 WebDAV 当前不可达；与数据同步是两条独立管线 |
+| Web API v3 | 可作旁路（如服务端回执校验） | 用 API Key 读写库内对象；条件写 `If-Unmodified-Since-Version`，冲突返回 412/428 | 需要用户自己的 API Key；插件不能凭空拿到（本次验证用 `Zotero.Sync.Data.Local.getAPIKey()` 只做读回校验） |
+| 本地 API（`localAPI`） | 否 | 本机 HTTP，仅本机；默认关闭 | 5000 端口跨设备不可达，只适合本机脚本 |
+| WorkBuddy 云服务（数据库/对象存储） | 否 | 通用 BaaS | 需发布到 HTTPS 源、依赖登录态与 Origin 校验，`chrome://` 插件沙箱无法满足；且把用户文献数据放到第三方后端，与「用 Zotero 官方同步」诉求不符 |
+
+数据范围结论：
+
+- **要同步**：`relations.items`（`updatedAt/provider/seed/counts/records`）、记录引用到的 `papers` 元数据、`removed` 墓碑。
+- **不同步**：`records[]` 的 `localLevel/localItemID/localLibraryID/localConflicts/localReason`（各设备各自匹配，当前数据共 194,001 个字段）；`zotero-graph-match-cache.json`（可由索引重建）；`zotero-graph-cache.json`（TTL 网络缓存）；`prefs.js`（含 API Key，绝不外传）；同步状态文件（本机）。
+- **可移植键**：本地键 `<libraryID>-<itemKey>` → 同步键 `u:<userID>:<itemKey>`（个人库）。群组库条目 v1 暂不同步（需另定 `g:<groupID>:<itemKey>` 映射与验证）。
+
+## 3. 推荐接入方式（设计）
+
+```
+relations.json (v2，本地真相)
+   │  projectEntry：剥 local*，附带记录引用到的 papers 子集
+   ▼
+载荷 JSON ──utf8/base64──▶ 分片 ≤100,000 字符 ──▶ 每条一片一条独立笔记（zgl-sync/1）
+   │  sha256(JSON)
+   ▼
+专用分类「Zotero Graph Links · 同步数据（请勿删除）」 ──▶ Zotero 数据同步（自动，上传/下发）
+   ▲
+   └── Notifier 监听 item 事件 + 扫描该分类笔记 ──▶ 校验/拼装/合并 ──▶ reMerge 回 relations.json ──▶ 广播 zotero-graph:relations-changed
+```
+
+- **笔记格式（v1）**：首行 `<div data-zgl-sync="1" data-zgl-kind="entry" data-zgl-key="u:…:KEY" data-zgl-rev="<updatedAt ms>" data-zgl-device="…" data-zgl-sha="<64hex>" data-zgl-part="i/n">ZGL 同步数据 · <key> · i/n</div>`，第二行 `<pre data-zgl-part="i">BASE64</pre>`；base64 只含 `[A-Za-z0-9+/=]`，放进 `<pre>` 不会被 HTML 改写（真机 100,307 字符逐字符一致）。首行文本即 Zotero 列表里显示的标题，用户可辨认。墓碑为 `data-zgl-kind="tomb"` 的单 div 笔记，无 `<pre>`。
+- **只增不改的修订**：条目更新时新建一条（或 n 条）新修订笔记并删除旧修订，**不原地改旧笔记**。原因：两端同时改同一条笔记会触发 Zotero 对象级冲突弹窗（用户不该为内部数据做选择）；新建/删除是不同 key，不会冲突，应用层再按条目合并。真机已验证原地修改也能干净同步（版本 87980→87981），但产品采用只增不改。
+- **合并**：按条目比较 `(updatedAt, tombstone, deviceId, sha)`——`updatedAt` 大者胜；同刻墓碑胜活条目；再按 `deviceId`、`sha` 字典序大者胜；对参数顺序对称，两台设备必选出同一赢家（原型已随机遍历验证）。远端载荷合入本地时：`records` 按 `(type, paperId)` 对齐，远端不带 `local*`，本地已有记录的 `local*` 保留、新记录先置 `missing` 等下次匹配；`papers` 以并集写入；`updatedAt` 取胜者。
+- **写入路径**：relations 保存 / `markMatched` / 删除后标脏条目 → 防抖（约 1.5–2s）→ 事务内新建修订笔记 + 退旧修订 → 交给 Zotero 自动同步。**不调用 `Zotero.Sync.Runner.sync()`**；状态以条目的 `version/synced` 与 `Notifier` 事件为准。回写合并时用最近一次远端 `sha` 抑制回声（避免自己写的修订又被当远端改写）。
+- **拉取路径**：`Zotero.Notifier.registerObserver(observer, ['item'])`，只处理属于同步分类的笔记（add/modify/delete/trash；远端写库/删除由同步引擎以 `skipAutoSync: true` 触发，真机已捕获到该标志）；防抖后扫描分类内笔记 → `parseNote` 分组 → `decodeEntry`（sha 校验）→ 合并 → 落盘 → 广播 `zotero-graph:relations-changed`。用户手工编辑同步笔记导致校验失败时忽略该条并提示，不覆盖用户文本。
+- **首次启用**：本地 667 条 → 695 条笔记（约 23.8M 字符、≈22.7 MiB），分批创建并显示进度；之后增量。
+- **兼容与回退**：`relations.json` 格式不变（仍 v2），同步层是纯投影；旧版插件/未启用设备看到的就是普通笔记；停用保留笔记不动，或删分类 + 状态文件即回退；未知 `v`/`kind` 的笔记一律不动。分类被误删时按本地 `relations` + `removed` 重建（会重新上传全量）。
+
+## 4. 可行性验证（2026-12-27）
+
+### 4.1 材料
+
+| 材料 | 位置 | 用途 |
+|---|---|---|
+| 格式/分片/合并原型 | `scripts/spikes/cloud-sync/proto.js` | 纯 JS（零宿主依赖）utf8/base64/sha256、`projectEntry/encodeEntry/encodeTombstone/parseNote/decodeEntry/mergeDecision` |
+| 真实数据体检 | `scripts/spikes/cloud-sync/analyze.mjs` | 读真实 `zotero-graph-relations.json`（只读），报告落 `build/sync-spike-format-report.json` |
+| 真机探针 | `scripts/spikes/cloud-sync/real-machine-{env,probe,restore,bignote}.js` | 在 Zotero「执行 JavaScript」里跑；结果写 `<ProfD>/zg-sync-*.json`；探针自带清理与偏好恢复 |
+| 单测 | `tests/cloud-sync-spike.test.mjs` | 9 条，`node:vm` 裸上下文加载原型，`node:crypto`/`Buffer` 作对照组 |
+
+### 4.2 结果
+
+**真机链路（`real-machine-probe.js`，Zotero 10.0.8）**
+
+| 检查 | 结果 |
+|---|---|
+| 环境 | userID `3561009`、我的文库可同步、凭证已配置、`sync.autoSync=true`、`crypto.subtle` 可用 |
+| 专用分类 | 创建 `ZGL-SPIKE-同步可行性验证（临时）`，1.27s 上传（version 87977） |
+| 创建与本地回读 | 3 条笔记 402ms：载荷 8,312 / 100,000 / 40,800 字符 base64（HTML 8,633 / 100,321 / 41,121 字符）；入库重读与写入**逐字符一致**；标题为 `ZGL 同步数据 · u:3561009:… · 1/1`、`1/2`、`2/2`；归入分类 279 |
+| 上传 | 1.91s，3 条均 `version=87980, synced=true`，未同步列表清空、同步队列为空、无错误 |
+| 修改（原地） | 改内容后事件 `modify`；同步 1.25s，版本 87980→87981；`skipAutoSync` 保存触发的 `modify` 事件带 `skipAutoSync=true`（模拟远端写库可被观察者区分） |
+| 排除性 | 顶层条目 4,810 条，笔记 7 条；我们的笔记均 `isNote() && !isRegularItem()`，分类子项 3 条全是笔记 → 不会被总览/身份索引当种子（代码里本就只收 `isRegularItem()`） |
+| 回收站 / 彻底删除 | 回收站 + 同步 2.71s → 笔记与分类均 `deleted=true, synced=true`（version 87985/87982）；清空 + 同步 1.55s → 本地无残留、未同步为空、队列空；全过程无同步错误 |
+
+**100k 字符服务端回执（`real-machine-bignote.js`）**：创建 100,307 字符笔记 → 上传 2.26s（version 87989, synced）→ 用 `Zotero.Sync.Data.Local.getAPIKey()` 直接 `GET /users/3561009/items/<key>`：`status 200`，`serverLen=100307=sentLen`，`exact=true`，首尾标记完整。随后清理并恢复 `sync.storage.enabled` 偏好（`clear` 回到默认 true，prefs.js 无残留）。
+
+**真实数据体检（667 条，`analyze.mjs`）**
+
+| 指标 | 数值 |
+|---|---|
+| 源文件 | 17,632,191 字节；667 条目、27,184 篇 papers；39,015 条记录 |
+| 同步投影 | JSON 17,338,512 字符 → base64 23,565,704 字符 → 笔记 HTML 23,782,544 字符；剥掉 `local*` 字段 194,001 个；附带 papers 38,977 篇次 |
+| 分片 | **695 条笔记** = 639 条单分片 + 28 条两分片（4.2%）；最大单片 HTML **100,312 字符**（< 250,000 上限）；无三分片 |
+| 往返 | 667/667 解码并逐字段相等；纯 JS sha256/base64 与 `node:crypto`/`Buffer` 667/667 一致 |
+| 耗时 | 全量编码 12.8s（均摊 ≈19ms/条，最大条目 ≈80ms）；解析 695 条 12.9ms |
+| 合并判定 | 9 个场景全过；200 组伪随机副本交换参数结论必相反；两台设备独立比较选出的赢家一致 |
+| 单测 | 新增 9/9；`npm test` **319/319** |
+
+### 4.3 验证中发现的环境问题（影响实现）
+
+- 本机启动同步在**数据同步完成后**卡在「在 我的文库 中正在同步文件」（WebDAV `nas.home.xyz:5005` 返回 403），`syncInProgress` 持续 >5 分钟；`Runner.stop()` 调用后 40s 内仍未退出，只能重启进程。
+- 处理：探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过文件同步，结束后 `Zotero.Prefs.clear` 恢复；恢复后 prefs.js 已无该键。
+- 结论：**数据同步与文件同步是独立的两段**，文件同步故障不影响数据上传本身（关掉后每次数据同步 1.2–2.7s 完成）；但 `Runner.sync()` 走串行队列会被卡住的会话堵住，所以插件的写路径/状态展示不能依赖它，见 §3 与 §6。
+
+## 5. 实施计划（验证通过后的步骤）
+
+### 阶段 2：纯逻辑模块 + 单测（零 Zotero 依赖）
+
+- 新增 `modules/sync-format.js`：从原型提升（`projectEntry` / `encodeEntry` / `encodeTombstone` / `parseNote` / `decodeEntry` / `mergeDecision` / 纯 JS 编解码与 sha256）；补 `tests/sync-format.test.mjs`（迁移现有 9 条）。
+- 新增 `modules/sync-merge.js`：`mergeRemoteEntry(localEntry, remoteDecoded, localPapers)` 与 `applyTombstone`——records 按 `(type, paperId)` 对齐保留本地 `local*`、papers 取并集、返回是否变化与胜者来源；补单测（远端更新覆盖、旧数据不覆盖、同刻决胜、墓碑删除、本地字段保留、幂等）。
+- 验证：`npm test` 全绿；对真实数据复跑 `analyze.mjs` 类型体检（往返/合并）。
+
+### 阶段 3：存储与编排（接 Zotero）
+
+- 新增 `modules/sync-store.js`：确保/定位专用分类（创建、重名/被删/在回收站处理）；写修订（事务内新建笔记 + 退旧笔记）；扫描分类笔记（含回收站过滤）并分组；同步状态文件 `<ProfD>/zotero-graph-sync-state.json`（`deviceId`、`userId`、各条目 `noteKeys/rev/sha`、待写队列、最后扫描时间）。
+- 新增 `modules/sync.js`：生命周期（启用时初始化、停用时撤销）、脏标记（由 `relations.js` 在保存/`markMatched`/删除后调用或监听）、防抖写入、`Notifier` 拉取与回声抑制、合并落盘后广播 `zotero-graph:relations-changed`、状态查询（未启用/已同步条数/待上传）。
+- 修改：`bootstrap.js`（加载并 `publish` 新模块——唯一加载点）、`modules/core-registry.js`（`NAMES` 增 `syncFormat/syncMerge/syncStore/sync`）、`prefs.js`（`extensions.zotero-graph.syncEnabled` 默认 `false`；可选 `syncDebounceMs`）、`content/preferences.xhtml|.js`（同步分组：开关、状态、说明「会在文库创建专用分类，请勿删除/编辑」、首次全量进度）、`locale/{zh-CN,en-US}/zotero-graph.ftl`（键集对齐）、`content/graph.js` 与 `modules/item-pane.js`（只读状态行/待同步提示，轻量）、`content/style.css`（状态样式）。
+- 不改：`relations.js` 落盘格式（保持 v2），只在写入成功后通知同步层；`overview.js`/`identity.js` 维持现有 `isRegularItem()` 过滤，另加一条「跳过同步分类」的防御性检查与单测。
+- 验证：`node --check`；`npm test`（格式/合并/存储桩/排除性/回声抑制）；`sh scripts/deploy.sh` + 重启，真机单设备：开开关→首次全量→改一条→自动上传→回收站/清空→停用回退。
+
+### 阶段 4：兼容、迁移与文档
+
+- 首次启用引导：批处理（每批 ~30 条，`setTimeout` 让出主线程）+ 进度；已有 `relations.json` 无需迁移；旧版/未启用设备忽略笔记。
+- 分类被删/改名/清空后的重建与墓碑策略（保留 `removed` 墓碑笔记，避免旧数据复活）；换账号（userID 变化）时停用并提示，不混写。
+- 新 ADR `docs/adr/0012-cloud-sync-via-notes.md`（记录否决项：Web API 直传、附件文件、WorkBuddy 云服务、原地改笔记）；`docs/api/{sync-format,sync-merge,sync-store,sync}.md`；`docs/configuration.md`、`docs/troubleshooting.md`（WebDAV 文件同步卡住的现象与「同步状态看条目而非全局」）、`docs/architecture.md`、`docs/api/README.md`、`docs/api/bootstrap-main.md`。
+- 验证：文档与实现逐条对照；`docs/INDEX.md` 状态更新；`npm test`；`git diff` 检查无调试残留。
+
+### 阶段 5：跨设备与加固
+
+- 双设备实测：设备 A 改条目、设备 B 拉取后合并并保留本地匹配状态；两端同时改同一条目→按 `updatedAt` 决胜、败者修订被清；删除→墓碑同步；离线→恢复后收敛。若只有一台机器，可用第二个 profile + 同一账号（或 Web API 直接写入/删除一条同步笔记模拟远端）验证。
+- 故障注入：同步开关关闭、分类被删、笔记被用户编辑（校验失败忽略并提示）、未知 `v`/`kind` 跳过、网络失败重试与退避。
+- 性能：首次全量 695 条分片创建与上传耗时；大库（>2,000 条）防抖写入与扫描开销；`Notifier` 高频事件合批。
+- 验收清单写入 `docs/specs/acceptance-checklist.md`，截图/日志归档 `docs/assets/verification/`。
+
+## 6. 风险与回退
+
+- **首启体量**：一次上传约 23.8M 字符 / 695 条笔记，弱网需数分钟 → 分批写入 + 进度；后续只增量。
+- **库内可见物**：个人文库多一个分类与数百条笔记 → 分类名与笔记标题明确标注「同步数据」，设置页说明请勿删改；总览/匹配已排除。
+- **对象冲突**：只增不改规避 Zotero 对象级冲突弹窗；残余竞态是旧修订被删而另一端尚未拉到——那端仍能拿到新修订，最坏只是短暂少一次中间态。
+- **文件同步故障（本机已见）**：不影响数据上传；写路径不等 `Runner.sync()`，状态以 `item.version/synced` 与 `Notifier` 为准；`docs/troubleshooting.md` 记录用户侧自查。
+- **单笔记上限**：单片 100,000 字符 + 片头 ≈100.3k，远低于 250,000；若未来单条超过 2 片自动扩展，无需改格式。
+- **回退**：关闭 `syncEnabled` 即停写；删除同步分类 + `zotero-graph-sync-state.json` 即彻底移除；本地 `relations.json` 全程不受影响。
+
+## 7. 待确认（进入阶段 2 前）
+
+1. 接受「个人文库 + 专用分类 + 数百条独立笔记」作为官方同步的唯一落点（数据用 Zotero 账号端到端同步，不引入第三方后端）。
+2. 同步默认关闭（用户手动开启），首次开启做一次全量上传——是否接受。
+3. 群组库条目的关系 v1 暂不同步，是否接受。
+4. 是否需要图谱窗口/条目面板上的同步状态提示，还是只在设置页展示。

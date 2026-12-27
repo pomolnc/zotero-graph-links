@@ -76,6 +76,9 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `mine-item-pane-list.png` | 同上：选中挖掘写入的条目「Perfect static balancing using Cardan-gear spring mechanisms」（1-L6LA8AEU），「引用与施引」头部 `本文引用的文献 — 引用 (50 条)`，行内「库内」/「未收录」徽标与打开按钮 |
 | `mine-item-pane-footer.png` | 同上：该条目底栏显示新 `truncated.limits` 文案「数据源返回 引用 50 · 施引 26，上限 引用 200 条 · 施引 20 条，已截断 6 条」，关系图谱 16 节点 / 32 条邻居关联边 / 15 条引用被引边 |
 | `mine-session.txt` | 批量挖掘真机会话摘录：0.6.0 xpi SHA-256 9506fe2b… 与部署一致、重启日志 `init items=663`、relations.json 17,578,959 bytes（items 663 / papers 27111 / records 38874）、总览与面板逐项数字、237/237 测试 |
+| `cloud-sync-spike/real-machine-probe.json` | 云端同步可行性验证主探针（2026-12-27，Zotero 10.0.8）：专用分类 + 3 条笔记（含 100,000 字符分片）创建/入库重读逐字符一致/自动同步 1.91s/修改升版 87980→87981/Notifier 事件（含 skipAutoSync）/笔记与同步分类不被当作常规条目/回收站与清空同步无错误/无残留 |
+| `cloud-sync-spike/real-machine-bignote.json` | 100,307 字符单条笔记经 Web API `GET /users/3561009/items/<key>` 回读与发送逐字符一致（`exact=true`, `serverVersion=87989`），清理后偏好已恢复 |
+| `cloud-sync-spike/format-report.json` | 真实 relations.json（667 条目 / 39,015 记录）同步投影体检：695 条笔记（639 单分片 + 28 两分片）、最大单片 HTML 100,312 字符、往返 667/667、与 node:crypto/Buffer 逐条一致、合并判定 9 场景全过 |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 
