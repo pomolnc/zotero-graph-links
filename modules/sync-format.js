@@ -86,44 +86,68 @@ var ZoteroGraphSyncFormat = {
   // ---------- 编码底层（纯 JS，零宿主依赖） ----------
 
   utf8ToBytes(str) {
-    const out = [];
-    for (let i = 0; i < str.length; i++) {
-      let c = str.charCodeAt(i);
-      if (c >= 0xD800 && c <= 0xDBFF) {
-        const c2 = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+    const s = String(str);
+    const len = s.length;
+    // 一次分配（BMP 每字符最多 3 字节；代理对 2 字符 4 字节也放得下），写完再裁到实际长度
+    const out = new Uint8Array(len * 3);
+    let p = 0;
+    for (let i = 0; i < len; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) {
+        out[p++] = c;
+      }
+      else if (c < 0x800) {
+        out[p++] = 0xC0 | (c >> 6);
+        out[p++] = 0x80 | (c & 0x3F);
+      }
+      else if (c >= 0xD800 && c <= 0xDBFF) {
+        const c2 = i + 1 < len ? s.charCodeAt(i + 1) : 0;
         if (c2 >= 0xDC00 && c2 <= 0xDFFF) {
-          c = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00);
+          const cp = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00);
+          out[p++] = 0xF0 | (cp >> 18);
+          out[p++] = 0x80 | ((cp >> 12) & 0x3F);
+          out[p++] = 0x80 | ((cp >> 6) & 0x3F);
+          out[p++] = 0x80 | (cp & 0x3F);
           i++;
         }
-        else c = 0xFFFD;
+        else {
+          out[p++] = 0xEF; out[p++] = 0xBF; out[p++] = 0xBD;
+        }
       }
-      else if (c >= 0xDC00 && c <= 0xDFFF) c = 0xFFFD;
-      if (c < 0x80) out.push(c);
-      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 0x3F));
-      else if (c < 0x10000) out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
+      else if (c >= 0xDC00 && c <= 0xDFFF) {
+        out[p++] = 0xEF; out[p++] = 0xBF; out[p++] = 0xBD;
+      }
       else {
-        out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 0x3F), 0x80 | ((c >> 6) & 0x3F),
-          0x80 | (c & 0x3F));
+        out[p++] = 0xE0 | (c >> 12);
+        out[p++] = 0x80 | ((c >> 6) & 0x3F);
+        out[p++] = 0x80 | (c & 0x3F);
       }
     }
-    return new Uint8Array(out);
+    return out.slice(0, p);
   },
 
   bytesToUtf8(bytes) {
-    let out = '';
+    const len = bytes.length;
+    const parts = [];
+    let units = [];
+    const flush = () => {
+      if (!units.length) return;
+      parts.push(String.fromCharCode.apply(null, units));
+      units = [];
+    };
     let i = 0;
-    while (i < bytes.length) {
+    while (i < len) {
       const b0 = bytes[i];
       let cp;
       if (b0 < 0x80) { cp = b0; i += 1; }
       else if ((b0 & 0xE0) === 0xC0) {
-        if (i + 1 >= bytes.length || (bytes[i + 1] & 0xC0) !== 0x80) throw new Error('UTF-8 序列非法 @' + i);
+        if (i + 1 >= len || (bytes[i + 1] & 0xC0) !== 0x80) throw new Error('UTF-8 序列非法 @' + i);
         cp = ((b0 & 0x1F) << 6) | (bytes[i + 1] & 0x3F);
         if (cp < 0x80) throw new Error('UTF-8 过长编码 @' + i);
         i += 2;
       }
       else if ((b0 & 0xF0) === 0xE0) {
-        if (i + 2 >= bytes.length || (bytes[i + 1] & 0xC0) !== 0x80 || (bytes[i + 2] & 0xC0) !== 0x80) {
+        if (i + 2 >= len || (bytes[i + 1] & 0xC0) !== 0x80 || (bytes[i + 2] & 0xC0) !== 0x80) {
           throw new Error('UTF-8 序列非法 @' + i);
         }
         cp = ((b0 & 0x0F) << 12) | ((bytes[i + 1] & 0x3F) << 6) | (bytes[i + 2] & 0x3F);
@@ -132,7 +156,7 @@ var ZoteroGraphSyncFormat = {
         i += 3;
       }
       else if ((b0 & 0xF8) === 0xF0) {
-        if (i + 3 >= bytes.length || (bytes[i + 1] & 0xC0) !== 0x80
+        if (i + 3 >= len || (bytes[i + 1] & 0xC0) !== 0x80
           || (bytes[i + 2] & 0xC0) !== 0x80 || (bytes[i + 3] & 0xC0) !== 0x80) {
           throw new Error('UTF-8 序列非法 @' + i);
         }
@@ -142,45 +166,118 @@ var ZoteroGraphSyncFormat = {
         i += 4;
       }
       else throw new Error('UTF-8 首字节非法 @' + i);
-      out += String.fromCodePoint(cp);
+      if (cp <= 0xFFFF) units.push(cp);
+      else {
+        const v = cp - 0x10000;
+        units.push(0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
+      }
+      if (units.length >= 8192) flush();
     }
-    return out;
+    flush();
+    return parts.join('');
   },
 
   B64_ALPHABET: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',
+  _B64_CODES: null,
+  _B64_DEC: null,
+
+  /** 字母表各字符的 ASCII 码（编码时避免逐字符拼字符串）。 */
+  _b64Codes() {
+    if (this._B64_CODES) return this._B64_CODES;
+    const A = this.B64_ALPHABET;
+    const codes = new Array(A.length);
+    for (let i = 0; i < A.length; i++) codes[i] = A.charCodeAt(i);
+    this._B64_CODES = codes;
+    return codes;
+  },
+
+  /** 128 项反查表：字符码 → 6 位值（非法字符 -1），避免解码时每个字符 indexOf。 */
+  _b64DecTable() {
+    if (this._B64_DEC) return this._B64_DEC;
+    const T = new Array(128);
+    for (let i = 0; i < 128; i++) T[i] = -1;
+    const A = this.B64_ALPHABET;
+    for (let i = 0; i < A.length; i++) T[A.charCodeAt(i)] = i;
+    this._B64_DEC = T;
+    return T;
+  },
+
+  /** ASCII 字节数组 → 字符串（分块 fromCharCode，避免逐字符拼接）。 */
+  _asciiToString(bytes) {
+    const parts = [];
+    const CHUNK = 8192;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const end = Math.min(bytes.length, i + CHUNK);
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, end)));
+    }
+    return parts.join('');
+  },
 
   b64Encode(bytes) {
-    const T = this.B64_ALPHABET;
-    let out = '';
-    for (let i = 0; i < bytes.length; i += 3) {
+    const C = this._b64Codes();
+    const len = bytes.length;
+    const out = new Uint8Array(Math.ceil(len / 3) * 4);
+    let j = 0;
+    const full = len - (len % 3);
+    for (let i = 0; i < full; i += 3) {
       const b0 = bytes[i];
-      const b1 = i + 1 < bytes.length ? bytes[i + 1] : undefined;
-      const b2 = i + 2 < bytes.length ? bytes[i + 2] : undefined;
-      out += T[b0 >> 2];
-      out += T[((b0 & 3) << 4) | (b1 === undefined ? 0 : b1 >> 4)];
-      out += b1 === undefined ? '=' : T[((b1 & 15) << 2) | (b2 === undefined ? 0 : b2 >> 6)];
-      out += b2 === undefined ? '=' : T[b2 & 63];
+      const b1 = bytes[i + 1];
+      const b2 = bytes[i + 2];
+      out[j++] = C[b0 >> 2];
+      out[j++] = C[((b0 & 3) << 4) | (b1 >> 4)];
+      out[j++] = C[((b1 & 15) << 2) | (b2 >> 6)];
+      out[j++] = C[b2 & 63];
     }
-    return out;
+    const rem = len - full;
+    if (rem === 1) {
+      const b0 = bytes[full];
+      out[j++] = C[b0 >> 2];
+      out[j++] = C[(b0 & 3) << 4];
+      out[j++] = 61;
+      out[j++] = 61;
+    }
+    else if (rem === 2) {
+      const b0 = bytes[full];
+      const b1 = bytes[full + 1];
+      out[j++] = C[b0 >> 2];
+      out[j++] = C[((b0 & 3) << 4) | (b1 >> 4)];
+      out[j++] = C[(b1 & 15) << 2];
+      out[j++] = 61;
+    }
+    return this._asciiToString(out);
   },
 
   b64Decode(str) {
-    const T = this.B64_ALPHABET;
-    if (typeof str !== 'string' || str.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(str)) {
-      throw new Error('base64 文本非法');
-    }
-    const out = [];
-    for (let i = 0; i < str.length; i += 4) {
-      const c0 = T.indexOf(str[i]);
-      const c1 = T.indexOf(str[i + 1]);
-      const c2 = str[i + 2] === '=' ? 0 : T.indexOf(str[i + 2]);
-      const c3 = str[i + 3] === '=' ? 0 : T.indexOf(str[i + 3]);
+    if (typeof str !== 'string' || str.length % 4 !== 0) throw new Error('base64 文本非法');
+    const len = str.length;
+    if (!len) return new Uint8Array(0);
+    const T = this._b64DecTable();
+    // 允许的填充只有末尾 1~2 个 '='；其它位置出现 '=' 或非法字符都在下面按非法处理
+    let pad = 0;
+    if (str.charCodeAt(len - 1) === 61) pad++;
+    if (str.charCodeAt(len - 2) === 61) pad++;
+    const out = new Uint8Array((len >> 2) * 3 - pad);
+    let j = 0;
+    for (let i = 0; i < len; i += 4) {
+      const q0 = str.charCodeAt(i);
+      const q1 = str.charCodeAt(i + 1);
+      const q2 = str.charCodeAt(i + 2);
+      const q3 = str.charCodeAt(i + 3);
+      const c0 = q0 < 128 ? T[q0] : -1;
+      const c1 = q1 < 128 ? T[q1] : -1;
+      const isEq2 = q2 === 61;
+      const isEq3 = q3 === 61;
+      const c2 = isEq2 ? 0 : (q2 < 128 ? T[q2] : -1);
+      const c3 = isEq3 ? 0 : (q3 < 128 ? T[q3] : -1);
       if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) throw new Error('base64 字符非法');
-      out.push((c0 << 2) | (c1 >> 4));
-      if (str[i + 2] !== '=') out.push(((c1 & 15) << 4) | (c2 >> 2));
-      if (str[i + 3] !== '=') out.push(((c2 & 3) << 6) | c3);
+      if ((isEq2 || isEq3) && i + 4 !== len) throw new Error('base64 文本非法');
+      if (isEq2 && !isEq3) throw new Error('base64 文本非法');
+      out[j++] = (c0 << 2) | (c1 >> 4);
+      if (!isEq2) out[j++] = ((c1 & 15) << 4) | (c2 >> 2);
+      if (!isEq3) out[j++] = ((c2 & 3) << 6) | c3;
     }
-    return new Uint8Array(out);
+    if (j !== out.length) throw new Error('base64 文本非法');
+    return out;
   },
 
   SHA256_K: [
@@ -197,7 +294,6 @@ var ZoteroGraphSyncFormat = {
   sha256Hex(str) {
     const bytes = typeof str === 'string' ? this.utf8ToBytes(str) : str;
     const K = this.SHA256_K;
-    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
     const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
       0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     const len = bytes.length;
@@ -225,16 +321,16 @@ var ZoteroGraphSyncFormat = {
       for (let i = 16; i < 64; i++) {
         const w15 = W[i - 15];
         const w2 = W[i - 2];
-        const s0 = (rotr(w15, 7) ^ rotr(w15, 18) ^ (w15 >>> 3)) >>> 0;
-        const s1 = (rotr(w2, 17) ^ rotr(w2, 19) ^ (w2 >>> 10)) >>> 0;
+        const s0 = (((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3)) >>> 0;
+        const s1 = (((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10)) >>> 0;
         W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
       }
       let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
       for (let i = 0; i < 64; i++) {
-        const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        const S1 = (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) >>> 0;
         const ch = ((e & f) ^ (~e & g)) >>> 0;
         const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
-        const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        const S0 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) >>> 0;
         const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
         const t2 = (S0 + maj) >>> 0;
         h = g; g = f; f = e; e = (d + t1) >>> 0;

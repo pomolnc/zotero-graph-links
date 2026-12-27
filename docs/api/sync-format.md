@@ -80,11 +80,11 @@
 
 | 方法 | 说明 |
 |---|---|
-| `utf8ToBytes(str)` / `bytesToUtf8(bytes)` | UTF-8 ↔ 字节；孤立代理项按 U+FFFD 处理；非法序列/过长编码抛错 |
-| `b64Encode(bytes)` / `b64Decode(str)` | 标准 base64（带 `=` 填充）；非法字符/长度/填充抛错 |
-| `sha256Hex(str \| Uint8Array)` | SHA-256 十六进制小写（64 位）；字符串先按 UTF-8 编码 |
+| `utf8ToBytes(str)` / `bytesToUtf8(bytes)` | UTF-8 ↔ 字节；孤立代理项按 U+FFFD 处理；非法序列/过长编码抛错。实现：编码预分配 `len*3` 的 `Uint8Array` 后 `slice` 收口；解码按 8192 码元分块 `String.fromCharCode.apply`（避免逐字符字符串拼接与参数栈溢出） |
+| `b64Encode(bytes)` / `b64Decode(str)` | 标准 base64（带 `=` 填充）；非法字符/长度/填充抛错。实现：编码用 64 项码表直接写 `Uint8Array`，再按 8192 分块转 ASCII 字符串；解码用 128 项反查表，严格要求长度 `% 4 == 0`、`=` 只在末尾出现 1~2 个，非法字符抛「base64 字符非法」、长度不符抛「base64 文本非法」 |
+| `sha256Hex(str \| Uint8Array)` | SHA-256 十六进制小写（64 位）；字符串先按 UTF-8 编码。压缩函数内联循环右移表达式（去掉了每轮的 `rotr` 闭包调用） |
 
-自带这套实现是为了 Zotero 插件沙箱与 `node:vm` 裸上下文得到完全一致的结果，不赌宿主是否有 `btoa` / `TextEncoder` / `crypto.subtle`；单测与 `node:crypto` / `Buffer` 逐字节对照。
+自带这套实现是为了 Zotero 插件沙箱与 `node:vm` 裸上下文得到完全一致的结果，不赌宿主是否有 `btoa` / `TextEncoder` / `crypto.subtle`；单测与 `node:crypto` / `Buffer` 逐字节对照。阶段 5 只改实现不改变语义与输出，编解码热点优化后真实 667 条首次全量投影/编码从 18.2s 降到 3.7s（见 `docs/specs/cloud-sync.md` §4.7）。
 
 ### 投影与笔记编码
 

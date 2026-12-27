@@ -1,0 +1,69 @@
+{
+  "at": "2026-12-27T15:19:54.708Z",
+  "node": "v22.23.4",
+  "platform": "win32",
+  "source": {
+    "relationsFile": "relations-phase4-backup.json",
+    "bytes": 17632191
+  },
+  "note": "timings are local orchestration + pure-JS projection/encoding + in-memory Zotero API stubs; exclude real SQLite I/O and server upload",
+  "scenarioA": {
+    "localEntries": 667,
+    "sourcePapers": 27184,
+    "totalNotes": 695,
+    "totalNoteChars": 23919498,
+    "maxNoteChars": 100318,
+    "avgNoteChars": 34417,
+    "firstFullMs": 3719.9,
+    "perEntryMs": 5.6,
+    "idleScanMs": 1534,
+    "memBefore": {
+      "rssMb": 168,
+      "heapUsedMb": 104.2
+    },
+    "memAfter": {
+      "rssMb": 328.2,
+      "heapUsedMb": 255
+    },
+    "status": {
+      "state": "idle",
+      "syncedEntries": 667,
+      "pendingUpload": 0,
+      "error": null
+    }
+  },
+  "scenarioB": {
+    "entries": 2001,
+    "source": "real 667 entries cloned 3x (real-size payloads)",
+    "totalNotes": 2085,
+    "firstFullMs": 11806,
+    "perEntryMs": 5.9,
+    "idleScanMs": 4755.3,
+    "debounceMs": 10,
+    "debouncedWriteMs": 4740.3,
+    "debouncedWriteOverheadMs": 4730.3,
+    "memBefore": {
+      "rssMb": 428,
+      "heapUsedMb": 345.4
+    },
+    "memAfter": {
+      "rssMb": 693.7,
+      "heapUsedMb": 584
+    },
+    "status": {
+      "state": "idle",
+      "syncedEntries": 2001,
+      "pendingUpload": 0
+    }
+  },
+  "scenarioC": {
+    "events": 1000,
+    "pullDebounceMs": 50,
+    "scheduleMs": 3.8,
+    "perEventUs": 3.8,
+    "pullsInWindow": 1,
+    "pullsAfterWindow": 1,
+    "stateAtEnd": "idle"
+  },
+  "totalMs": 36933.8
+}

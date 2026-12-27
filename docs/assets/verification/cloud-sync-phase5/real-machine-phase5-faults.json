@@ -1,0 +1,372 @@
+{
+  "at": "2026-12-27T15:23:32.570Z",
+  "ok": true,
+  "error": null,
+  "checks": [
+    "relations holds only the 3-entry fixture",
+    "fixture saved S5YYDC3L",
+    "fixture saved 4XZZSJ3T",
+    "fixture saved DL3YNRYV",
+    "initial upload: 3 entries synced and idle",
+    "initial: 3 valid sync notes in dedicated collection",
+    "tampered html differs from original",
+    "round with corrupt note still completes ok",
+    "corrupt note counted",
+    "warning mentions verification failure",
+    "corrupt note does not block or trigger re-upload",
+    "local entry untouched by corrupt note",
+    "corrupt note not deleted",
+    "corrupt note text left as user wrote",
+    "scan reports corrupt revision",
+    "round with unknown notes completes ok",
+    "unknownNotes counts unknown kind + plain note",
+    "unknown payload version counted as corrupt too",
+    "unknown notes do not block or re-upload local entries",
+    "unknownKind note alive",
+    "unknownKind note text untouched",
+    "futureVersion note alive",
+    "futureVersion note text untouched",
+    "plain note alive",
+    "plain note text untouched",
+    "old sync collection moved to trash",
+    "collection rebuild re-uploads all 3 entries",
+    "new sync collection created",
+    "status idle after collection rebuild",
+    "new collection alive with dedicated name",
+    "new collection holds 3 valid notes",
+    "new notes have fresh ids",
+    "old notes moved to trash after rebuild",
+    "first failure schedules retry #1",
+    "retry #1 delay ~5s in future",
+    "pendingUpload keeps remaining entry",
+    "second failure schedules retry #2 with backoff",
+    "automatic retry recovered to idle and wrote new revision",
+    "createNotes called 3 times (2 failures + 1 success)",
+    "failure pattern F,F,OK",
+    "retry #1 waited ~5s",
+    "retry #2 waited ~10s (exponential backoff)",
+    "status clean after retry recovery",
+    "exactly one valid K2 revision at new rev",
+    "K2 contains new record",
+    "local match fields preserved on K2 after retry upload",
+    "final status clean",
+    "final: 3 entries / 3 live notes in new collection"
+  ],
+  "rounds": {
+    "r1_initial": {
+      "status": {
+        "enabled": true,
+        "state": "idle",
+        "error": null,
+        "warning": null,
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 279,
+        "collectionKey": "HXZYDY3P",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 0,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 0,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385013628,
+        "lastScanAt": 1798385013628,
+        "retryAttempt": 0,
+        "nextRetryAt": 0
+      },
+      "totalNotes": 3
+    },
+    "r2_corruptNote": {
+      "status": {
+        "enabled": true,
+        "state": "idle",
+        "error": null,
+        "warning": "有 1 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）",
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 279,
+        "collectionKey": "HXZYDY3P",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 0,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 1,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385013966,
+        "lastScanAt": 1798385013966,
+        "retryAttempt": 0,
+        "nextRetryAt": 0
+      },
+      "corruptCount": 1,
+      "warning": "有 1 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）",
+      "corruptKeys": [
+        "u:3561009:S5YYDC3L"
+      ],
+      "tamperedNoteID": 11229,
+      "localUpdatedAt": 1798385012571
+    },
+    "r3_unknownNotes": {
+      "status": {
+        "enabled": true,
+        "state": "idle",
+        "error": null,
+        "warning": "有 2 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）",
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 279,
+        "collectionKey": "HXZYDY3P",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 0,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 2,
+        "unknownNotes": 2,
+        "lastSyncAt": 1798385014524,
+        "lastScanAt": 1798385014524,
+        "retryAttempt": 0,
+        "nextRetryAt": 0
+      },
+      "unknownNotes": 2,
+      "corruptCount": 2,
+      "ids": {
+        "unknownKind": 11232,
+        "futureVersion": 11233,
+        "plain": 11234
+      }
+    },
+    "r4_collectionRebuilt": {
+      "trashVia": "+saveTx",
+      "oldColID": 279,
+      "newColID": 280,
+      "newColKey": "229D4CYP",
+      "uploaded": 3,
+      "oldNoteIDs": [
+        11229,
+        11230,
+        11231
+      ],
+      "oldNotesTrashed": [
+        true,
+        true,
+        true
+      ],
+      "newNoteIDs": [
+        11235,
+        11236,
+        11237
+      ],
+      "newScanTotal": 3,
+      "status": {
+        "enabled": true,
+        "state": "idle",
+        "error": null,
+        "warning": null,
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 280,
+        "collectionKey": "229D4CYP",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 0,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 0,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385016778,
+        "lastScanAt": 1798385016778,
+        "retryAttempt": 0,
+        "nextRetryAt": 0
+      }
+    },
+    "r5_retryBackoff": {
+      "triggerAt": 1798385019214,
+      "createCalls": [
+        {
+          "t": 1798385020557,
+          "fail": true
+        },
+        {
+          "t": 1798385025623,
+          "fail": true
+        },
+        {
+          "t": 1798385035669,
+          "fail": false
+        }
+      ],
+      "gap1Ms": 5066,
+      "gap2Ms": 10046,
+      "errorStatus1": {
+        "enabled": true,
+        "state": "error",
+        "error": "simulated transient write failure (stage5)",
+        "warning": null,
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 280,
+        "collectionKey": "229D4CYP",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 1,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 0,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385020557,
+        "lastScanAt": 1798385020557,
+        "retryAttempt": 1,
+        "nextRetryAt": 1798385025599
+      },
+      "errorStatus2": {
+        "enabled": true,
+        "state": "error",
+        "error": "simulated transient write failure (stage5)",
+        "warning": null,
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 280,
+        "collectionKey": "229D4CYP",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 1,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 0,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385025623,
+        "lastScanAt": 1798385025623,
+        "retryAttempt": 2,
+        "nextRetryAt": 1798385035641
+      },
+      "finalStatus": {
+        "enabled": true,
+        "state": "idle",
+        "error": null,
+        "warning": null,
+        "userID": 3561009,
+        "deviceId": "zg-my5zzpxo-bhgfthd1",
+        "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+        "collectionID": 280,
+        "collectionKey": "229D4CYP",
+        "localEntries": 3,
+        "syncedEntries": 3,
+        "tombstoneEntries": 0,
+        "pendingUpload": 0,
+        "pendingDelete": 0,
+        "progress": {
+          "done": 0,
+          "total": 0
+        },
+        "corruptCount": 0,
+        "unknownNotes": 0,
+        "lastSyncAt": 1798385035944,
+        "lastScanAt": 1798385035944,
+        "retryAttempt": 0,
+        "nextRetryAt": 0
+      },
+      "k2TargetRev": 1798385018910
+    }
+  },
+  "context": {
+    "libID": 1,
+    "userID": 3561009,
+    "zotero": "10.0.8",
+    "startedAt": "2026-12-27T15:23:32.570Z",
+    "syncModule": {
+      "retryBaseMs": 5000,
+      "retryMaxMs": 60000,
+      "retryMaxAttempts": 5
+    }
+  },
+  "fixture": [
+    {
+      "key": "S5YYDC3L",
+      "updatedAt": 1798385012571,
+      "records": 3,
+      "local0": 6001
+    },
+    {
+      "key": "4XZZSJ3T",
+      "updatedAt": 1798385012674,
+      "records": 3,
+      "local0": 6002
+    },
+    {
+      "key": "DL3YNRYV",
+      "updatedAt": 1798385012784,
+      "records": 3,
+      "local0": 6003
+    }
+  ],
+  "final": {
+    "collectionID": 280,
+    "collectionKey": "229D4CYP",
+    "totalNotes": 3,
+    "unknown": 0,
+    "corrupt": 0,
+    "entries": [
+      "u:3561009:S5YYDC3L",
+      "u:3561009:4XZZSJ3T",
+      "u:3561009:DL3YNRYV"
+    ],
+    "status": {
+      "enabled": true,
+      "state": "idle",
+      "error": null,
+      "warning": null,
+      "userID": 3561009,
+      "deviceId": "zg-my5zzpxo-bhgfthd1",
+      "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+      "collectionID": 280,
+      "collectionKey": "229D4CYP",
+      "localEntries": 3,
+      "syncedEntries": 3,
+      "tombstoneEntries": 0,
+      "pendingUpload": 0,
+      "pendingDelete": 0,
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "corruptCount": 0,
+      "unknownNotes": 0,
+      "lastSyncAt": 1798385035944,
+      "lastScanAt": 1798385035944,
+      "retryAttempt": 0,
+      "nextRetryAt": 0
+    }
+  }
+}

@@ -461,11 +461,11 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 
 ### O.2 按顺序自查
 
-1. **设置页**：Zotero 设置 → Zotero Graph Links →「云端同步（实验性）」状态行：未启用 / 已开启·空闲 / 正在上传同步笔记… / 同步出错，带「本地 N 条 · 已上传 N 条 · 已移除 N 条 · 待上传 N 条」、上次同步时间、同步分类名、警告/错误与进度条；「立即同步」只跑插件自己的扫描/合并/补传队列（不等 Runner）。
+1. **设置页**：Zotero 设置 → Zotero Graph Links →「云端同步（实验性）」状态行：未启用 / 已开启·空闲 / 正在上传同步笔记… / 同步出错（自动重试中显示「同步出错，正在自动重试（第 N 次）」）/ 同步出错，带「本地 N 条 · 已上传 N 条 · 已移除 N 条 · 待上传 N 条」、上次同步时间、同步分类名、警告/错误与进度条；「立即同步」只跑插件自己的扫描/合并/补传队列（不等 Runner）。
 2. **看专用分类**：在「我的文库」找到「Zotero Graph Links · 同步数据（请勿删除）」，里面应有 `ZGL 同步数据 · u:<userID>:<itemKey> · i/n` 笔记（删除过的条目只有 `ZGL 同步数据 · 已移除 · …` 墓碑）。笔记的修改时间/是否进入回收站比全局同步图标更可靠。
 3. **看条目层面**：条目面板页脚只读行显示「云端同步：此条已上传 / 此条待上传」；或在「工具 → 开发者 → 执行 JavaScript」里：
    - `Zotero.__zoteroGraph.modules.sync.getEntryStatus('1-<itemKey>')` → `synced / pending / none / unsupported / disabled`；
-   - `Zotero.__zoteroGraph.modules.sync.getStatus()` → 状态行同款快照（`localEntries/syncedEntries/tombstoneEntries/pendingUpload/lastSyncAt/lastError`）。
+   - `Zotero.__zoteroGraph.modules.sync.getStatus()` → 状态行同款快照（`localEntries/syncedEntries/tombstoneEntries/pendingUpload/lastSyncAt/lastError/retryAttempt/nextRetryAt`）。
 4. **看状态文件**：`<ProfD>/zotero-graph-sync-state.json` 的 `entries["u:<userID>:<itemKey>"]`（`rev/sha/deviceId/total/noteIDs/noteKeys`）、`tombstones`、`lastSyncAt/lastScanAt/lastError`；`noteKeys` 对应的笔记应仍在分类里存活。
 
 ### O.3 常见症状
@@ -476,6 +476,9 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 | 提示「无法定位 Zotero 个人文库，云端同步未启动」 | `Zotero.Libraries.userLibraryID` 取不到；重开 Zotero 后重试，仍失败查启动日志 `module load failed`。 |
 | 提示「Zotero 账号已更换（原 …，当前 …）…」 | 状态文件的 `userID` 与当前登录账号不一致，插件拒绝混写并回滚开关。确认要用新账号同步后：停用、删除旧专用分类与 `zotero-graph-sync-state.json`，再用新账号重新开启（会重新全量上传）。 |
 | 状态行停在「等待上传 / 待上传 N 条」或进度条不动 | ① 确认开关仍勾选；② 点「立即同步」看是否重试成功；③ 看 `lastError`/日志 `Zotero Graph Links Sync: error`；④ 同步笔记已保存但 Zotero 数据同步较慢/失败时，状态行仍显示已上传——「已上传」指写入本机文库并交给 Zotero；真正跨设备到达看另一台设备的同步分类笔记与扫描结果。**若全局显示文件同步（WebDAV）报错或卡住，不需要等它**：它不影响数据同步，插件也不等 Runner。 |
+| 状态行显示「同步出错，正在自动重试（第 N 次）」 | 写笔记/落盘/合并/分类操作等临时失败会自动重试：间隔 5s → 10s → 20s → 40s → 60s（第 5 次后退避封顶 60s），最多 5 次。期间「待上传 N 条」保留未完成部分（已成功的不重复写）；等它自己恢复成「空闲」即可，也可以点「立即同步」提前重跑。若一直恢复不了，看 `lastError` 与同步分类是否被删/满/被其他程序占用；账号未登录/账号更换/文库定位失败/模块未加载这类错误**不会**自动重试（重试无意义），按对应行处理。 |
+| 重试 5 次后仍显示「同步出错」且不再自动重试 | 退避次数已耗尽（`retryAttempt = 5`、`nextRetryAt = 0`），避免无限打扰。修好根因（网络/磁盘/账号/分类）后点「立即同步」，或让下一条本地改动/Notifier 事件再触发一轮；成功后 `retryAttempt/nextRetryAt` 归零、错误文案清空。停用再启用、退出重启也会清零重试计数。 |
+| 一批多条上传时中途失败，部分条目没写进去 | 每轮上传逐条落盘状态，失败轮 `pendingUpload` 只保留未成功的条目数（如 2 条里第 2 条失败则 `pendingUpload = 1`），已成功的条目不会在重试时重复写；自动重试或手动「立即同步」会按重新扫描的计划只补剩余条目。 |
 | 状态行出现「⚠ 有 N 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）」 | 分类里有同步笔记正文被手工改过/损坏，`decodeEntry` 校验和不匹配。插件**不覆盖、不删除**这些笔记，只在清理旧修订时跳过它们。处理：在本机或另一台健康设备确认该条目有正常修订；直接损坏笔记移入回收站，再点「立即同步」——若本地仍有该条目，`missing-notes`/`changed` 会补写一版规范修订；若本地也已无有效条目，让健康设备修改/重传一次。**不要手工改笔记正文**。 |
 | 专用分类被删、改名或清空 | `ensureCollection` 先按状态里的 `collectionKey` 找（改名也能找回），再按分类名找存活分类，都没有则新建；状态原本有分类却找不到时返回 `recreated=true`，上传计划把本地 `relations` 全部重写（`missing-notes`/`new`），墓碑也会保留防旧数据复活。若分类在回收站，先从回收站恢复或让它新建后跑一轮。 |
 | 另一台设备的改动很久才出现 | 远端笔记到达后由 `Zotero.Notifier` 防抖 800ms 自动拉取；确认两台设备登录同一 Zotero 账号且都开启数据同步；在本机点「立即同步」可强制扫描合并。仅开启同步设置但从未上传过的设备，首次会全量上传本地已有条目。 |
@@ -492,8 +495,8 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 ### O.5 日志关键字
 
 - 插件 debug 前缀：`Zotero Graph Links Sync:`（编排/错误/校验警告）、`Zotero Graph Links SyncStore:`（状态文件/分类/清理笔记失败）、`Zotero Graph Links:`（关系落盘）。
-- 关键串：`sync error`、`merge failed for`、`trash stale after`、`registerObserver failed`、`合并远端改动后写入本地失败`、`校验失败`、`账号已更换`。
+- 关键串：`sync error`、`retry #`（安排第 N 次自动重试及延迟）、`retry exhausted after`（退避次数耗尽）、`merge failed for`、`trash stale after`、`registerObserver failed`、`合并远端改动后写入本地失败`、`校验失败`、`账号已更换`。
 - 通知主题：`zotero-graph:sync-status`（状态变化）、`zotero-graph:relations-changed`（合并落盘后其它副本重读）。
 
-**验证参考**：单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device}.test.mjs`；真机单设备链路 `docs/assets/verification/cloud-sync-phase3/`；真机双设备实测（A 为插件本体，B 用生产模块模拟，共用同步分类）`docs/assets/verification/cloud-sync-phase4/`（含 `zg-phase4-dual.json` 7 轮 57 项检查与设置页截图）。
+**验证参考**：单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs`；真机单设备链路 `docs/assets/verification/cloud-sync-phase3/`；真机双设备实测（A 为插件本体，B 用生产模块模拟，共用同步分类）`docs/assets/verification/cloud-sync-phase4/`（含 `zg-phase4-dual.json` 7 轮 57 项检查与设置页截图）；阶段 5 真机故障注入（篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）`docs/assets/verification/cloud-sync-phase5/`（`real-machine-phase5-faults.json` 48 项检查、`real-machine-phase5-cleanup.json`、`perf-667-and-2001.json`）。
 

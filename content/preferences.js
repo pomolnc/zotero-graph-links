@@ -66,7 +66,9 @@
         stateText = '正在合并其它设备的改动…';
         break;
       case 'error':
-        stateText = '同步出错';
+        stateText = (status.retryAttempt
+          ? '同步出错，正在自动重试（第 ' + status.retryAttempt + ' 次）'
+          : '同步出错');
         break;
       default:
         stateText = (status.pendingUpload || status.pendingDelete) ? '已开启 · 等待上传' : '已开启 · 空闲';
@@ -87,6 +89,11 @@
     var hint = '';
     if (status.state === 'uploading' || status.state === 'pulling' || (status.pendingUpload || status.pendingDelete)) {
       hint = '同步笔记通过 Zotero 自己的自动同步上传；写完后不需要点「立即同步」，Zotero 会在后台自动同步。若一直停在待上传，可点「立即同步」重试。';
+    }
+    else if (status.state === 'error') {
+      hint = status.retryAttempt
+        ? '写同步笔记或合并时遇到临时错误，会自动重试（间隔逐次加倍，最多 5 次）；也可以点「立即同步」马上重试。'
+        : '同步出错，请查看上面的提示；稍后可点「立即同步」重试。';
     }
     else if (status.state === 'idle') {
       hint = '已全部上传。之后每次抓取或删除引用记录，会在约 1.5 秒后自动写入新修订并交给 Zotero 同步。';

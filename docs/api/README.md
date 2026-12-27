@@ -21,7 +21,7 @@
 | `ZoteroGraphSyncFormat` | `modules/sync-format.js` | 同步层（纯函数：`zgl-sync/1` 笔记格式/编解码/胜负判定） |
 | `ZoteroGraphSyncMerge` | `modules/sync-merge.js` | 同步层（纯函数：远端载荷合入本地） |
 | `ZoteroGraphSyncStore` | `modules/sync-store.js` | 同步层（专用分类/同步笔记/状态文件/扫描） |
-| `ZoteroGraphSync` | `modules/sync.js` | 同步层（生命周期/防抖上传/Notifier 拉取/`syncNow` 编排/状态） |
+| `ZoteroGraphSync` | `modules/sync.js` | 同步层（生命周期/防抖上传/Notifier 拉取/`syncNow` 编排/失败重试退避/状态） |
 
 因此模块文档集中放在本目录，**不在 `modules/` 下建 `README.md` 子目录树**——那会和 `loadSubScript` 的平铺加载方式冲突，也让 `scripts/build.py` 的打包路径变复杂。
 

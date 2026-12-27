@@ -16,6 +16,8 @@
  *      即便没有标记，状态里记录的 (rev, sha, deviceId, noteKeys) 也让自回声在 pull 里判 noop。
  *   4. 未知格式 / 校验失败的同步笔记一律不动，只在状态里记 warning 给界面提示。
  *   5. 群组库 v1 不同步：只处理个人文库（u:<userID>:<itemKey>）。
+ *   6. 写盘/合并失败自动重试：指数退避（RETRY_BASE_MS 起翻倍、封顶 RETRY_MAX_MS、最多
+ *      RETRY_MAX_ATTEMPTS 次）；账号/模块类不可重试错误不排期；成功或停用即重置。
  */
 var ZoteroGraphSync = {
   PREF_ENABLED: 'extensions.zotero-graph.syncEnabled',
@@ -23,6 +25,9 @@ var ZoteroGraphSync = {
   DEBOUNCE_MS: 1500,
   PULL_DEBOUNCE_MS: 800,
   BATCH_SIZE: 30,
+  RETRY_BASE_MS: 5000,
+  RETRY_MAX_MS: 60000,
+  RETRY_MAX_ATTEMPTS: 5,
   NOTIFY_TOPIC: 'zotero-graph:sync-status',
   STORE_ID: 'zoterograph-sync',
 
@@ -33,6 +38,9 @@ var ZoteroGraphSync = {
   _queue: Promise.resolve(),
   _timer: null,
   _timerKind: null,
+  _retryTimer: null,
+  _retryAttempt: 0,
+  _retryAt: 0,
   _observer: null,
   _observerID: null,
   _listeners: [],
@@ -169,6 +177,7 @@ var ZoteroGraphSync = {
     const wantEnabled = !!this._getPref(this.PREF_ENABLED, false);
     if (!wantEnabled) {
       this.enabled = false;
+      this._resetRetry();
       this._status.state = 'disabled';
       this._notify();
       return this.getStatus();
@@ -188,14 +197,19 @@ var ZoteroGraphSync = {
   _validateAccount() {
     const store = this._storeObj();
     const userID = store.getUserID();
+    const fail = msg => {
+      const err = new Error(msg);
+      err.nonRetryable = true;
+      return err;
+    };
     if (!userID) {
-      throw new Error('未登录 Zotero 账号：请先在 Zotero 设置里登录并开启数据同步，再启用云端同步');
+      throw fail('未登录 Zotero 账号：请先在 Zotero 设置里登录并开启数据同步，再启用云端同步');
     }
     const libID = store.getLibraryID();
-    if (!libID) throw new Error('无法定位 Zotero 个人文库，云端同步未启动');
+    if (!libID) throw fail('无法定位 Zotero 个人文库，云端同步未启动');
     const state = store.state;
     if (state.userID && Number(state.userID) !== Number(userID)) {
-      throw new Error('Zotero 账号已更换（原 ' + state.userID + '，当前 ' + userID
+      throw fail('Zotero 账号已更换（原 ' + state.userID + '，当前 ' + userID
         + '），为避免两台账号的数据混写已停止同步；请确认后清理同步状态再重新开启');
     }
     return { userID, libID, state };
@@ -210,6 +224,7 @@ var ZoteroGraphSync = {
     this._registerObserver();
     await store.ensureCollection();
     await store.saveState();
+    this._resetRetry();
     this._setState('idle');
     this._status.error = null;
     this._notify();
@@ -255,6 +270,7 @@ var ZoteroGraphSync = {
   disable() {
     this.enabled = false;
     this._clearTimer();
+    this._resetRetry();
     this._unregisterObserver();
     this._dirtyKeys.clear();
     this._pending = { entries: 0, tombstones: 0 };
@@ -269,6 +285,7 @@ var ZoteroGraphSync = {
   /** 插件卸载/关闭时收尾（不改偏好，保留下一次启动的启用状态）。 */
   shutdown() {
     this._clearTimer();
+    this._resetRetry();
     this._unregisterObserver();
     this.enabled = false;
   },
@@ -361,6 +378,79 @@ var ZoteroGraphSync = {
     catch (e) {
       this._timer = null;
     }
+  },
+
+  /* ---------------- 失败重试与退避 ---------------- */
+
+  /** 第 attempt 次重试前的等待（1 起）：base、2×base、4×base…封顶 max。 */
+  _retryDelayFor(attempt) {
+    const n = Math.max(1, Math.floor(Number(attempt) || 1));
+    const base = Number(this.RETRY_BASE_MS) > 0 ? Number(this.RETRY_BASE_MS) : 5000;
+    const max = Number(this.RETRY_MAX_MS) > 0 ? Number(this.RETRY_MAX_MS) : 60000;
+    return Math.min(max, Math.round(base * Math.pow(2, n - 1)));
+  },
+
+  _clearRetryTimer() {
+    if (this._retryTimer) {
+      try { clearTimeout(this._retryTimer); }
+      catch (e) { /* 忽略 */ }
+    }
+    this._retryTimer = null;
+  },
+
+  _resetRetry() {
+    this._clearRetryTimer();
+    this._retryAttempt = 0;
+    this._retryAt = 0;
+  },
+
+  /**
+   * 账号/模块/状态类错误重试也不会好（换账号、未登录、模块没加载、功能停用），
+   * 只在错误对象上标 nonRetryable 或消息命中这些关键字时直接放弃重试；
+   * 其余（写笔记/合并/写盘失败）都当作可恢复的临时错误。
+   */
+  _isRetryable(error) {
+    if (!error) return true;
+    if (error.nonRetryable) return false;
+    const msg = String((error && error.message) || error || '');
+    if (!msg) return true;
+    if (/账号已更换|未登录 Zotero 账号|无法定位 Zotero 个人文库|未加载|未启用/.test(msg)) return false;
+    return true;
+  },
+
+  /** 失败后排下一次重试；返回是否已排期。成功/停用时由 _resetRetry 清空。 */
+  _scheduleRetry(error) {
+    if (!this.enabled) return false;
+    if (!this._isRetryable(error)) {
+      this._resetRetry();
+      return false;
+    }
+    const maxAttempts = Math.max(1, Math.floor(Number(this.RETRY_MAX_ATTEMPTS) || 5));
+    if (this._retryAttempt >= maxAttempts) {
+      this._retryAt = 0;
+      this._debug('retry exhausted after ' + this._retryAttempt + ' attempts');
+      return false;
+    }
+    this._retryAttempt++;
+    const delay = this._retryDelayFor(this._retryAttempt);
+    this._clearRetryTimer();
+    this._retryAt = Date.now() + delay;
+    this._debug('retry #' + this._retryAttempt + ' in ' + delay + 'ms: ' + String((error && error.message) || error));
+    try {
+      this._retryTimer = setTimeout(() => {
+        this._retryTimer = null;
+        this._retryAt = 0;
+        if (!this.enabled) return;
+        const p = this.syncNow({ trigger: 'retry', retryAttempt: this._retryAttempt });
+        if (p && typeof p.catch === 'function') p.catch(e => this._setError(e));
+      }, delay);
+    }
+    catch (e) {
+      this._retryTimer = null;
+      this._retryAt = 0;
+      return false;
+    }
+    return true;
   },
 
   /**
@@ -492,7 +582,9 @@ var ZoteroGraphSync = {
       corruptCount: this._status.corruptCount || 0,
       unknownNotes: this._status.unknownNotes || 0,
       lastSyncAt: state ? Number(state.lastSyncAt) || 0 : 0,
-      lastScanAt: state ? Number(state.lastScanAt) || 0 : 0
+      lastScanAt: state ? Number(state.lastScanAt) || 0 : 0,
+      retryAttempt: this._retryAttempt || 0,
+      nextRetryAt: this._retryAt || 0
     };
   },
 
@@ -530,18 +622,27 @@ var ZoteroGraphSync = {
 
   /**
    * 跑一轮同步：扫描 → 拉取合并 → 上传计划（增量/全量）→ 收尾。
-   * 串行排队：并发调用（防抖定时器 + 手动按钮 + 启动）不会交错写同一批笔记。
-   * 返回 { ok, uploaded, tombstones, merged, status }；失败不抛，写进 status.error。
+   * 串行排队：并发调用（防抖定时器 + 手动按钮 + 启动 + 重试）不会交错写同一批笔记。
+   * 返回 { ok, uploaded, tombstones, merged, status }；失败不抛，写进 status.error 并按退避排重试。
    */
   syncNow(opts) {
+    const o = opts || {};
     if (!this.enabled) {
       return Promise.resolve({ ok: false, reason: 'disabled', status: this.getStatus() });
     }
-    const run = () => this._syncNowRun(opts || {});
+    // 新的一轮开始（手动/防抖/重试）：先撤掉尚未触发的重试定时器；失败会在 catch 里重排
+    this._clearRetryTimer();
+    this._retryAt = 0;
+    const run = () => this._syncNowRun(o);
     const task = this._queue.then(run, run);
     this._queue = task.then(() => {}, () => {});
-    return task.catch(e => {
+    return task.then(res => {
+      if (res && res.ok) this._resetRetry();
+      return res;
+    }, e => {
       this._setError(e);
+      if (this.enabled) this._scheduleRetry(e);
+      this._notify();
       return { ok: false, error: this._status.error, status: this.getStatus() };
     });
   },
@@ -567,6 +668,7 @@ var ZoteroGraphSync = {
       store.state.lastError = null;
       await store.saveState();
       this._status.progress = { done: 0, total: 0 };
+      this._status.error = null;
       this._setState('idle');
       this._notify();
       return { ok: true, uploaded: 0, tombstones: 0, merged: merged.count, status: this.getStatus() };
@@ -578,6 +680,7 @@ var ZoteroGraphSync = {
     let uploaded = 0;
     let tombstoned = 0;
     let done = 0;
+    let failed = false;
     const flushState = async () => {
       store.state.libraryID = store.getLibraryID();
       store.state.userID = userID;
@@ -611,6 +714,10 @@ var ZoteroGraphSync = {
         }
       }
     }
+    catch (e) {
+      failed = true;
+      throw e;
+    }
     finally {
       store.state.libraryID = store.getLibraryID();
       store.state.lastSyncAt = Date.now();
@@ -618,11 +725,18 @@ var ZoteroGraphSync = {
       store.state.lastError = null;
       this._rememberNoteIDs();
       await store.saveState();
-      if (this.enabled && uploaded >= plan.entries.length && tombstoned >= plan.tombstones.length) {
-        this._pending = { entries: 0, tombstones: 0 };
+      if (this.enabled) {
+        // 部分失败时保留剩余条数（next 次重试接着传），全部完成才清零
+        this._pending = {
+          entries: Math.max(0, plan.entries.length - uploaded),
+          tombstones: Math.max(0, plan.tombstones.length - tombstoned)
+        };
       }
       this._status.progress = { done: 0, total: 0 };
-      if (this.enabled && this._status.state !== 'error') this._setState('idle');
+      if (this.enabled && !failed) {
+        this._status.error = null;
+        this._setState('idle');
+      }
       this._notify();
     }
     return { ok: true, uploaded, tombstones: tombstoned, merged: merged.count, status: this.getStatus() };
