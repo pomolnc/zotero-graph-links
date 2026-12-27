@@ -1,6 +1,6 @@
 # 云端同步规格（调研 · 可行性验证 · 实施计划）
 
-> 状态：**阶段 3 已完成（2026-12-27）· 待阶段 4/5 文档收尾、跨设备实测与加固**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；生产模块在 `modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`（单测 `tests/sync-{format,merge,store,orchestrator,exclusion}.test.mjs` + `tests/helpers/sync-harness.mjs`），已在 `bootstrap.js` 加载并接入设置页/图谱窗口/条目面板；原型与真机探针仍在 `scripts/spikes/cloud-sync/`。
+> 状态：**阶段 4 文档完成、双设备实测完成（2026-12-27，368/368）· 待阶段 5 剩余项（故障注入、性能复测）**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；生产模块在 `modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`（单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device}.test.mjs` + `tests/helpers/sync-harness.mjs`），已在 `bootstrap.js` 加载并接入设置页/图谱窗口/条目面板；文档见 [ADR-0012](../adr/0012-cloud-sync-via-notes.md) 与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`；原型与真机探针在 `scripts/spikes/cloud-sync/`。
 > 分支：`spike/cloud-sync-feasibility`。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
 
 ## 1. 结论摘要
@@ -131,6 +131,26 @@ relations.json (v2，本地真相)
 
 **验证观察（非缺陷）**：手工构造的远端载荷如果不是本机投影器的规范形状（如 `papers` 缺 `citationCount/url`、`records` 带 `local*`），本机合并后重投影 `sha` 不同于远端 `sha`，会补写一次本机规范修订并退掉旧远端笔记，随后收敛。两台运行同一版本的设备互相上传的都是规范载荷，不会触发这次额外补写。
 
+### 4.6 阶段 4 双设备实测（2026-12-27）
+
+**自动化（`tests/sync-dual-device.test.mjs`，6 条）**：`tests/helpers/sync-harness.mjs` 扩展 `shared` 世界——两台设备共用同一份 `items/collections/counter`（云端笔记与专用分类），各自独立 `files/prefs/observers/profilePath`；用真实 `sync-format/sync-merge/sync-store/sync/relations` 模块显式驱动同步时机。覆盖：①A 首次全量上传，B 首次启用只拉取、不重写（`missing` 新记录）不重复上传（A 的 `local*` 保留）；②A 更新后 B 拉取合并（保留 B 本地匹配 `localItemID`、新记录 `missing`、旧修订退回收站）；③同时修改按 `updatedAt` 新者胜、败者内容丢弃、双端投影一致；④同毫秒修改按 `deviceId` 字典序决胜（`zg-device-b` 胜）并收敛；⑤双向删除墓碑并退旧笔记（`relations.removed` 写本地键 `1-<KEY>`）；⑥一端离线期间双方各自改动，恢复后拉取与补传收敛。`npm test` **368/368**。
+
+**真机（Zotero 10.0.8，userID 3561009；`scripts/spikes/cloud-sync/real-machine-phase4-dual.js`，7 轮 57 项检查全过，证据归档 `docs/assets/verification/cloud-sync-phase4/`）**：设备 A = 真实插件（`ZoteroGraphSync`），设备 B = 探针内模拟设备（`deviceId=zg-stage4-device-b`，`B.items/removed/entries/tombstones` 落盘 `zg-stage4-device-b.json`），B 复用生产 `sync-format/sync-merge/sync-store` 的 `scanCollection/createNote/trashNotes/mergeRemoteEntry/applyTombstone`；fixture 为 3 条真实条目（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`），A 的记录 `localLevel='matched'`、`localItemID=5001..5003`。
+
+| 轮次 | 场景 | 结果 |
+|---|---|---|
+| r1 | A 首次启用 | 建同步分类，全量上传 3 条笔记（valid revision、载荷无 `local*`），状态 `idle`、`syncedEntries=3` |
+| r2 | B 首次拉取 | 3 条全部物化（3 条记录均为新记录 `missing`）；给 `4XZZSJ3T`/`DL3YNRYV` 的首记录标 B 本地匹配（`9101`/`9102`，`stage4-B`） |
+| r3 | A 改 `4XZZSJ3T`（加 `W4100000011`）防抖自动上传 → B 拉取 | B 合并新记录（`recordsAdded=1`）、保留本地匹配 `9101/stage4-B`、其余条目 `ignore`；A 新修订唯一存活、旧修订进回收站 |
+| r4 | B 改 `DL3YNRYV`（加 `W4100000021`）`bUpload` → A 自动拉取 | 仅靠 `Notifier` 拉取，**905ms** 内合并：A 新增 B 记录（`missing`）、保留 A 本地匹配 `5003`、采纳 B 的 `rev/sha/deviceId`；K3 仅剩 B 修订 |
+| r5 | A/B 并发改同一条目 `S5YYDC3L`（A 先上传 `TA`，B 较新 `TB=TA+5000`） | B `ignore` 旧 A 修订后上传 `TB`；A 自动拉取采纳 B 内容、丢弃己方败者记录、保留本地匹配 `5001`；K1 收敛到唯一 B 修订，双端投影逐字符一致 |
+| r6 | 双向墓碑：A `removeForItem(4XZZSJ3T)`，B 删 `DL3YNRYV` 写墓碑 | A 写 `removed` → B 删 K2 记 `removed`；B 墓碑 → A 自动删 K3 并写 `removed`；两端各剩 1 条目 + K2 墓碑笔记 |
+| r7 | A `disable()` 离线，双方各改 `S5YYDC3L`（B 较新） | A 离线期间不合并、不上传；B 上传 `TB7`；A 重新 `enable()` + `syncNow()` 采纳 B 内容、保留本地匹配 `5001`、收敛到 B 修订；最终 A/B 各 `localEntries 1 / syncedEntries 1 / tombstoneEntries 2`、无 pending、双端投影一致 |
+
+**本阶段修正（同刻并发决胜）**：本地条目尚未上传（`stateEntry.rev !== localEntry.updatedAt`）时，`_pullScan` 的 `localOpts` 原先沿用状态里上次上传者的 `deviceId/sha`，会让「同毫秒并发、本机尚未上传」的那次比较用错身份；改为用本机 `state.deviceId` 与实际投影的 `localSha`（`_projectEntryForSync(localEntry).sha`），与 `_buildPlan` 的投影共用同一函数。只影响同毫秒并发的决胜，不影响常规路径（368/368 单测与 r5 真机均验证）。
+
+**验证观察与清理**：真实 `relations.json` 备份为 `build/relations-phase4-backup.json` → 换 3 条 fixture → 验证结束 `sync.disable()` 后用 `probe-stage3-cleanup.js` 清掉全部 10 条同步笔记（含回收站旧修订）与专用分类、删除状态文件 → 恢复 `relations.json` 并与备份逐字节比对一致（items 667 / papers 27184 / removed 0）；`prefs.js` 无 `syncEnabled` 残留、无 `parent.lock`。真机 7 轮共 3 条活笔记（1 条目 + 2 墓碑）、`unknown/corrupt` 均为 0；最终设置页截图 `stage4-prefs-dual-final.png`。
+
 ## 5. 实施计划（验证通过后的步骤）
 
 ### 阶段 2：纯逻辑模块 + 单测（零 Zotero 依赖）— ✅ 已完成（2026-12-27）
@@ -158,19 +178,23 @@ relations.json (v2，本地真相)
   - 修改：`bootstrap.js`（加载并 `publish` 4 个 sync 模块、`shutdown` 先调 `ZoteroGraph.shutdownSync()`）、`modules/core-registry.js`（`NAMES` 增 4 项，不在 `PANEL_REQUIRED`/`WINDOW_REQUIRED`）、`main.js`（`init` 末尾 `initSync()`、新增 `shutdownSync()`）、`prefs.js`（`syncEnabled=false`、`syncDebounceMs=1500`）、`modules/relations.js`（写盘成功后 `_notifySync`）、`modules/overview.js` 与 `modules/identity.js`（`isSyncExcluded` 跳过同步分类笔记）。
   - 测试：`tests/helpers/sync-harness.mjs`（内存文件系统 + Zotero 桩，vm 加载 5 个同步相关模块）、`tests/sync-store.test.mjs` 7 条、`tests/sync-orchestrator.test.mjs` 11 条、`tests/sync-exclusion.test.mjs` 4 条；`tests/module-registry.test.mjs` 补 4 个哑对象。`npm test` **362/362**。真机验证见 §4.5。
 
-### 阶段 4：兼容、迁移与文档
+### 阶段 4：兼容、迁移与文档 — ✅ 已完成（2026-12-27）
 
 - 首次启用引导：批处理（每批 ~30 条，`setTimeout` 让出主线程）+ 进度；已有 `relations.json` 无需迁移；旧版/未启用设备忽略笔记。
 - 分类被删/改名/清空后的重建与墓碑策略（保留 `removed` 墓碑笔记，避免旧数据复活）；换账号（userID 变化）时停用并提示，不混写。
 - 新 ADR `docs/adr/0012-cloud-sync-via-notes.md`（记录否决项：Web API 直传、附件文件、WorkBuddy 云服务、原地改笔记）；`docs/api/{sync-format,sync-merge,sync-store,sync}.md`；`docs/configuration.md`、`docs/troubleshooting.md`（WebDAV 文件同步卡住的现象与「同步状态看条目而非全局」）、`docs/architecture.md`、`docs/api/README.md`、`docs/api/bootstrap-main.md`。
 - 验证：文档与实现逐条对照；`docs/INDEX.md` 状态更新；`npm test`；`git diff` 检查无调试残留。
+- **实际落地补充**：
+  - 文档：`docs/adr/0012-cloud-sync-via-notes.md`（已采纳；背景、选项表、决策细节、后果与未覆盖项）；`docs/api/sync-format.md`、`docs/api/sync-merge.md`、`docs/api/sync-store.md`、`docs/api/sync.md`（含 6 条硬规矩与接线表）；`docs/api/README.md`（全局对象表/依赖图/裸跑列表）；`docs/architecture.md`（同步层与 §2.3 数据流）；`docs/configuration.md`（`syncDebounceMs` 夹 0–60000、状态文件字段与损坏回退）；`docs/troubleshooting.md` §O（数据同步 vs 文件同步、自查顺序、症状表、彻底移除/重置、日志关键字）；`docs/api/graph-ui.md`（`initSyncBadge/renderSyncBadge`）、`docs/api/item-pane.md`（`.zgp-foot-sync`/`syncFootnote`）。
+  - 批处理与进度、分类重建/墓碑保留、账号更换拒绝对齐均已在阶段 3 实现并记录（`BATCH_SIZE=30`、`ensureCollection` 返回 `recreated`、`_validateAccount` 回滚开关）。
+  - 同刻并发决胜修正见 §4.6（`_pullScan` 的 `localOpts` 改用本机 `deviceId` 与实际投影 `sha`）。
 
-### 阶段 5：跨设备与加固
+### 阶段 5：跨设备与加固 — 🔶 部分完成（双设备实测完成；故障注入、性能复测待做）
 
-- 双设备实测：设备 A 改条目、设备 B 拉取后合并并保留本地匹配状态；两端同时改同一条目→按 `updatedAt` 决胜、败者修订被清；删除→墓碑同步；离线→恢复后收敛。若只有一台机器，可用第二个 profile + 同一账号（或 Web API 直接写入/删除一条同步笔记模拟远端）验证。
-- 故障注入：同步开关关闭、分类被删、笔记被用户编辑（校验失败忽略并提示）、未知 `v`/`kind` 跳过、网络失败重试与退避。
-- 性能：首次全量 695 条分片创建与上传耗时；大库（>2,000 条）防抖写入与扫描开销；`Notifier` 高频事件合批。
-- 验收清单写入 `docs/specs/acceptance-checklist.md`，截图/日志归档 `docs/assets/verification/`。
+- 双设备实测：设备 A 改条目、设备 B 拉取后合并并保留本地匹配状态；两端同时改同一条目→按 `updatedAt` 决胜、败者修订被清；删除→墓碑同步；离线→恢复后收敛。若只有一台机器，可用第二个 profile + 同一账号（或 Web API 直接写入/删除一条同步笔记模拟远端）验证。→ **已完成**：自动化 6 条（`tests/sync-dual-device.test.mjs`）+ 真机 A 插件 / B 模拟设备 7 轮 57 项检查（§4.6，证据 `docs/assets/verification/cloud-sync-phase4/`）。
+- 故障注入：同步开关关闭、分类被删、笔记被用户编辑（校验失败忽略并提示）、未知 `v`/`kind` 跳过、网络失败重试与退避。→ 部分已在单测覆盖（停用、分类被删重建、校验失败不覆盖不删记 warning、未知格式只计数、账号更换拒绝）；**网络失败重试/退避与真机故障注入待做**。
+- 性能：首次全量 695 条分片创建与上传耗时；大库（>2,000 条）防抖写入与扫描开销；`Notifier` 高频事件合批。→ **待做**（真机首次全量只测了 3 条最小 fixture；全量 695 条编码耗时见 §4.2/§4.4，上传耗时需在真实文库或第二 profile 复测）。
+- 验收清单写入 `docs/specs/acceptance-checklist.md`，截图/日志归档 `docs/assets/verification/`。→ 证据已归档 `docs/assets/verification/cloud-sync-{spike,phase2,phase3,phase4}/`；`acceptance-checklist.md` 待补云端同步条目。
 
 ## 6. 风险与回退
 
@@ -188,4 +212,4 @@ relations.json (v2，本地真相)
 3. 群组库条目的关系 v1 暂不同步，是否接受。
 4. 是否需要图谱窗口/条目面板上的同步状态提示，还是只在设置页展示。
 
-> 进展（2026-12-27）：第 1–3 项按方案执行；第 4 项在阶段 3 已按「设置页为主 + 图谱徽标/面板页脚只读一行」落地；阶段 2、阶段 3 已完成（362/362，真机链路见 §4.5），阶段 4 的 API 文档/ADR 与阶段 5 的跨设备/故障注入/性能待做。
+> 进展（2026-12-27）：第 1–3 项按方案执行；第 4 项在阶段 3 已按「设置页为主 + 图谱徽标/面板页脚只读一行」落地；阶段 2、3、4 已完成（368/368，真机链路 §4.5、双设备实测 §4.6，ADR-0012 与 4 篇 API 文档已落地），阶段 5 的跨设备实测已完成，故障注入（网络重试/退避）与首次全量性能复测待做。

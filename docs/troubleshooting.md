@@ -31,6 +31,7 @@
 | 图谱窗口提示「插件核心未登记」/「模块缺失」 | [§L](#l) |
 | 点「导出 CSV / 导出 SVG」没反应，或找不到导出文件 | [§M](#m) |
 | 横幅提示「布局初始化失败：力导向引擎未加载：缺少 modules/d3-force.bundle.js…」 | [§N](#n) |
+| 云端同步开关打不开 / 一直待上传 / 提示校验失败 / WebDAV 文件同步卡住担心影响同步 | [§O](#o) |
 | 只想按日志关键字定位 | [§I](#i) |
 
 <a id="a"></a>
@@ -445,3 +446,54 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 5. 开发模式（源码目录加载）不会跑 `npm run vendor:d3`，但 bundle 已提交在仓库；若 `git status` 显示它被删除，恢复它。
 
 **验证**：真机 0.5.0（2026-12-15，Zotero 10.0.8）重启后 `modules` 11 项、`missing: []`、`force.ENGINE='d3-force@3.0.1'`、`available()=true`；全库总览 154 节点 168 轮收敛，无横幅（`docs/assets/verification/d3-force-session.txt`）。
+
+<a id="o"></a>
+## O. 云端同步：开关打不开 / 一直待上传 / 校验失败提示 / WebDAV 文件同步卡住
+
+### O.1 先分清两条同步通道，别被全局同步状态误导
+
+| 通道 | 传什么 | 和插件的关系 |
+|---|---|---|
+| **数据同步**（Zotero 账号服务器） | 条目、笔记、分类及其删除状态 | 插件同步笔记走这条：在个人文库专用分类里新建 `ZGL 同步数据 · …` 笔记/墓碑，交给 Zotero 保存后的自动数据同步 |
+| **文件同步**（WebDAV / Zotero Storage 附件） | PDF 等附件文件 | **与插件无关**：插件不建附件、不调用文件同步 |
+
+本机验证（`docs/specs/cloud-sync.md` §4.3）见过 **WebDAV 文件同步故障会卡住 `Zotero.Sync.Runner` 串行队列**，Zotero 底部同步提示可能一直转圈或报错，但同步笔记的数据同步其实已完成。因此插件**不调用 `Zotero.Sync.Runner.sync()`**，写路径只保存对象；**判断插件同步成功与否，看条目/同步笔记，而不是看全局同步图标或 Runner**。
+
+### O.2 按顺序自查
+
+1. **设置页**：Zotero 设置 → Zotero Graph Links →「云端同步（实验性）」状态行：未启用 / 已开启·空闲 / 正在上传同步笔记… / 同步出错，带「本地 N 条 · 已上传 N 条 · 已移除 N 条 · 待上传 N 条」、上次同步时间、同步分类名、警告/错误与进度条；「立即同步」只跑插件自己的扫描/合并/补传队列（不等 Runner）。
+2. **看专用分类**：在「我的文库」找到「Zotero Graph Links · 同步数据（请勿删除）」，里面应有 `ZGL 同步数据 · u:<userID>:<itemKey> · i/n` 笔记（删除过的条目只有 `ZGL 同步数据 · 已移除 · …` 墓碑）。笔记的修改时间/是否进入回收站比全局同步图标更可靠。
+3. **看条目层面**：条目面板页脚只读行显示「云端同步：此条已上传 / 此条待上传」；或在「工具 → 开发者 → 执行 JavaScript」里：
+   - `Zotero.__zoteroGraph.modules.sync.getEntryStatus('1-<itemKey>')` → `synced / pending / none / unsupported / disabled`；
+   - `Zotero.__zoteroGraph.modules.sync.getStatus()` → 状态行同款快照（`localEntries/syncedEntries/tombstoneEntries/pendingUpload/lastSyncAt/lastError`）。
+4. **看状态文件**：`<ProfD>/zotero-graph-sync-state.json` 的 `entries["u:<userID>:<itemKey>"]`（`rev/sha/deviceId/total/noteIDs/noteKeys`）、`tombstones`、`lastSyncAt/lastScanAt/lastError`；`noteKeys` 对应的笔记应仍在分类里存活。
+
+### O.3 常见症状
+
+| 症状 | 原因 / 处理 |
+|---|---|
+| 勾选开关后回弹并提示「未登录 Zotero 账号…」 | 当前未登录 Zotero 账号。先在 Zotero 设置登录并启用**数据同步**；插件不存账号密码，只借 Zotero 已登录的账号与个人文库。 |
+| 提示「无法定位 Zotero 个人文库，云端同步未启动」 | `Zotero.Libraries.userLibraryID` 取不到；重开 Zotero 后重试，仍失败查启动日志 `module load failed`。 |
+| 提示「Zotero 账号已更换（原 …，当前 …）…」 | 状态文件的 `userID` 与当前登录账号不一致，插件拒绝混写并回滚开关。确认要用新账号同步后：停用、删除旧专用分类与 `zotero-graph-sync-state.json`，再用新账号重新开启（会重新全量上传）。 |
+| 状态行停在「等待上传 / 待上传 N 条」或进度条不动 | ① 确认开关仍勾选；② 点「立即同步」看是否重试成功；③ 看 `lastError`/日志 `Zotero Graph Links Sync: error`；④ 同步笔记已保存但 Zotero 数据同步较慢/失败时，状态行仍显示已上传——「已上传」指写入本机文库并交给 Zotero；真正跨设备到达看另一台设备的同步分类笔记与扫描结果。**若全局显示文件同步（WebDAV）报错或卡住，不需要等它**：它不影响数据同步，插件也不等 Runner。 |
+| 状态行出现「⚠ 有 N 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）」 | 分类里有同步笔记正文被手工改过/损坏，`decodeEntry` 校验和不匹配。插件**不覆盖、不删除**这些笔记，只在清理旧修订时跳过它们。处理：在本机或另一台健康设备确认该条目有正常修订；直接损坏笔记移入回收站，再点「立即同步」——若本地仍有该条目，`missing-notes`/`changed` 会补写一版规范修订；若本地也已无有效条目，让健康设备修改/重传一次。**不要手工改笔记正文**。 |
+| 专用分类被删、改名或清空 | `ensureCollection` 先按状态里的 `collectionKey` 找（改名也能找回），再按分类名找存活分类，都没有则新建；状态原本有分类却找不到时返回 `recreated=true`，上传计划把本地 `relations` 全部重写（`missing-notes`/`new`），墓碑也会保留防旧数据复活。若分类在回收站，先从回收站恢复或让它新建后跑一轮。 |
+| 另一台设备的改动很久才出现 | 远端笔记到达后由 `Zotero.Notifier` 防抖 800ms 自动拉取；确认两台设备登录同一 Zotero 账号且都开启数据同步；在本机点「立即同步」可强制扫描合并。仅开启同步设置但从未上传过的设备，首次会全量上传本地已有条目。 |
+| 关闭开关后担心数据被删 | 关闭只停写、退订观察者，专用分类与同步笔记原样保留；彻底移除见 O.4。 |
+| 群组库条目没有同步 | v1 只同步个人文库（`u:<userID>:<itemKey>`），群组库条目跳过（`unsupported`）；这是已知边界，见 `docs/specs/cloud-sync.md`。 |
+
+### O.4 彻底移除 / 重置
+
+1. 设置页取消勾选「启用云端同步」（或 Run JS `Zotero.__zoteroGraph.modules.sync.disable()`）。
+2. 删除个人文库里的专用分类「Zotero Graph Links · 同步数据（请勿删除）」（先清空/移入回收站，旧修订笔记会被一起清理）。
+3. 删除 `<ProfD>/zotero-graph-sync-state.json`（下次开启会生成新 `deviceId` 并重新全量上传）。
+4. 本地 `zotero-graph-relations.json` 全程不被同步层改写格式，只是远端合并会更新其中的条目/墓碑；备份该文件即可回退。
+
+### O.5 日志关键字
+
+- 插件 debug 前缀：`Zotero Graph Links Sync:`（编排/错误/校验警告）、`Zotero Graph Links SyncStore:`（状态文件/分类/清理笔记失败）、`Zotero Graph Links:`（关系落盘）。
+- 关键串：`sync error`、`merge failed for`、`trash stale after`、`registerObserver failed`、`合并远端改动后写入本地失败`、`校验失败`、`账号已更换`。
+- 通知主题：`zotero-graph:sync-status`（状态变化）、`zotero-graph:relations-changed`（合并落盘后其它副本重读）。
+
+**验证参考**：单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device}.test.mjs`；真机单设备链路 `docs/assets/verification/cloud-sync-phase3/`；真机双设备实测（A 为插件本体，B 用生产模块模拟，共用同步分类）`docs/assets/verification/cloud-sync-phase4/`（含 `zg-phase4-dual.json` 7 轮 57 项检查与设置页截图）。
+

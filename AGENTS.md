@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 362/362） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 368/368） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -62,7 +62,7 @@
 | `modules/sync-format.js` | `ZoteroGraphSyncFormat`：云端同步笔记格式（`zgl-sync/1`）、可移植键、纯 JS utf8/base64/sha256、`projectEntry`/`encodeEntry`/`encodeTombstone`/`parseNote`/`decodeEntry`/`mergeDecision`；零 DOM 零 Zotero；阶段 3 起由 bootstrap 加载 | 网络 IO、落盘、合并改写 |
 | `modules/sync-merge.js` | `ZoteroGraphSyncMerge`：远端载荷合入本地（`mergeRemoteEntry` 保留本地 `local*`、新记录置 `missing`、元数据回退、回声/内容一致 `noop`；`applyTombstone` 新删旧忽略）；依赖 `ZoteroGraphSyncFormat` 的 `mergeDecision`，零 DOM 零 Zotero；阶段 3 起由 bootstrap 加载 | 写盘、广播、Zotero API |
 | `modules/sync-store.js` | `ZoteroGraphSyncStore`：同步状态文件 `<ProfD>/zotero-graph-sync-state.json` 读写；专用分类确保/重建（`ensureCollection`）；同步笔记创建/回收（`createNote/createNotes/trashNotes`）与分类扫描分组（`scanCollection`：条目修订/墓碑/未知/校验失败）；`listCollectionNotes` | 合并判定、节流编排、UI |
-| `modules/sync.js` | `ZoteroGraphSync`：云端同步编排——`init/enable/disable/shutdown`、防抖上传（`relations.js` 写盘后 `onLocalChange`）、`Notifier` 拉取（800ms 防抖）、`syncNow()`（扫描→`_pullScan`→`_buildPlan`→每批 30 条写修订/墓碑）、回声抑制、状态查询 `getStatus/getEntryStatus/getSyncCollectionID`、`subscribe` 广播 | 笔记格式细节、合并字段规则、渲染 |
+| `modules/sync.js` | `ZoteroGraphSync`：云端同步编排——`init/enable/disable/shutdown`、防抖上传（`relations.js` 写盘后 `onLocalChange`）、`Notifier` 拉取（800ms 防抖）、`syncNow()`（扫描→`_pullScan`→`_buildPlan`→每批 30 条写修订/墓碑）、回声抑制、同刻决胜（未上传的本地条目用本机 `deviceId` 与实际投影 `sha`）、状态查询 `getStatus/getEntryStatus/getSyncCollectionID`、`subscribe` 广播 | 笔记格式细节、合并字段规则、渲染 |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
 | `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染；未收录行可一键「创建条目」并原地更新为库内 | 抓取决策 |
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
@@ -93,10 +93,11 @@
 | `tests/sync-store.test.mjs` | 云端同步存储（`modules/sync-store.js` + `tests/helpers/sync-harness.mjs` 内存桩）：`deviceId` 持久化、状态文件损坏回退默认、`ensureCollection` 首次创建/按 key 复用/被删后重建/按名字复用、`scanCollection` 修订与分片归组/未知与校验失败/回收站过滤、墓碑归组、状态文件写入 | — |
 | `tests/sync-orchestrator.test.mjs` | 云端同步编排（`modules/sync.js` + 内存桩）：首次全量上传、自回声判 `noop` 不再写、远端更新合并（保留 `local*`、新记录 `missing`、退旧修订）、本地修改上传与删除墓碑、远端墓碑删本地/旧墓碑忽略、同步笔记被删后补写、校验失败笔记不覆盖不删除并记 warning、群组库条目不参与、停用、账号更换拒绝、Notifier 事件过滤与防抖拉取、防抖自动推送 | — |
 | `tests/sync-exclusion.test.mjs` | 同步分类排除与设置页守护：`overview` 与 `identity` 跳过同步分类笔记（无同步模块时不误伤）、`prefs.js` 默认 `syncEnabled=false`、设置页控件 id 齐全且开关不带 `preference` 绑定、脚本存在 `sync.enable()/disable()/syncNow(` 与 `Zotero.__zoteroGraph` 取单例 | — |
+| `tests/sync-dual-device.test.mjs` | 双设备端到端收敛（`shared` 世界，两台设备共用云端笔记与分类、各自独立 profile/状态文件/观察者）：A 首传 B 首次只拉不重写、A 更新后 B 合并保留本地匹配且新记录 `missing` 旧修订退回收站、同时修改按 `updatedAt` 新者胜、同毫秒按 `deviceId` 字典序收敛、双向墓碑与退旧笔记、一端离线恢复后拉取与补传收敛 | — |
 | `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
-| `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`real-machine-*.js` 真机探针（结果归档 `docs/assets/verification/cloud-sync-{spike,phase2}/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |
+| `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`real-machine-*.js` 真机探针（阶段 4 双设备 `real-machine-phase4-dual.js` / `real-machine-phase4-diag.js`：A 为真实插件，B 模拟设备复用生产模块；结果归档 `docs/assets/verification/cloud-sync-{spike,phase2,phase3,phase4}/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
 

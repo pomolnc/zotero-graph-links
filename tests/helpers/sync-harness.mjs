@@ -19,6 +19,10 @@ const MODULE_FILES = [
 
 export function createSyncHarness(options) {
   const opts = options || {};
+  // 双设备测试：传入 opts.shared（通常是第一台设备的 world）让两台设备共用同一份「云端」笔记/分类仓库，
+  // 但各自拥有独立的 profile 文件系统、偏好与 Notifier 观察者，模拟同一 Zotero 账号下的两台设备。
+  const shared = opts.shared || null;
+  const profilePath = opts.profilePath || 'C:/profile';
   const files = new Map();
   const prefs = new Map([
     ['extensions.zotero-graph.syncEnabled', false],
@@ -27,17 +31,18 @@ export function createSyncHarness(options) {
   if (opts.prefs) {
     for (const [k, v] of Object.entries(opts.prefs)) prefs.set(k, v);
   }
-  let seq = 0;
-  const items = new Map();
-  const collections = new Map();
+  const counter = shared ? shared.counter : { n: 0 };
+  const items = shared ? shared.items : new Map();
+  const collections = shared ? shared.collections : new Map();
   const observers = new Map();
   let observerSeq = 0;
 
-  const genKey = prefix => prefix + String(++seq).padStart(7, '0');
+  const nextSeq = () => ++counter.n;
+  const genKey = prefix => prefix + String(nextSeq()).padStart(7, '0');
 
   class Item {
     constructor(type) {
-      this.id = ++seq;
+      this.id = nextSeq();
       this.key = genKey('I');
       this.itemType = type || 'note';
       this.libraryID = 1;
@@ -67,7 +72,7 @@ export function createSyncHarness(options) {
 
   class Collection {
     constructor() {
-      this.id = ++seq;
+      this.id = nextSeq();
       this.key = genKey('C');
       this.name = '';
       this.libraryID = 1;
@@ -201,8 +206,8 @@ export function createSyncHarness(options) {
     dirsvc: {
       get() {
         return {
-          path: 'C:/profile',
-          append(name) { this.path = 'C:/profile/' + name; }
+          path: profilePath,
+          append(name) { this.path = profilePath + '/' + name; }
         };
       }
     },
@@ -228,6 +233,7 @@ export function createSyncHarness(options) {
 
   return {
     context,
+    world: { items, collections, counter },
     Zotero,
     Services,
     files,

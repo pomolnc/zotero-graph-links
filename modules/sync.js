@@ -644,6 +644,23 @@ var ZoteroGraphSync = {
     return set;
   },
 
+  /** 条目 → 同步载荷投影 + 规范 JSON 的 sha256（上传计划与同刻决胜共用同一口径）。 */
+  _projectEntryForSync(entry) {
+    const F = this._formatObj();
+    const table = {};
+    for (const r of (entry.records || [])) {
+      const id = r && r.paperId ? String(r.paperId) : '';
+      if (!id || table[id]) continue;
+      const meta = {};
+      for (const field of F.PAPER_FIELDS) {
+        if (r[field] !== undefined) meta[field] = r[field];
+      }
+      table[id] = meta;
+    }
+    const payload = F.projectEntry(entry, table);
+    return { payload, sha: F.sha256Hex(JSON.stringify(payload)) };
+  },
+
   /**
    * 计算上传计划（不写盘）。逐条与同步状态比对：
    *   - 条目：投影 JSON 的 (updatedAt, sha) 与状态一致、且状态记的笔记都还存活 → 视为已同步；
@@ -670,20 +687,7 @@ var ZoteroGraphSync = {
     }
     const liveValid = rec => !!(rec && Array.isArray(rec.noteKeys) && rec.noteKeys.length
       && rec.noteKeys.every(k => liveNoteKeys.has(k)));
-    const project = entry => {
-      const table = {};
-      for (const r of (entry.records || [])) {
-        const id = r && r.paperId ? String(r.paperId) : '';
-        if (!id || table[id]) continue;
-        const meta = {};
-        for (const field of F.PAPER_FIELDS) {
-          if (r[field] !== undefined) meta[field] = r[field];
-        }
-        table[id] = meta;
-      }
-      const payload = F.projectEntry(entry, table);
-      return { payload, sha: F.sha256Hex(JSON.stringify(payload)) };
-    };
+    const project = entry => this._projectEntryForSync(entry);
     const entries = [];
     for (const [localKey, entry] of Object.entries((rel.data && rel.data.items) || {})) {
       if (!entry) continue;
@@ -869,9 +873,22 @@ var ZoteroGraphSync = {
       }
 
       // 远端条目修订
-      const localOpts = stateEntry
-        ? { localDeviceId: stateEntry.deviceId || '', localSha: stateEntry.sha || '' }
-        : {};
+      // 本地副本的修订信息用于同刻决胜：若本地条目还没上传过（updatedAt 与状态记录不一致），
+      // 它就是本机刚改出来的新修订——deviceId 取本机、sha 取本地当前投影，而不是沿用上次上传者。
+      let localOpts = {};
+      if (localEntry) {
+        const syncedLocal = !!(stateEntry
+          && Number(stateEntry.rev) === Number(localEntry.updatedAt) && stateEntry.sha);
+        if (syncedLocal) {
+          localOpts = { localDeviceId: stateEntry.deviceId || '', localSha: stateEntry.sha || '' };
+        }
+        else {
+          let localSha = '';
+          try { localSha = this._projectEntryForSync(localEntry).sha; }
+          catch (e) { localSha = ''; }
+          localOpts = { localDeviceId: state.deviceId || '', localSha };
+        }
+      }
       let res;
       try {
         res = M.mergeRemoteEntry(localEntry, bestEntry.decoded, null, localOpts);

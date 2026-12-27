@@ -18,6 +18,10 @@
 | `ZoteroGraphIdentity` | `modules/identity.js` | 服务层（本地库） |
 | `ZoteroGraphRelations` | `modules/relations.js` | 持久层 |
 | `ZoteroGraphCache` | `modules/cache.js` | 持久层 |
+| `ZoteroGraphSyncFormat` | `modules/sync-format.js` | 同步层（纯函数：`zgl-sync/1` 笔记格式/编解码/胜负判定） |
+| `ZoteroGraphSyncMerge` | `modules/sync-merge.js` | 同步层（纯函数：远端载荷合入本地） |
+| `ZoteroGraphSyncStore` | `modules/sync-store.js` | 同步层（专用分类/同步笔记/状态文件/扫描） |
+| `ZoteroGraphSync` | `modules/sync.js` | 同步层（生命周期/防抖上传/Notifier 拉取/`syncNow` 编排/状态） |
 
 因此模块文档集中放在本目录，**不在 `modules/` 下建 `README.md` 子目录树**——那会和 `loadSubScript` 的平铺加载方式冲突，也让 `scripts/build.py` 的打包路径变复杂。
 
@@ -31,13 +35,18 @@ graph-ui ─> style, cache, identity, openalex, s2, similarity, force-layout, re
 force-layout ─> d3-force.bundle（全局 ZoteroGraphD3Force，经典脚本）
 openalex ─> cache
 s2       ─> cache, identity
+sync-merge ─> sync-format
+sync-store ─> sync-format（Zotero 对象模型 + <ProfD> 文件 IO）
+sync       ─> sync-format, sync-merge, sync-store, relations
+relations  ─> 无业务依赖（写盘成功后可选回调 sync.onLocalChange，未加载时静默）
+overview, identity ─> 可选查询 sync.getSyncCollectionID（无同步模块时不误伤）
 similarity, relations, d3-force.bundle ─> 无业务依赖
 ```
 
 `graph-layout.js` 与 `force-layout.js` 名字像但职责不相交：前者算**条目面板小图**的几何与截断（板块内 120 次 FR 松弛），后者算**图谱窗口**的力导向主循环（0.5.0 起为 d3-force 适配层：初始坐标/钉死/边界/按规模标定/调度/拖拽 alpha，含四叉树近似由 d3 内部完成）。放着不动是因为拆开的动机不同——一个是"中文截断要用断言保护"，另一个是"布局与绘制必须能分开量性能"。
 `d3-force.bundle.js` 是随 xpi 分发的第三方产物（ISC，许可证文本 `modules/d3-force.LICENSE.txt`），加载顺序在 `bootstrap.js` 里排在 `force-layout.js` 之前；`node --test` 的 vm 上下文同样先加载它并补 `Float64Array`/定时器/`performance` 桩。
 
-无环。零 Zotero 依赖的模块（`similarity.js`、`force-layout.js`、`identity.js`、`graph-layout.js`、`graph-style.js`、`core-registry.js`、`d3-force.bundle.js`）能在 `node --test` 下裸跑；
+无环。零 Zotero 依赖的模块（`similarity.js`、`force-layout.js`、`identity.js`、`graph-layout.js`、`graph-style.js`、`core-registry.js`、`sync-format.js`、`sync-merge.js`、`d3-force.bundle.js`）能在 `node --test` 下裸跑；
 `item-pane.js` 依赖 DOM，用 `tests/helpers/pane-harness.mjs` 的桩 DOM 也能测，不需要开 Zotero。
 
 ## 加载规则（2026-12 起）
@@ -79,4 +88,4 @@ const { ZoteroGraphSimilarity } = loadModule('../modules/similarity.js');
 
 ## 各模块文档
 
-`bootstrap-main.md` · `core-registry.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md` · `graph-layout.md` · `graph-style.md` · `force-layout.md`
+`bootstrap-main.md` · `core-registry.md` · `openalex.md` · `semantic-scholar.md` · `similarity.md` · `identity.md` · `relations.md` · `cache.md` · `item-pane.md` · `graph-ui.md` · `graph-layout.md` · `graph-style.md` · `force-layout.md` · `sync-format.md` · `sync-merge.md` · `sync-store.md` · `sync.md`

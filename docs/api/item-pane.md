@@ -9,9 +9,10 @@
 | `ensureStyle(doc)` | 注入整段 `.zgp-*` CSS（只注一次，带 `id` 守卫） |
 | `mountReferences(container, item, opts)` | 建"引用与被引"骨架：工具条 + 状态行 + 两个分组容器；`opts.setSectionSummary` 用于折叠摘要 |
 | `fillReferences(ctx)` | 异步读 `Relations.get(item)` → `paintReferences` |
-| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏分两行：`.zgp-foot-status` 只写数据源/更新时间/是否已落盘，`.zgp-foot-trunc` 只在 `entry.truncated.total > 0` 时出现，写「已截断 N 条：数据源返回 引用 a · 被引 b，上限 …」并带「调大「每侧保存记录上限」 ↗」按钮（`openPreferencesPane('zotero-graph-prefs')` 直达设置页，有 `truncated.limits` 时分别显示引用/被引上限） |
+| `paintReferences(ctx, entry)` | 渲染两个分组、计数、更新时间、空态；底栏分三行：`.zgp-foot-status` 只写数据源/更新时间/是否已落盘，`.zgp-foot-trunc` 只在 `entry.truncated.total > 0` 时出现，写「已截断 N 条：数据源返回 引用 a · 被引 b，上限 …」并带「调大「每侧保存记录上限」 ↗」按钮（`openPreferencesPane('zotero-graph-prefs')` 直达设置页，有 `truncated.limits` 时分别显示引用/被引上限），`.zgp-foot-sync` 只在 `syncFootnote(ctx.item)` 非空时追加（云端同步只读提示，见下） |
 | `mountNetwork(container, item, opts)` | 建"关系图谱"骨架（SVG 容器） |
-| `fillNetwork(ctx)` / `paintNetwork(ctx, entry, notice)` | 同上，画 SVG；空态带「重新读取本地数据」 |
+| `fillNetwork(ctx)` / `paintNetwork(ctx, entry, notice)` | 同上，画 SVG；空态带「重新读取本地数据」；页脚 `.zgp-foot` 同样在 `syncFootnote(item)` 非空时追加 `.zgp-foot-sync` 只读行 |
+| `syncFootnote(item)` | 云端同步只读页脚提示：`ZoteroGraphRelations.itemKey(item)` 得本地键 → `ZoteroGraphSync.getEntryStatus(localKey)`；未启用、`state === 'none'`、模块缺失、键为空或异常一律返回 `''`（不占一行）；`synced` → `云端同步：此条已上传`；`pending` → `云端同步：此条待上传（改动会自动写入同步笔记）`。只读状态快照，不触发同步、不写 DOM；调用方仅在返回非空时建 `div.zgp-foot-sync` |
 | `reloadNetwork(ctx, btn)` | 空态里强制重读磁盘（`Relations.reload()`），不联网 |
 | `refresh(ctx)` | "获取引用数据 / 重新获取"：`fetchRelations` → 落盘 → 重绘 → **通知图谱栏** |
 | `notifyRelationsChanged(item)` | 优先 `ZoteroGraph.refreshSection('zotero-graph-network')`，失败时 DOM 兜底重挂 |

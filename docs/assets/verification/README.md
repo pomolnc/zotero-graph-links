@@ -88,6 +88,10 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `cloud-sync-phase3/zg-stage3-{enable,modify,delete,recover}.json` | 阶段 3 真机：首次全量 3 条笔记；`saveForItem` 后 `pendingUpload=1` 防抖上传新修订并退旧笔记；`removeForItem` 写墓碑并退旧笔记；同步笔记进回收站后 `syncNow()` 按 `missing-notes` 补写（`uploaded=1`） |
 | `cloud-sync-phase3/zg-stage3-{pull,rtomb,notes-diag,echo-diag}.json` | 阶段 3 真机：模拟远端设备写入更新笔记后 `Notifier` 拉取 794ms 内合并（本地 2 条记录、状态采纳远端 rev/sha/deviceId、旧笔记退回收站）；模拟远端墓碑 877ms 内删本地条目并写 `removed`；全部同步笔记修订流转诊断（含非规范载荷触发的一次补写收敛） |
 | `cloud-sync-phase3/zg-stage3-{toggle,ui,cleanup}.json` | 阶段 3 真机：设置页复选框点击「停用→再启用→停用」（停用不删笔记、再启用复用分类与墓碑）；图谱徽标与面板页脚 DOM 文本；清理后剩余同步笔记 0 / 分类 0 / 状态文件已删；真实 `relations.json` 已恢复（items 667 / papers 27184 / removed 0） |
+| `cloud-sync-phase4/stage4-prefs-dual-final.png` | 阶段 4 双设备实测（Zotero 10.0.8）：7 轮结束后设置页状态行「已开启 · 空闲 · 本地 1 条 · 已上传 1 条 · 已移除 2 条」、上次同步时间与同步分类名；对应 3 条 fixture 最终收敛为 1 条活条目 + 2 条墓碑 |
+| `cloud-sync-phase4/zg-phase4-dual.json` | 阶段 4 真机双设备主探针（设备 A = 真实插件，设备 B = 模拟设备 `zg-stage4-device-b`，共用真实分类与笔记；生产 `sync-format/sync-merge/sync-store` 参与扫描/创建/回收/合并/墓碑）：7 轮 57 项检查全过——r1 A 首次全量 3 条、r2 B 首次拉取物化、r3 A 改 `4XZZSJ3T` → B 合并保留本地匹配 `9101/stage4-B`、r4 B 改 `DL3YNRYV` → A 经 Notifier 905ms 自动拉取并保留本地匹配 `5003`、r5 并发改 `S5YYDC3L` 按 `updatedAt` 新者胜并收敛到 B 修订、r6 双向墓碑（A 删 K2 / B 删 K3 均写 `removed`）、r7 A 离线期间 B 更新 → 重新启用后合并收敛；最终 `localEntries 1 / syncedEntries 1 / tombstoneEntries 2`、无 pending、双端投影一致 |
+| `cloud-sync-phase4/zg-stage4-device-b.json` | 阶段 4 真机：模拟设备 B 的持久化状态（`deviceId=zg-stage4-device-b`、`items/removed/entries/tombstones`），与 A 的状态文件对照可复现双端投影一致的核验 |
+| `cloud-sync-phase4/zg-phase4-cleanup.json` | 阶段 4 真机清理：停用后移除 10 条同步笔记（含回收站旧修订）与专用分类、删除状态文件、`relations.json` 恢复并与备份逐字节一致（items 667 / papers 27184 / removed 0）、`prefs.js` 无 `syncEnabled` 残留 |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 

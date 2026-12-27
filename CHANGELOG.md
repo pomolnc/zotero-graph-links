@@ -4,6 +4,14 @@
 
 ## [Unreleased] - 2026-12-16
 
+### 新增（2026-12-27）：云端同步阶段 4——ADR/API 文档与双设备实测（分支 `spike/cloud-sync-feasibility`，未合并）
+
+- **同刻并发决胜修正**（`modules/sync.js`）：`_pullScan` 中本地条目尚未上传（状态里 `rev` 与本地 `updatedAt` 不一致）时，`mergeDecision` 的 `localOpts` 改用本机 `state.deviceId` 与实际投影的 `localSha`（新增 `_projectEntryForSync(entry)`，与 `_buildPlan` 上传计划共用同一投影），不再沿用上次上传者的 `deviceId/sha`；只影响同毫秒并发、本机尚未上传时的决胜。
+- **双设备自动化测试**（`tests/sync-dual-device.test.mjs`，6 条）：`tests/helpers/sync-harness.mjs` 新增 `shared` 世界（两台设备共用云端笔记/分类/计数器，各自独立文件系统/偏好/观察者/profile 路径）与 `world` 返回；用例覆盖 A 首传 B 首次只拉不重写、A 更新后 B 合并保留本地匹配（新记录 `missing`、旧修订退回收站）、同时修改按 `updatedAt` 新者胜、同毫秒按 `deviceId` 字典序收敛、双向墓碑与退旧笔记、一端离线恢复后收敛。`npm test` **368/368**。
+- **真机双设备实测**（Zotero 10.0.8，userID 3561009；设备 A = 真实插件，设备 B = 探针内模拟设备 `zg-stage4-device-b`，B 复用生产 `sync-format/sync-merge/sync-store` 的扫描/建删笔记/合并/墓碑逻辑；`scripts/spikes/cloud-sync/real-machine-phase4-{dual,diag}.js`）：3 条真实条目 fixture（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`）跑 7 轮 57 项检查全过——首次全量、B 首次拉取物化、A 更新后 B 合并保留 `localItemID 9101` 与 `stage4-B`、B 更新后 A 经 Notifier **905ms** 自动拉取并保留本地匹配、并发修改按 `updatedAt` 新者胜且双端投影一致、双向删除写墓碑并退旧笔记、A 停用离线期间 B 更新 → A 重新启用后 `syncNow` 合并收敛；最终 A/B 各 1 条目 + 2 墓碑、无 pending、`unknown/corrupt` 为 0。验证后清理全部同步笔记（10 条含回收站）与分类、删状态文件、恢复真实 `relations.json` 并逐字节比对一致（items 667 / papers 27184 / removed 0）。证据归档 `docs/assets/verification/cloud-sync-phase4/`。
+- **文档**：新增 `docs/adr/0012-cloud-sync-via-notes.md`（已采纳；选项表与否决项、决策细节、后果与未覆盖项）与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`（全量接口签名与语义、6 条硬规矩、模块接线）；更新 `docs/api/README.md`（全局对象表/依赖图/裸跑列表）、`docs/architecture.md`（同步层与 §2.3 数据流）、`docs/configuration.md`（`syncDebounceMs` 夹取、状态文件字段与损坏回退）、`docs/troubleshooting.md` §O（数据同步 vs 文件同步、自查顺序、症状表、彻底移除/重置、日志关键字）、`docs/api/graph-ui.md`（`initSyncBadge/renderSyncBadge`）、`docs/api/item-pane.md`（`.zgp-foot-sync`/`syncFootnote`）、`docs/specs/cloud-sync.md`（状态、§4.6 双设备实测、阶段 4/5 完成情况）、`docs/INDEX.md`、`docs/assets/verification/README.md`、`AGENTS.md`（368/368、双设备测试与阶段 4 探针）。
+- **仍待做（阶段 5 剩余）**：故障注入中的网络失败重试/退避与真机故障注入演练；首次全量 695 条在真实文库/第二 profile 的创建与上传耗时复测；`docs/specs/acceptance-checklist.md` 补云端同步条目；两台真实机器经 Zotero 服务器互相同步的实测。
+
 ### 新增（2026-12-27）：云端同步阶段 3——存储、编排与界面接入（分支 `spike/cloud-sync-feasibility`，未合并）
 
 - **`modules/sync-store.js`（`ZoteroGraphSyncStore`）**：同步状态文件 `<ProfD>/zotero-graph-sync-state.json`（`version 1`，`deviceId/userID/libraryID/collectionID/collectionKey/entries/tombstones/lastSyncAt/lastScanAt/lastError`；损坏回退默认并写回，串行写队列）；`ensureCollection()`（先按 `collectionKey`、再按专用分类名找存活、最后新建，返回 `{collection, created, recreated}`）；`scanCollection(colID)`（按 `sha|deviceId|updatedAt|total` 归组条目修订并 `decodeEntry`，单独归组墓碑、未知格式与校验失败并保留 `noteIDs/noteKeys`，过滤回收站笔记）；`createNote/createNotes`（失败回滚已建笔记）、`trashNotes`、`listCollectionNotes`（`DB.columnQueryAsync` 查 `collectionItems`，退回 `reload('childItems')`）；`getLibraryID/getUserID/statePath/makeDeviceId`。

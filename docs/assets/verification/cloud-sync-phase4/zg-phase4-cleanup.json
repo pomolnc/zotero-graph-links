@@ -1,0 +1,95 @@
+{
+  "at": "2026-12-27T15:05:49.193Z",
+  "ok": true,
+  "error": null,
+  "prefBefore": false,
+  "debounce": 1500,
+  "foundNotes": [
+    {
+      "id": 11248,
+      "key": "5KVWUW9Q",
+      "deleted": false
+    },
+    {
+      "id": 11244,
+      "key": "IS2PUB6F",
+      "deleted": true
+    },
+    {
+      "id": 11247,
+      "key": "IW3869WP",
+      "deleted": false
+    },
+    {
+      "id": 11245,
+      "key": "QGYHPEL3",
+      "deleted": true
+    },
+    {
+      "id": 11239,
+      "key": "R3MZKY2L",
+      "deleted": true
+    },
+    {
+      "id": 11242,
+      "key": "R7L3D7DW",
+      "deleted": true
+    },
+    {
+      "id": 11243,
+      "key": "RISR67MB",
+      "deleted": true
+    },
+    {
+      "id": 11240,
+      "key": "S78RTZ2I",
+      "deleted": true
+    },
+    {
+      "id": 11246,
+      "key": "TLC8AW42",
+      "deleted": false
+    },
+    {
+      "id": 11241,
+      "key": "YBTQZX3F",
+      "deleted": true
+    }
+  ],
+  "eraseFail": [],
+  "collectionsBefore": [
+    {
+      "id": 280,
+      "key": "ZSZ5MECL",
+      "name": "Zotero Graph Links · 同步数据（请勿删除）",
+      "deleted": false
+    }
+  ],
+  "stateFileExistsAfter": false,
+  "statusAfter": {
+    "enabled": false,
+    "state": "disabled",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my5zawcw-8dzo68cw",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 280,
+    "collectionKey": "ZSZ5MECL",
+    "localEntries": 1,
+    "syncedEntries": 1,
+    "tombstoneEntries": 2,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798383891181,
+    "lastScanAt": 1798383891181
+  },
+  "remainingSyncNotes": [],
+  "remainingCollections": []
+}

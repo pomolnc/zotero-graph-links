@@ -1,0 +1,167 @@
+{
+  "deviceId": "zg-stage4-device-b",
+  "userID": 3561009,
+  "items": {
+    "1-S5YYDC3L": {
+      "updatedAt": 1798383900269,
+      "provider": "openalex",
+      "seed": {
+        "paperId": "WseedS5YYDC3L",
+        "title": "Stage 4 fixture S5YYDC3L",
+        "year": 2024,
+        "doi": "10.4/seed-S5YYDC3L"
+      },
+      "counts": {
+        "references": 4,
+        "citations": 1
+      },
+      "totals": {
+        "references": 4,
+        "citations": 1
+      },
+      "truncated": {
+        "references": 0,
+        "citations": 0,
+        "total": 0,
+        "limit": 300
+      },
+      "records": [
+        {
+          "type": "reference",
+          "relation": "cites",
+          "direction": "out",
+          "label": "本文引用",
+          "paperId": "W4100000001",
+          "title": "Stage4 Ref One",
+          "year": 2024,
+          "authors": [
+            "Stage4 Bot"
+          ],
+          "venue": "Stage4 Verify",
+          "doi": "10.4/W4100000001",
+          "citationCount": 1,
+          "url": "https://openalex.org/W4100000001",
+          "localLevel": "missing",
+          "localItemID": null,
+          "localLibraryID": null,
+          "localConflicts": 0,
+          "localReason": ""
+        },
+        {
+          "type": "reference",
+          "relation": "cites",
+          "direction": "out",
+          "label": "本文引用",
+          "paperId": "W4100000002",
+          "title": "Stage4 Ref Two",
+          "year": 2024,
+          "authors": [
+            "Stage4 Bot"
+          ],
+          "venue": "Stage4 Verify",
+          "doi": "10.4/W4100000002",
+          "citationCount": 1,
+          "url": "https://openalex.org/W4100000002",
+          "localLevel": "missing",
+          "localItemID": null,
+          "localLibraryID": null,
+          "localConflicts": 0,
+          "localReason": ""
+        },
+        {
+          "type": "citation",
+          "relation": "citedBy",
+          "direction": "in",
+          "label": "引用本文",
+          "paperId": "W4100000003",
+          "title": "Stage4 Cit One",
+          "year": 2024,
+          "authors": [
+            "Stage4 Bot"
+          ],
+          "venue": "Stage4 Verify",
+          "doi": "10.4/W4100000003",
+          "citationCount": 1,
+          "url": "https://openalex.org/W4100000003",
+          "localLevel": "missing",
+          "localItemID": null,
+          "localLibraryID": null,
+          "localConflicts": 0,
+          "localReason": ""
+        },
+        {
+          "type": "reference",
+          "relation": "cites",
+          "direction": "out",
+          "label": "本文引用",
+          "paperId": "W4100000032",
+          "title": "Stage4 B concurrent",
+          "year": 2024,
+          "authors": [
+            "Stage4 Bot"
+          ],
+          "venue": "Stage4 Verify",
+          "doi": "10.4/W4100000032",
+          "citationCount": 1,
+          "url": "https://openalex.org/W4100000032"
+        },
+        {
+          "type": "reference",
+          "relation": "cites",
+          "direction": "out",
+          "label": "本文引用",
+          "paperId": "W4100000042",
+          "title": "Stage4 B offline",
+          "year": 2024,
+          "authors": [
+            "Stage4 Bot"
+          ],
+          "venue": "Stage4 Verify",
+          "doi": "10.4/W4100000042",
+          "citationCount": 1,
+          "url": "https://openalex.org/W4100000042"
+        }
+      ]
+    }
+  },
+  "removed": {
+    "1-4XZZSJ3T": 1798383885810,
+    "1-DL3YNRYV": 1798383893269
+  },
+  "entries": {
+    "u:3561009:S5YYDC3L": {
+      "rev": 1798383900269,
+      "sha": "479164b59b252a6fb51b49fd001b46dba1e74214bf33dd9755035069420b2018",
+      "deviceId": "zg-stage4-device-b",
+      "total": 1,
+      "noteIDs": [
+        11248
+      ],
+      "noteKeys": [
+        "5KVWUW9Q"
+      ]
+    }
+  },
+  "tombstones": {
+    "u:3561009:4XZZSJ3T": {
+      "rev": 1798383885810,
+      "deviceId": "zg-my5zawcw-8dzo68cw",
+      "noteIDs": [
+        11246
+      ],
+      "noteKeys": [
+        "TLC8AW42"
+      ]
+    },
+    "u:3561009:DL3YNRYV": {
+      "rev": 1798383893269,
+      "deviceId": "zg-stage4-device-b",
+      "noteIDs": [
+        11247
+      ],
+      "noteKeys": [
+        "IW3869WP"
+      ]
+    }
+  }
+}

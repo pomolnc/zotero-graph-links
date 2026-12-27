@@ -21,7 +21,7 @@
 | `layoutFrameBudgetMs` | 8 | 每帧力导向步进的时间预算（毫秒）。每帧迭代轮数另有 2–5 上限；超预算只把本帧拆成多帧，总步进序列不变，收敛结果仍是确定的（见 `specs/graph-performance.md` 0.5.0） |
 | `edgeCountThreshold` | 240 | **连线数阈值**：图里边数 ≤ 阈值默认显示全部连线，> 阈值默认隐藏全部连线（工具栏「显示连线」可临时强制显示；见 §7） |
 | `syncEnabled` | `false` | 云端同步总开关（设置 → Zotero Graph Links →「云端同步（实验性）」）；开启后会在个人文库建专用分类并上传同步笔记，关闭只停写不删除已有笔记 |
-| `syncDebounceMs` | 1500 | 本地记录写入成功后延迟多久推送同步修订（毫秒），用于合并短时间内的连续保存 |
+| `syncDebounceMs` | 1500 | 本地记录写入成功后延迟多久推送同步修订（毫秒，夹在 0–60000，非法/缺省回落 1500），用于合并短时间内的连续保存 |
 
 另有非 pref 的运行时参数：图谱窗口的连线阈值滑块（种子视图「关联度」/ 总览「连线强度」）与三个力参数（见 §2、§3），只影响当前窗口显示，不写盘。
 
@@ -93,9 +93,9 @@ collide      半径 + 6px    // 不随规模变；节点半径已统一为 10（
 | `zotero-graph-relations.json.v1.bak` | `<ProfD>/` | 首次从 v1 迁移写盘前自动生成的原始文件备份；确认迁移无误后可删除 |
 | `zotero-graph-relations.log` | `<ProfD>/` | 关系文件读写审计日志（最近 32KB） |
 | `zotero-graph-cache.json` | `<ProfD>/` | 邻域缓存 JSON，`oa:raw:v2:<seedId>` 等 key，按 `cacheDays` 失效；写盘时自动清理过期条目 |
-| `zotero-graph-sync-state.json` | `<ProfD>/` | 云端同步本机状态：`deviceId`、`userID/libraryID`、专用分类 id/key、每条记录的已上传修订（`rev/sha/deviceId/noteIDs/noteKeys`）、墓碑记录、`lastSyncAt/lastScanAt`；随同步首次初始化生成（未启用时仅默认空状态） |
+| `zotero-graph-sync-state.json` | `<ProfD>/` | 云端同步本机状态：`deviceId`、`userID/libraryID`、专用分类 id/key、每条记录的已上传修订（`rev/sha/deviceId/total/noteIDs/noteKeys/updatedAt/writtenAt`）、墓碑记录、`lastSyncAt/lastScanAt/lastError`；随同步首次初始化生成（未启用时仅默认空状态），文件损坏时自动回退默认并写回 |
 
-启用云端同步后，个人文库会多出一个专用分类「Zotero Graph Links · 同步数据（请勿删除）」，里面是 `ZGL 同步数据 · …` 开头的独立笔记，通过 Zotero 官方数据同步在设备间传递；不要手工编辑或删除这些笔记。关闭开关只停止写入，已有笔记与分类保留；彻底移除可停用后删除该分类与 `zotero-graph-sync-state.json`。
+启用云端同步后，个人文库会多出一个专用分类「Zotero Graph Links · 同步数据（请勿删除）」，里面是 `ZGL 同步数据 · …` 开头的独立笔记，通过 Zotero 官方数据同步在设备间传递；不要手工编辑或删除这些笔记。关闭开关只停止写入，已有笔记与分类保留；彻底移除可停用后删除该分类与 `zotero-graph-sync-state.json`。同步状态以同步分类里的笔记与状态文件为准（不要以 Zotero 全局同步图标为唯一判据）；开关打不开、一直待上传、校验失败提示、WebDAV 文件同步卡住等排查见 [`troubleshooting.md` §O](troubleshooting.md#o)，设计与取舍见 [ADR-0012](adr/0012-cloud-sync-via-notes.md)。
 
 `<ProfD>` 是 Zotero profile 目录（本机为 `C:\Users\<user>\AppData\Roaming\Zotero\Zotero\Profiles\<id>.default`）。删除关系库与缓存文件等同于"清空已抓取数据"，不影响 Zotero 库本身。
 

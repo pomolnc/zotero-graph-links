@@ -6,7 +6,9 @@
 
 | 方法 | 说明 |
 |---|---|
-| `init(args)` | 校验必需 DOM（含 `forcesToggle`、`minSimName`，缺失报「图谱窗口界面不完整，请重新安装插件后再试」）→ `applyTheme()` → `bindToolbarControls()` 绑工具栏/缩放条 → 绑其余事件 → 填文案 → 初始化按钮/筛选态 → 按 `scope` 走 `scheduleAutoBuild(buildOverview)` / `scheduleAutoBuild(build)` 或 `drawPlaceholder()` |
+| `init(args)` | 校验必需 DOM（含 `forcesToggle`、`minSimName`、`syncBadge`，缺失报「图谱窗口界面不完整，请重新安装插件后再试」）→ `applyTheme()` → `bindToolbarControls()` 绑工具栏/缩放条 → 绑其余事件 → 填文案 → 初始化按钮/筛选态 → `initSyncBadge()` 订阅同步状态 → 按 `scope` 走 `scheduleAutoBuild(buildOverview)` / `scheduleAutoBuild(build)` 或 `drawPlaceholder()` |
+| `initSyncBadge()` | 工具栏 `#syncBadge` 只读徽标的初始化：取 `ZoteroGraphSync`（缺失或没有 `getStatus` 时 `hidden = true` 直接返回）→ `renderSyncBadge(getStatus())` 渲染首帧 → `sync.subscribe(status => this.renderSyncBadge(status))` 订阅变化，返回值存 `this._syncUnsub`，并在窗口 `unload`（`{ once: true }`）时退订、清空引用。不调用任何同步动作，开关与进度都在 Zotero 设置页 |
+| `renderSyncBadge(status)` | 按状态快照写 `#syncBadge`：`!status || !status.enabled` → `hidden = true`；否则按顺序取文案——`state === 'uploading'` 且 `progress.total > 0` → `zg-sync-badge-uploading { done, total }`；`state === 'pulling'` → `zg-sync-badge-pulling`；`state === 'error'` → `zg-sync-badge-error`；`pendingUpload + pendingDelete > 0` → `zg-sync-badge-pending { pending }`；否则 `zg-sync-badge-idle { synced: syncedEntries, local: localEntries }`（缺文案时回落键名 `zg-sync-badge`）。`title` 用 `zg-sync-badge-title { collection: collectionName }` 说明专用分类与设置入口，`status.error` 非空时换行追加错误原文。最后 `hidden = false`。只碰徽标文案与 `title`，不碰画布/布局 |
 | `bindToolbarControls()` / `scheduleAutoBuild(run)` | 工具栏与缩放条按钮绑定；首帧后 350ms 延迟触发 `run.call(this)`，错误写画布横幅 |
 | `build()` | 主流程编排：`Cache.init` → `pickProvider()` → `resolveMultiSeeds()` / `resolveSingleSeed()` → 本地兜底 `rawFromLocalRelations` → `Identity.buildIndex` → `Similarity.buildGraph` → `applySeedMetadata()` → `matchLocalNodes()` → `persistRelations` → `render` |
 | `pickProvider()` | 数据源选择：OpenAlex 默认优先；Semantic Scholar 仅在显式配置且带 API Key 时可用 |
