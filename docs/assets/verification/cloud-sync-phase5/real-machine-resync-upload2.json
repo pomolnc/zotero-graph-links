@@ -1,0 +1,117 @@
+{
+  "at": "2026-12-28T08:35:10.224Z",
+  "ok": true,
+  "error": null,
+  "steps": {
+    "dataSyncUpload": {
+      "idleBefore": {
+        "waitedMs": 2075,
+        "stillInProgress": false
+      },
+      "ms": 844,
+      "errs": [],
+      "ret": "[object Undefined]"
+    }
+  },
+  "userID": 3561009,
+  "storageEnabledAtStart": "false",
+  "syncEnabledPref": "undefined",
+  "afterInit": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "syncedEntries": 667,
+    "pendingUpload": 0,
+    "localEntries": 667
+  },
+  "scanWaitMs": 1,
+  "afterScan": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "localEntries": 667,
+    "syncedEntries": 667,
+    "tombstoneEntries": 0,
+    "pendingUpload": 0,
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "collectionID": 279,
+    "collectionKey": "HNE4LZ6S",
+    "lastSyncAt": 1798446878400,
+    "lastScanAt": 1798446878400
+  },
+  "collections": [
+    {
+      "id": 279,
+      "key": "HNE4LZ6S",
+      "name": "Zotero Graph Links · 同步数据（请勿删除）",
+      "deleted": false
+    }
+  ],
+  "liveCollectionKey": "HNE4LZ6S",
+  "localNotes": {
+    "liveEntries": 695,
+    "liveTombs": 0,
+    "trashed": 2
+  },
+  "unsyncedBefore": [
+    12019,
+    12020,
+    12021,
+    12022,
+    12023,
+    12024,
+    12025,
+    12026,
+    12027,
+    12028,
+    12029,
+    12030,
+    12031,
+    12032,
+    12033,
+    12034,
+    12035,
+    12036
+  ],
+  "runnerInProgressBefore": true,
+  "unsyncedAfter": [],
+  "runnerInProgressAfter": false,
+  "server": {
+    "collectionStatus": 200,
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionVersion": 88184,
+    "itemsStatus": 200,
+    "itemsTotalHeader": "695",
+    "itemsTotal": 695
+  },
+  "storageEnabledAfter": "true",
+  "finalStatus": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my70c7c5-sh0p1ek9",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 279,
+    "collectionKey": "HNE4LZ6S",
+    "localEntries": 667,
+    "syncedEntries": 667,
+    "tombstoneEntries": 0,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798446878400,
+    "lastScanAt": 1798446878400,
+    "retryAttempt": 0,
+    "nextRetryAt": 0
+  },
+  "elapsedMs": 3682
+}

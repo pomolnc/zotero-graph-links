@@ -96,6 +96,8 @@ Zotero 10.0.6 / Windows 11，示例条目为公开文献（Attentional networks 
 | `cloud-sync-phase5/real-machine-phase5-cleanup.json` | 阶段 5 真机清理：停用同步后回收并擦除 9 条同步笔记（含 r2 损坏笔记与回收站旧修订）+ 1 条临时普通笔记、2 个专用分类（279/280）、删除状态文件；`syncEnabled` 无残留；真实 `relations.json` 由备份恢复并逐字节一致（17,632,191 bytes、sha256 `4a582e4a6fa7b4f6…`、items 667 / papers 27184）、退出后无 `parent.lock` |
 | `cloud-sync-phase5/perf-667-and-2001.json` | 阶段 5 性能基准（`scripts/spikes/cloud-sync/perf.mjs`，本地编排 + 纯 JS 编解码 + 内存 Zotero API 桩，不含 SQLite 写盘与服务器上传）：A 真实 667 条 / 695 笔记首传 3,719.9ms、空轮扫描 1,534ms；B 2,001 条真实体量 / 2,085 笔记首传 11,806ms、空轮 4,755.3ms、单条防抖写入含扫描 4,730.3ms；C 1,000 个 Notifier 事件排期 3.8ms、合批 1 轮拉取 |
 | `cloud-sync-phase5/perf-2000-synthetic-after-codec-opt.json` | 阶段 5 性能基准对照：2,000 条合成小条目（每条 1 笔记）在 `sync-format` 编解码优化后首传 2,355.7ms、空轮 365.1ms、单条防抖写入开销 378.6ms；同轮 667 条真实数据首次全量 3,740ms / 空轮 1,635.5ms |
+| `cloud-sync-phase5/real-machine-resync-upload.json` | 2026-12-28 旧机（Zotero 10.0.8，userID 3561009）重新开启插件云端同步：真实 667 条 / 695 条同步笔记全量写入本地文库（`localEntries=667`、`syncedEntries=667`、`pendingUpload=0`、`state=idle`、`liveEntries=695`、`trashed=2`）；真实 SQLite 写盘耗时约 245.9s（`uploadWaitMs`）；文件同步（WebDAV）临时关闭后恢复 |
+| `cloud-sync-phase5/real-machine-resync-upload2.json` | 同日服务端回执（Web API 读回）：专用分类 `HNE4LZ6S`（collection 279，version 88184）存在且名称一致，分类内条目 `Total-Results=695`；`unsynced` 由 18 项变为 `[]`；插件复查 `warning=null`、`corruptCount=0`、`unknownNotes=0`；`storage.enabled` 恢复后 prefs 无残留，`syncEnabled=true` 保留供新电脑拉取（两段探针：`scripts/spikes/cloud-sync/real-machine-resync-upload{,2}.js`） |
 
 `layout-edge-*` 两张用 `bench/edge-cases.html` 在 Edge headless 下渲染（`?mode=timeline` / `?mode=radial`），数据是合成的 33 节点，为的是构造本机库里没有的缺年份与零边节点；其余截图都是真机窗口实拍。
 

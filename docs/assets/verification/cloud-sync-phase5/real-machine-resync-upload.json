@@ -1,0 +1,84 @@
+{
+  "at": "2026-12-28T08:21:15.679Z",
+  "ok": false,
+  "error": null,
+  "steps": {
+    "afterEnable": {
+      "enabled": true,
+      "state": "idle",
+      "userID": 3561009,
+      "localEntries": 667,
+      "error": null
+    }
+  },
+  "userID": 3561009,
+  "storageEnabledBefore": "true",
+  "syncAutoSync": "true",
+  "beforeEnable": {
+    "enabled": false,
+    "state": "disabled",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my70c7c5-sh0p1ek9",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": null,
+    "collectionKey": null,
+    "localEntries": 667,
+    "syncedEntries": 0,
+    "tombstoneEntries": 0,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 0,
+    "lastScanAt": 0,
+    "retryAttempt": 0,
+    "nextRetryAt": 0
+  },
+  "uploadWaitMs": 245938,
+  "afterUpload": {
+    "enabled": true,
+    "state": "idle",
+    "error": null,
+    "warning": null,
+    "userID": 3561009,
+    "deviceId": "zg-my70c7c5-sh0p1ek9",
+    "collectionName": "Zotero Graph Links · 同步数据（请勿删除）",
+    "collectionID": 279,
+    "collectionKey": "HNE4LZ6S",
+    "localEntries": 667,
+    "syncedEntries": 667,
+    "tombstoneEntries": 0,
+    "pendingUpload": 0,
+    "pendingDelete": 0,
+    "progress": {
+      "done": 0,
+      "total": 0
+    },
+    "corruptCount": 0,
+    "unknownNotes": 0,
+    "lastSyncAt": 1798446352737,
+    "lastScanAt": 1798446352737,
+    "retryAttempt": 0,
+    "nextRetryAt": 0
+  },
+  "collections": [
+    {
+      "id": 279,
+      "key": "HNE4LZ6S",
+      "name": "Zotero Graph Links · 同步数据（请勿删除）",
+      "deleted": false
+    }
+  ],
+  "liveCollectionKey": "HNE4LZ6S",
+  "localNotes": {
+    "liveEntries": 695,
+    "liveTombs": 0,
+    "trashed": 0
+  }
+}
