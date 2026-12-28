@@ -4,7 +4,13 @@
 
 ## [Unreleased] - 2026-12-16
 
-### 新增（2026-12-27）：云端同步阶段 5——故障注入、重试退避与性能加固（分支 `spike/cloud-sync-feasibility`，未合并）
+### 合并（2026-12-28）：云端同步阶段 1–5 合入 main
+
+- `spike/cloud-sync-feasibility` 已快进合入 `main` 并推送（`5ddfa16`）；合入前复跑 `npm test` **377/377**。
+- 补齐 2026-12-28 真机全量重传证据：旧机重新开启云端同步，将真实 667 条写成 695 条同步笔记（真实 SQLite 落盘约 245.9s），Web API 读回专用分类 `HNE4LZ6S`（collection 279，version 88184）内 `Total-Results=695`、`unsynced=[]`；新机登录同账号完成 Zotero 数据同步后已看到该分类与同步笔记。证据 `docs/assets/verification/cloud-sync-phase5/real-machine-resync-upload{,2}.json`，探针 `scripts/spikes/cloud-sync/real-machine-resync-upload{,2}.js`。
+- 至此原遗留项「两台真实机器经 Zotero 服务器互传」已有真实两机观测（旧机上传→Zotero 服务器→新机拉取分类与笔记）；插件侧在新机完成合并跑完前仍属待复验。
+
+### 新增（2026-12-27）：云端同步阶段 5——故障注入、重试退避与性能加固（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **失败自动重试与指数退避**（`modules/sync.js`）：新增常量 `RETRY_BASE_MS=5000`、`RETRY_MAX_MS=60000`、`RETRY_MAX_ATTEMPTS=5` 与 `_retryDelayFor/_clearRetryTimer/_resetRetry/_isRetryable/_scheduleRetry`；`syncNow` 每次开始清重试定时器，成功 `_resetRetry()`，失败 `_setError` → 仍需启用时排下一次重试 → `_notify()`；默认退避序列 5s→10s→20s→40s→60s（封顶），最多 5 次，耗尽停在 `error` 等手动/下次改动触发；账号更换/未登录/无法定位个人文库/未加载/未启用类错误标记 `nonRetryable` 不重试；`disable/shutdown/未启用 init` 清零重试计数；`getStatus()` 增 `retryAttempt/nextRetryAt`；部分上传失败时 `finally` 的 `_pending` 只保留未完成数量（如 2 条中第 2 条失败则 `pendingUpload=1`），失败轮不再误清 error 或回落 `idle`。
 - **设置页重试文案**（`content/preferences.js`）：`error` 态且 `retryAttempt>0` 时状态行显示「同步出错，正在自动重试（第 N 次）」，并补 error 态提示（自动重试说明/手动重试提示）。
@@ -15,7 +21,7 @@
 - **文档**：`docs/api/sync.md`（重试与退避方法表、`RETRY_*` 常量、`getStatus` 新字段、pending 精度、硬规矩第 7 条、新测试）；`docs/api/sync-format.md`（编解码实现优化与严格校验错误文案）；`docs/configuration.md`（重试常量非偏好）；`docs/troubleshooting.md` §O（自动重试/重试耗尽/部分失败症状行与日志关键字）；`docs/specs/cloud-sync.md`（状态改为阶段 1–5 完成、新增 §4.7 故障注入与性能、阶段 5 已完成与遗留项）；`docs/specs/acceptance-checklist.md`（新增「云端同步（实验性）」条目、测试数 377/377）；`docs/INDEX.md`、`docs/assets/verification/README.md`（`cloud-sync-phase5/`）、`AGENTS.md`（377/377、新测试与探针表）、本文件。
 - **遗留（未覆盖）**：两台真实机器经 Zotero 数据同步服务器互相同步的实测（需第二台真实机器或第二 profile 同账号；本轮以真机模拟设备 B + 生产模块覆盖协议与收敛）；真实 SQLite 写盘与服务器上传耗时未计入 §4.7 基准。
 
-### 新增（2026-12-27）：云端同步阶段 4——ADR/API 文档与双设备实测（分支 `spike/cloud-sync-feasibility`，未合并）
+### 新增（2026-12-27）：云端同步阶段 4——ADR/API 文档与双设备实测（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **同刻并发决胜修正**（`modules/sync.js`）：`_pullScan` 中本地条目尚未上传（状态里 `rev` 与本地 `updatedAt` 不一致）时，`mergeDecision` 的 `localOpts` 改用本机 `state.deviceId` 与实际投影的 `localSha`（新增 `_projectEntryForSync(entry)`，与 `_buildPlan` 上传计划共用同一投影），不再沿用上次上传者的 `deviceId/sha`；只影响同毫秒并发、本机尚未上传时的决胜。
 - **双设备自动化测试**（`tests/sync-dual-device.test.mjs`，6 条）：`tests/helpers/sync-harness.mjs` 新增 `shared` 世界（两台设备共用云端笔记/分类/计数器，各自独立文件系统/偏好/观察者/profile 路径）与 `world` 返回；用例覆盖 A 首传 B 首次只拉不重写、A 更新后 B 合并保留本地匹配（新记录 `missing`、旧修订退回收站）、同时修改按 `updatedAt` 新者胜、同毫秒按 `deviceId` 字典序收敛、双向墓碑与退旧笔记、一端离线恢复后收敛。`npm test` **368/368**。
@@ -23,7 +29,7 @@
 - **文档**：新增 `docs/adr/0012-cloud-sync-via-notes.md`（已采纳；选项表与否决项、决策细节、后果与未覆盖项）与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`（全量接口签名与语义、6 条硬规矩、模块接线）；更新 `docs/api/README.md`（全局对象表/依赖图/裸跑列表）、`docs/architecture.md`（同步层与 §2.3 数据流）、`docs/configuration.md`（`syncDebounceMs` 夹取、状态文件字段与损坏回退）、`docs/troubleshooting.md` §O（数据同步 vs 文件同步、自查顺序、症状表、彻底移除/重置、日志关键字）、`docs/api/graph-ui.md`（`initSyncBadge/renderSyncBadge`）、`docs/api/item-pane.md`（`.zgp-foot-sync`/`syncFootnote`）、`docs/specs/cloud-sync.md`（状态、§4.6 双设备实测、阶段 4/5 完成情况）、`docs/INDEX.md`、`docs/assets/verification/README.md`、`AGENTS.md`（368/368、双设备测试与阶段 4 探针）。
 - **仍待做（阶段 5 剩余）**：故障注入中的网络失败重试/退避与真机故障注入演练；首次全量 695 条在真实文库/第二 profile 的创建与上传耗时复测；`docs/specs/acceptance-checklist.md` 补云端同步条目；两台真实机器经 Zotero 服务器互相同步的实测。
 
-### 新增（2026-12-27）：云端同步阶段 3——存储、编排与界面接入（分支 `spike/cloud-sync-feasibility`，未合并）
+### 新增（2026-12-27）：云端同步阶段 3——存储、编排与界面接入（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **`modules/sync-store.js`（`ZoteroGraphSyncStore`）**：同步状态文件 `<ProfD>/zotero-graph-sync-state.json`（`version 1`，`deviceId/userID/libraryID/collectionID/collectionKey/entries/tombstones/lastSyncAt/lastScanAt/lastError`；损坏回退默认并写回，串行写队列）；`ensureCollection()`（先按 `collectionKey`、再按专用分类名找存活、最后新建，返回 `{collection, created, recreated}`）；`scanCollection(colID)`（按 `sha|deviceId|updatedAt|total` 归组条目修订并 `decodeEntry`，单独归组墓碑、未知格式与校验失败并保留 `noteIDs/noteKeys`，过滤回收站笔记）；`createNote/createNotes`（失败回滚已建笔记）、`trashNotes`、`listCollectionNotes`（`DB.columnQueryAsync` 查 `collectionItems`，退回 `reload('childItems')`）；`getLibraryID/getUserID/statePath/makeDeviceId`。
 - **`modules/sync.js`（`ZoteroGraphSync`）**：`init/enable/disable/shutdown` 生命周期（默认关闭；开启时校验账号与文库、注册 `Notifier` 观察者、确保专用分类，并在后台启动首轮同步；账号更换或未登录抛中文错误并回滚开关）；`onLocalChange(localKey, deleted)` 由 `relations.js` 在写盘成功后调用，入脏集合、广播并防抖（`syncDebounceMs` 默认 1500ms）上传；`Notifier` 只响应同步分类内笔记的 `add/modify/trash/delete` 并防抖 800ms 拉取；`syncNow()` 串行队列（`ensureCollection → scanCollection → _pullScan → _buildPlan → 分批上传`，每批 30 条落盘+广播+让出主线程）；`_pullScan` 用同步格式的 `mergeDecision` 选远端胜者，条目走 `mergeRemoteEntry`（`write` 更新 `relations` 与状态、`noop` 仅采纳状态、`ignore` 清理旧笔记）、墓碑走 `applyTombstone`（删本地条目、写 `relations.removed`、记墓碑状态），合并后一次 `rel.save()` 并广播 `zotero-graph:relations-changed`；回声抑制 = `_applyingRemote` 标记 + `_buildPlan` 按状态里 `(rev, sha, noteKeys 仍存活)` 判 `same`；校验失败笔记不覆盖不删除（`_corruptNoteIDs` 从退旧清理中排除）并计入 `warning/corruptCount`，未知格式只计 `unknownNotes`；`getSyncCollectionID()` 供总览/身份索引排除；`getStatus()/getEntryStatus()`、`subscribe()` 与 `zotero-graph:sync-status` 通知。
@@ -44,7 +50,7 @@
 - **真实数据复检**：`scripts/spikes/cloud-sync/analyze.mjs` 改在 `node:vm` 裸上下文加载生产模块并对真实 667 条（39,015 记录）复跑——投影 695 条笔记（17,438,104 JSON 字符；最大单片 100,312 字符）、往返 667/667、与 node:crypto/Buffer 667/667 一致、`local*` 漏进载荷 0、自回声 667/667 零改写；模拟远端更新 667/667（保留本地匹配字段 38,352 个、元数据刷新 664、新记录置 missing 667、被删记录消失 663、`totals/truncated` 保留 655、重投影逐字符一致 667/667）；墓碑新删/旧忽略各 667/667；判定 9 场景全过。报告归档 `docs/assets/verification/cloud-sync-phase2/format-report.json`。
 - **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 2 已完成、补载荷 JSON 字段与 §4.4 复检、阶段 2 落地明细）、`docs/INDEX.md`、`AGENTS.md`、`docs/assets/verification/README.md`。**尚未接入 `bootstrap.js`/`core-registry.js`（阶段 3）**。
 
-### 验证（2026-12-27）：云端同步可行性（分支 `spike/cloud-sync-feasibility`，未合并）
+### 验证（2026-12-27）：云端同步可行性（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **调研结论**：插件自定义数据只能借道 Zotero 官方数据同步——个人文库专用分类里的独立笔记（无自定义对象类型/插件 KV；文件同步只认附件；WorkBuddy 云服务与 `chrome://` 插件源/登录态不兼容）。只同步 `relations.items` + 被引 `papers` + `removed` 墓碑，剥掉 `local*` 本地字段（现有数据 194,001 个）；缓存与偏好不同步。
 - **方案**：`zgl-sync/1` 笔记（base64 JSON + sha256 + 分片，单片 ≤100,000 字符，带 key/rev/device/part 属性，首行标题「ZGL 同步数据 · <key> · i/n」）；只增不改的修订笔记（新建 + 退旧，规避 Zotero 对象级冲突弹窗）；墓碑 `kind=tomb`；拉取走 `Notifier` 观察 item 事件 + 扫分类；合并按 `(updatedAt, tombstone, deviceId, sha)` 决胜，两端收敛。详见 `docs/specs/cloud-sync.md`。

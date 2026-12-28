@@ -1,7 +1,7 @@
 # 云端同步规格（调研 · 可行性验证 · 实施计划）
 
 > 状态：**阶段 1–5 已完成（2026-12-27，377/377）；剩余仅「两台真实机器经 Zotero 服务器互相同步」实测未覆盖**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；生产模块在 `modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`（单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs` + `tests/helpers/sync-harness.mjs`），已在 `bootstrap.js` 加载并接入设置页/图谱窗口/条目面板；文档见 [ADR-0012](../adr/0012-cloud-sync-via-notes.md) 与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`；原型与真机探针在 `scripts/spikes/cloud-sync/`。
-> 分支：`spike/cloud-sync-feasibility`。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
+> 分支：`spike/cloud-sync-feasibility`（2026-12-28 已合入 `main`）。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
 
 ## 1. 结论摘要
 

@@ -1,6 +1,6 @@
 # ADR-0012：云端同步借道 Zotero 官方数据同步的独立笔记
 
-- 状态：已采纳（2026-12-27，分支 `spike/cloud-sync-feasibility`）
+- 状态：已采纳（2026-12-27，分支 `spike/cloud-sync-feasibility`；2026-12-28 已合入 `main`）
 - 相关：`modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`、`docs/specs/cloud-sync.md`
 
 ## 背景
