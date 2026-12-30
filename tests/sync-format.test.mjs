@@ -57,9 +57,9 @@ test('b64Decode rejects malformed input instead of silently truncating', () => {
 });
 
 test('portable keys build, parse and map back to relations local keys', () => {
-  const personal = S.makeKey('u', 3561009, 'D7MMPRVQ');
-  assert.equal(personal, 'u:3561009:D7MMPRVQ');
-  assert.deepEqual(plain(S.parseKey(personal)), { kind: 'u', ownerID: 3561009, itemKey: 'D7MMPRVQ' });
+  const personal = S.makeKey('u', 1000001, 'D7MMPRVQ');
+  assert.equal(personal, 'u:1000001:D7MMPRVQ');
+  assert.deepEqual(plain(S.parseKey(personal)), { kind: 'u', ownerID: 1000001, itemKey: 'D7MMPRVQ' });
   assert.equal(S.makeKey('g', 42, 'ABCD2345'), 'g:42:ABCD2345');
   assert.deepEqual(plain(S.parseKey('g:42:ABCD2345')), { kind: 'g', ownerID: 42, itemKey: 'ABCD2345' });
   assert.equal(S.toLocalKey(personal, 1), '1-D7MMPRVQ');
@@ -149,7 +149,7 @@ test('encodeEntry emits CHUNK-sized base64 slices with a readable title and veri
     records: [{ type: 'reference', relation: 'cites', direction: 'out', label: '本文引用', paperId: 'W2' }],
     papers: { W2: { title: 'A <B> & "C"' } }
   };
-  const key = 'u:3561009:ABCD2345';
+  const key = 'u:1000001:ABCD2345';
   const enc = S.encodeEntry({ key, deviceId: 'dev-a', payload });
   assert.equal(enc.total, 1);
   const p = S.parseNote(enc.notes[0]);
@@ -157,7 +157,7 @@ test('encodeEntry emits CHUNK-sized base64 slices with a readable title and veri
   assert.equal(p.key, key);
   assert.equal(p.updatedAt, 1766843000123);
   assert.equal(p.sha, shaNode(JSON.stringify(payload)));
-  assert.equal(p.title, 'ZGL 同步数据 · u:3561009:ABCD2345 · 1/1');
+  assert.equal(p.title, 'ZGL 同步数据 · u:1000001:ABCD2345 · 1/1');
   assert.match(enc.notes[0], /data-zgl-rev="1766843000123"/);
   const dec = S.decodeEntry(enc.notes);
   assert.equal(dec.ok, true);

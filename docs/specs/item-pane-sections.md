@@ -8,7 +8,7 @@
 | `zotero-graph-references` | 引用与被引 | 分类列表（可浏览、可点开、可重新抓取） |
 | `zotero-graph-network` | 关系图谱 | 同一份本地数据的 SVG 关系图 |
 
-Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-graph@example.com-zotero-graph-references`。
+Zotero 会把 `paneID` 拼成 `<pluginID>-<paneID>`，实际 key 形如 `zotero-graph-links@pomolnc-zotero-graph-references`。
 
 ## 1. "引用与被引"栏目
 
@@ -129,7 +129,6 @@ ZoteroGraphCache.init()
 | 抓取 | 界面按钮 7s 返回 `引用 48 条 · 施引 0 条`，落盘 13,953 字节 |
 | 主题 | 偏好 2/1/0 切换，`bodyBg` `rgb(30,30,32)`↔`rgb(255,255,255)`，`bracketTags=0`，节点数不变 |
 
-截图：[`../assets/verification/pane-refs2-crop.png`](../assets/verification/pane-refs2-crop.png)、[`pane-net5-crop.png`](../assets/verification/pane-net5-crop.png)、[`final-verify-pane.png`](../assets/verification/final-verify-pane.png)。
 
 ### 跨栏刷新真机验证（0.1.1，Zotero 10.0.8）
 
@@ -141,7 +140,6 @@ ZoteroGraphCache.init()
 | 空态点「重新读取本地数据」 | 出现"已重新读取本地文件，其中仍没有该条目的记录。"（`Relations.reload()` 生效，不联网） |
 | 抓取完成后（**未切换条目**） | 列表 `引用 26 条 · 施引 20 条`；**图谱栏同时画出**，图例 `左 26 / 右 20`，页脚 `更新于 22:23`（即本次抓取时间） |
 
-截图：[`../assets/verification/pane-net-after-fetch.png`](../assets/verification/pane-net-after-fetch.png)、[`pane-net-empty-reload.png`](../assets/verification/pane-net-empty-reload.png)。
 
 这条场景是关键回归：旧版本在抓取完成后图谱栏仍停在空态，必须切换条目才恢复。
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSyncHarness, makePayload, sleep } from './helpers/sync-harness.mjs';
 
 const NO_DEBOUNCE = { 'extensions.zotero-graph.syncDebounceMs': 60000 };
-const PKEY = 'u:3561009:ABCD2345';
+const PKEY = 'u:1000001:ABCD2345';
 
 function changedPayload() {
   const p = makePayload();
@@ -223,8 +223,8 @@ test('批量上传中途失败：保留已完成条目，只补剩余部分并�
   const st1 = h.sync.getStatus();
   assert.equal(st1.state, 'error');
   assert.equal(st1.pendingUpload, 1, '第一条成功后，待上传应只剩 1 条');
-  const kA = 'u:3561009:AAAA1111';
-  const kB = 'u:3561009:BBBB2222';
+  const kA = 'u:1000001:AAAA1111';
+  const kB = 'u:1000001:BBBB2222';
   assert.ok(h.store.state.entries[kA]);
   assert.equal(h.store.state.entries[kB], undefined);
   // 状态文件在失败收尾时已落盘，重启后不会重传第一条

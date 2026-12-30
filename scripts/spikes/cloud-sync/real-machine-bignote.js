@@ -43,7 +43,7 @@
     while (mid.length < midLen) mid += pattern;
     mid = mid.slice(0, midLen);
     const payload = head + mid + tail;
-    const key = 'u:3561009:BIGNOTE1';
+    const key = 'u:1000001:BIGNOTE1';
     const sha = '0'.repeat(64); // 本探针只验证传输保真，不做 sha 校验
     const title = 'ZGL 同步数据 · ' + key + ' · 1/1';
     const html = '<div data-zgl-sync="1" data-zgl-kind="entry" data-zgl-key="' + key + '"'

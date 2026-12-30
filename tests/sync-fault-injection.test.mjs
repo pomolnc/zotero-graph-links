@@ -24,7 +24,7 @@ async function enabledHarness() {
 
 test('专用分类被移入回收站：重建新分类、全量补写修订、旧笔记进回收站且不重复', async () => {
   const { h } = await enabledHarness();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const colBefore = h.sync.getStatus().collectionID;
   const oldNoteID = h.store.state.entries[pkey].noteIDs[0];
   const oldCol = h.collections.get(colBefore);
@@ -62,7 +62,7 @@ test('专用分类被移入回收站：重建新分类、全量补写修订、�
 test('未知 kind 与未知载荷版本的笔记：不覆盖本地、不删除，只在状态里提示且不阻断正常同步', async () => {
   const h = createSyncHarness({ prefs: NO_DEBOUNCE });
   const F = h.format;
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   // 先建分类并放入三类不该被当成有效修订的笔记
   const { collection } = await h.store.ensureCollection();
   // 1) 用户放进同步分类的普通笔记
@@ -122,7 +122,7 @@ test('未知 kind 与未知载荷版本的笔记：不覆盖本地、不删除�
 
 test('Notifier 高频事件在防抖窗口内合批，只触发一轮拉取', async () => {
   const { h } = await enabledHarness();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const noteID = h.store.state.entries[pkey].noteIDs[0];
   h.sync.PULL_DEBOUNCE_MS = 50;
   let calls = 0;

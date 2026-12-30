@@ -3,11 +3,11 @@
   "name": "Zotero Graph Links",
   "version": "0.6.0",
   "description": "Generate a Connected Papers-style related-paper graph from a Zotero item.",
-  "homepage_url": "https://example.com/zotero-graph",
+  "homepage_url": "https://github.com/pomolnc/zotero-graph-links",
   "applications": {
     "zotero": {
-      "id": "zotero-graph@example.com",
-      "update_url": "https://example.com/zotero-graph/update.json",
+      "id": "zotero-graph-links@pomolnc",
+      "update_url": "https://github.com/pomolnc/zotero-graph-links/releases/latest/download/update.json",
       "strict_min_version": "10.0",
       "strict_max_version": "10.0.*"
     }

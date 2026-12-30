@@ -69,7 +69,7 @@ test('scanCollection：按修订分组、分片还原、忽略普通笔记、识
   const h = createSyncHarness();
   const F = h.format;
   const { collection } = await h.store.ensureCollection();
-  const key = 'u:3561009:ABCD2345';
+  const key = 'u:1000001:ABCD2345';
   const payload = { v: 1, updatedAt: 1000, provider: 'openalex', seed: null, counts: null, records: [], papers: {} };
   // 小分片强制拆成 2 片
   const enc = F.encodeEntry({ key, deviceId: 'dev-a', payload }, { chunk: 60 });
@@ -110,7 +110,7 @@ test('scanCollection：墓碑单独归组，带 updatedAt/deviceId', async () =>
   const h = createSyncHarness();
   const F = h.format;
   const { collection } = await h.store.ensureCollection();
-  const key = 'u:3561009:ZZZZ9999';
+  const key = 'u:1000001:ZZZZ9999';
   const html = F.encodeTombstone(key, 1700000000000, 'dev-b');
   const note = await h.store.createNote(html, collection.id);
   const scan = await h.store.scanCollection(collection.id);
@@ -124,17 +124,17 @@ test('scanCollection：墓碑单独归组，带 updatedAt/deviceId', async () =>
 test('saveState 串行落盘并保留 entries / tombstones', async () => {
   const h = createSyncHarness();
   await h.store.loadState();
-  h.store.state.entries['u:3561009:AAAA1111'] = {
+  h.store.state.entries['u:1000001:AAAA1111'] = {
     rev: 123, sha: 'a'.repeat(64), deviceId: h.store.state.deviceId,
     total: 1, noteIDs: [1], noteKeys: ['I0000001'], updatedAt: 123, writtenAt: 456
   };
-  h.store.state.tombstones['u:3561009:BBBB2222'] = {
+  h.store.state.tombstones['u:1000001:BBBB2222'] = {
     rev: 789, deviceId: h.store.state.deviceId,
     noteIDs: [2], noteKeys: ['I0000002'], updatedAt: 789, writtenAt: 790
   };
   assert.equal(await h.store.saveState(), true);
   const disk = JSON.parse(h.files.get('C:/profile/zotero-graph-sync-state.json'));
-  assert.equal(disk.entries['u:3561009:AAAA1111'].sha, 'a'.repeat(64));
-  assert.equal(disk.tombstones['u:3561009:BBBB2222'].rev, 789);
+  assert.equal(disk.entries['u:1000001:AAAA1111'].sha, 'a'.repeat(64));
+  assert.equal(disk.tombstones['u:1000001:BBBB2222'].rev, 789);
   assert.equal(disk.version, 1);
 });

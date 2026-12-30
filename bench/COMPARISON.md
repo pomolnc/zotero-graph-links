@@ -59,11 +59,7 @@
 
 判据是 300 节点 <200ms：实测 9.7ms / 7.2ms，余量约 20 倍。同一份数据集早一次单独跑（`results/modes.json`）得 6.9ms，机器负载差异在这个量级，都远低于判据。
 
-三布局的截图与 SVG 在同一份报告里对齐（300 节点 / 1159 边）：
-
-- `bench/shots/modes-300-radial-light.png`、`modes-300-radial-dark.png`
-- `bench/shots/modes-300-timeline-light.png`、`modes-300-timeline-dark.png`
-- 导出件：`bench/results/modes-300-radial.svg`、`modes-300-timeline.svg`
+三布局的导出件与测量数据在同一目录下对齐（300 节点 / 1159 边），截图与 SVG 由 `bench/run-modes.mjs` 在本地重新生成，不入库。
 
 ## 结论
 
@@ -135,7 +131,7 @@ cd ../zgraph-base && node bench/run-browser.mjs --label=before-long
 
 ## 拖拽专项（`node bench/drag-test.mjs --size=N`，CDP 真鼠标事件）
 
-按住 0.5s → 绕圈 2s → 松手，浅色主题，`bench/shots/drag-<n>-{hold,moving,released}.png`：
+按住 0.5s → 绕圈 2s → 松手，浅色主题：
 
 | 节点 | 按住 0.5s 残余位移 | 松手到静默 | 拖拽 fps | 邻居单帧最大位移（模型/屏幕 px） | 跟随误差（屏幕 px） | 拖拽 alpha 稳态 |
 |---:|---:|---:|---:|---:|---:|---|
@@ -198,8 +194,7 @@ node bench/dump-golden.mjs                               # 重录黄金坐标
 - 电荷 `-repulsion×scale×0.005` 是按 1/r 长程力与目标团簇半径反推的经验映射，
   不是从旧 Barnes-Hut 公式逐项推导；视觉与 4 档基准已对齐，改 `repulsion` 时要一并观察
   300/500 档成团尺度（`docs/configuration.md` §3.1）。
-- 无头 Edge 与 Zotero Gecko 的 SVG 属性写入成本不同，fps 绝对值不可横移；真机数字见
-  `docs/assets/verification/d3-force-session.txt`。
+- 无头 Edge 与 Zotero Gecko 的 SVG 属性写入成本不同，fps 绝对值不可横移；真机数字见 `docs/specs/graph-performance.md` §10。
 - d3-force 的 `forceCollide` 不乘 alpha，静态时仍每帧执行；当前由 `quietRounds` 与
   `alphaMin` 提前止停，未出现空转。
 
@@ -230,8 +225,7 @@ node bench/run-modes.mjs --sizes=60,150,300,500 --label=modes-tl-sizes --no-shot
   节省出的空间直接体现为缩放 86%（旧版 500 档 29%）。
 - 图内文字只保留年份刻度（11px，按间距跳标）与最多 12 条关键标注（12px，错行），
   不再有几百条节点标题叠字；缩放不反向缩放这些文字（屏幕恒定字号）。
-- 导出 SVG：`bench/results/modes-300-timeline.svg` 内联 `.zg-tl-*` 规则（仅时间轴模式追加），
+- 导出 SVG 内联 `.zg-tl-*` 规则（仅时间轴模式追加），
   放射状导出件 `modes-300-radial.svg` 与 0.5.0 一致（本次同时修正了 `exportStyleSheet()` 的纸感回退色，
   radial 的 bench 出图/导出色值随之对齐真实令牌）。
-- 真机验证（Zotero 10.0.8 真实库 4202 篇，总览 154 节点/52 边）见
-  `docs/assets/verification/timeline-real-library-*.png` 与 `timeline-session.txt`。
+- 真机验证（Zotero 10.0.8 真实库 4202 篇，总览 154 节点/52 边）见 `docs/specs/layout-modes.md` 验收表。

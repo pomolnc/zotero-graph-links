@@ -28,7 +28,7 @@ const { F, M } = load();
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-const KEY = 'u:3561009:ABCD2345';
+const KEY = 'u:1000001:ABCD2345';
 const DEV_A = 'device-a';
 const DEV_B = 'device-b';
 

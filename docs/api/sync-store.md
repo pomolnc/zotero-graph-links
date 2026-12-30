@@ -20,19 +20,19 @@
 {
   "version": 1,
   "deviceId": "zg-m5z7wtd-p5wd2zso",
-  "userID": 3561009,
+  "userID": 1000001,
   "libraryID": 1,
   "collectionID": 279,
   "collectionKey": "S5ATPFEH",
   "entries": {
-    "u:3561009:ABCD2345": {
+    "u:1000001:ABCD2345": {
       "rev": 1760000000000, "sha": "<64hex>", "deviceId": "zg-…", "total": 1,
       "noteIDs": [11229], "noteKeys": ["ABCD1234"],
       "updatedAt": 1760000000000, "writtenAt": 1760000001000
     }
   },
   "tombstones": {
-    "u:3561009:OLDKEY00": {
+    "u:1000001:OLDKEY00": {
       "rev": 1760000005000, "deviceId": "zg-…",
       "noteIDs": [11236], "noteKeys": ["EFGH5678"],
       "updatedAt": 1760000005000, "writtenAt": 1760000006000

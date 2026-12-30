@@ -1,4 +1,4 @@
-# 构建产物（xpi 与临时截图；真机证据已归档到 docs/assets/verification/）
+# 构建产物（xpi 与临时截图）
 build/
 *.xpi
 
@@ -18,3 +18,14 @@ Thumbs.db
 # 临时与日志
 *.log
 *.tmp
+
+# 本地对话/工作区记录，不随仓库分发
+.workbuddy/
+*.miora
+
+# 内部竞品分析文档，不随仓库分发
+docs/competitive-analysis.md
+docs/competitive-analysis-zest.md
+
+# 基准测试的本地截图产物（可由 bench 脚本重新生成）
+bench/shots/

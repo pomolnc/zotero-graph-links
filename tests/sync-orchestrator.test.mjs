@@ -46,7 +46,7 @@ test('启用 → 首次全量上传：本地 relations 投影成专用分类里�
   assert.equal(status.pendingUpload, 0);
   assert.equal(status.collectionName, h.store.COLLECTION_NAME);
 
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const notes = await liveNotesFor(h, status.collectionID, pkey);
   assert.equal(notes.length, 1);
   assert.equal(notes[0].kind, 'entry');
@@ -78,7 +78,7 @@ test('回声抑制：自己的修订被 Notifier 扫回来判 noop，不新建�
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const before = await liveNotesFor(h, status.collectionID, pkey);
   assert.equal(before.length, 1);
   const noteIDs = before[0].noteIDs;
@@ -106,7 +106,7 @@ test('远端更新修订：按 updatedAt 新者胜合入，保留本地 local*�
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const entry = h.relations.get(item);
   const localRev = entry.updatedAt;
 
@@ -170,7 +170,7 @@ test('本地修改后上传为新修订并退旧；删除写墓碑并退掉条�
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const oldRev = h.relations.get(item).updatedAt;
   const firstNotes = (await liveNotesFor(h, status.collectionID, pkey)).filter(n => n.kind === 'entry');
   assert.equal(firstNotes.length, 1);
@@ -228,7 +228,7 @@ test('远端墓碑删除本地条目；旧墓碑不删更新的本地条目', as
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const localRev = h.relations.get(item).updatedAt;
 
   // 先放一个更早的墓碑：不能删掉本地更新的条目
@@ -263,7 +263,7 @@ test('同步笔记被删光 / 分类被清空后，下次同步按本地 relatio
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const before = (await liveNotesFor(h, status.collectionID, pkey)).filter(n => n.kind === 'entry');
   assert.equal(before.length, 1);
   // 用户手工把同步笔记移入回收站
@@ -284,7 +284,7 @@ test('校验失败的同步笔记不覆盖本地、不删除，只在状态里�
   const item = h.item('ABCD2345');
   await seedEntry(h, item);
   const { collection } = await h.store.ensureCollection();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   // 先放一条被篡改的同步笔记（与本地同 key，但内容损坏）
   const enc = F.encodeEntry({
     key: pkey, deviceId: 'dev-remote',
@@ -319,7 +319,7 @@ test('群组库条目 v1 不同步；停用后本地改动不再写同步笔记'
   await h.sync.syncNow();
   const status = h.sync.getStatus();
   assert.equal(status.syncedEntries, 1);
-  assert.deepEqual(Object.keys(h.store.state.entries), ['u:3561009:AAAA1111']);
+  assert.deepEqual(Object.keys(h.store.state.entries), ['u:1000001:AAAA1111']);
 
   h.sync.disable();
   assert.equal(h.prefs.get('extensions.zotero-graph.syncEnabled'), false);
@@ -357,7 +357,7 @@ test('Notifier 只对同步分类里（或在已知同步笔记里）的 item �
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   const syncNoteID = h.store.state.entries[pkey].noteIDs[0];
   const unrelated = new h.Zotero.Item('note');
   unrelated.libraryID = 1;
@@ -387,7 +387,7 @@ test('本地写入后经防抖自动推送（onLocalChange → 定时器 → 上
   await h.sync.enable();
   await h.sync.syncNow();
   const status = h.sync.getStatus();
-  const pkey = 'u:3561009:ABCD2345';
+  const pkey = 'u:1000001:ABCD2345';
   assert.equal(h.store.state.entries[pkey].rev, h.relations.get(item).updatedAt);
 
   // 再改一次：不停用、也不手动 syncNow，靠防抖自动上传

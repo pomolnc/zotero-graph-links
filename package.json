@@ -3,6 +3,15 @@
   "version": "0.6.0",
   "private": true,
   "description": "Zotero 10 plugin for Connected Papers-style related-paper graphs with local library status overlay.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pomolnc/zotero-graph-links.git"
+  },
+  "homepage": "https://github.com/pomolnc/zotero-graph-links#readme",
+  "bugs": {
+    "url": "https://github.com/pomolnc/zotero-graph-links/issues"
+  },
   "scripts": {
     "build": "python scripts/build.py",
     "test": "node --test tests/*.test.mjs",

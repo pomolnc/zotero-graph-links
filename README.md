@@ -2,6 +2,22 @@
 
 以 Zotero 条目为种子，拉取参考文献与被引文献，计算近似共引与文献耦合，画出一张能直接读的关联图谱，并标注每篇文献在库内、疑似在库还是未收录。面向 Zotero 10（版本与兼容范围以 `manifest.json` 为准）。
 
+## 预览
+
+![力导向布局：以种子文献为中心，连线表示引用、被引与文献耦合](docs/assets/screenshots/graph-force-light.png)
+
+![放射状布局（深色主题）：种子居中，按跳数与关联度分环](docs/assets/screenshots/graph-radial-dark.png)
+
+![时间轴布局：按年份成列，关键文献带标注](docs/assets/screenshots/graph-timeline-light.png)
+
+截图由 `node scripts/readme-shots.mjs` 生成：在无头浏览器里加载插件真实的渲染代码（独立图谱窗口用 `content/graph.xhtml`、`content/style.css` 与 `modules/*`，条目面板用 `modules/item-pane.js`、`modules/pane-style.js` 与 `modules/mini-graph.js`），数据用 `offline/graph-data.json` 的公开文献示例（Attention Is All You Need 及其参考文献 / 施引文献邻域），节点「库内 / 疑似库内 / 未收录」状态为演示设定，不含任何个人文献库内容。
+
+### 条目面板
+
+条目窗口右侧栏里的两个栏目，读的是同一份本地记录：
+
+![条目面板：左侧「引用与被引」列表支持按时间、关联度、被引数排序并标注库内状态；右侧「关系图谱」是面板内可拖拽缩放的缩略图，点选节点展开详情](docs/assets/screenshots/pane-light.png)
+
 ## 四个入口
 
 1. **条目右键菜单 → 生成文献关联图谱…**
@@ -58,7 +74,7 @@
 
 需要 **Zotero 10.0.x**（Firefox 140 ESR 内核）；开发、调试、打包与真机验证流程见 [`docs/onboarding.md`](docs/onboarding.md)。
 
-发布前必须替换 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link`，且 `strict_max_version` 保持与 `manifest.json` 一致。
+发布新版本时同步更新 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link`，且 `strict_max_version` 保持与 `manifest.json` 一致。
 
 ## 已知限制
 
@@ -80,3 +96,8 @@
 | 版本记录 | [`CHANGELOG.md`](CHANGELOG.md) |
 | 报错与排查 | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
 | 环境搭建与真机验证 | [`docs/onboarding.md`](docs/onboarding.md) |
+| 许可证 | [`LICENSE`](LICENSE)（MIT） |
+
+## 许可证
+
+[MIT](LICENSE)

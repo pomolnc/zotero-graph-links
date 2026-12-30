@@ -152,6 +152,5 @@ toast（`#toastHost .zg-toast`）只用于力导向预算截停这类一次性�
 
 ## 9. 验收对照
 
-见 [`docs/assets/verification/overview-session.txt`](../assets/verification/overview-session.txt) 与
-[`README.md`](../assets/verification/README.md) 里的 `overview-*` 截图；性能数字见
+性能数字见
 [`graph-performance.md`](graph-performance.md) §9。

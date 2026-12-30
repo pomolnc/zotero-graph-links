@@ -9,17 +9,17 @@
 条目修订（可多片）：
 
 ```html
-<div data-zgl-sync="1" data-zgl-kind="entry" data-zgl-key="u:3561009:ABCD2345"
+<div data-zgl-sync="1" data-zgl-kind="entry" data-zgl-key="u:1000001:ABCD2345"
      data-zgl-rev="1760000000000" data-zgl-device="zg-abc123-x9k2"
-     data-zgl-sha="<64位小写hex>" data-zgl-part="1/2">ZGL 同步数据 · u:3561009:ABCD2345 · 1/2</div>
+     data-zgl-sha="<64位小写hex>" data-zgl-part="1/2">ZGL 同步数据 · u:1000001:ABCD2345 · 1/2</div>
 <pre data-zgl-part="1">BASE64…</pre>
 ```
 
 墓碑（单行、没有 `<pre>`）：
 
 ```html
-<div data-zgl-sync="1" data-zgl-kind="tomb" data-zgl-key="u:3561009:ABCD2345"
-     data-zgl-rev="1760000005000" data-zgl-device="zg-abc123-x9k2">ZGL 同步数据 · 已移除 · u:3561009:ABCD2345</div>
+<div data-zgl-sync="1" data-zgl-kind="tomb" data-zgl-key="u:1000001:ABCD2345"
+     data-zgl-rev="1760000005000" data-zgl-device="zg-abc123-x9k2">ZGL 同步数据 · 已移除 · u:1000001:ABCD2345</div>
 ```
 
 - 标题前缀：`TITLE_PREFIX = 'ZGL 同步数据 · '`、`TOMB_TITLE_PREFIX = 'ZGL 同步数据 · 已移除 · '`；标题不参与解析，解析只认 `data-zgl-*` 属性与结构。

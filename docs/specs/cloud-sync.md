@@ -1,7 +1,7 @@
 # 云端同步规格（调研 · 可行性验证 · 实施计划）
 
 > 状态：**阶段 1–5 已完成（2026-12-27，377/377）；剩余仅「两台真实机器经 Zotero 服务器互相同步」实测未覆盖**。本文件记录调研结论、真机与真实数据验证结果、分阶段实施计划；生产模块在 `modules/sync-format.js`、`modules/sync-merge.js`、`modules/sync-store.js`、`modules/sync.js`（单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs` + `tests/helpers/sync-harness.mjs`），已在 `bootstrap.js` 加载并接入设置页/图谱窗口/条目面板；文档见 [ADR-0012](../adr/0012-cloud-sync-via-notes.md) 与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`；原型与真机探针在 `scripts/spikes/cloud-sync/`。
-> 分支：`spike/cloud-sync-feasibility`（2026-12-28 已合入 `main`）。验证环境：Zotero 10.0.8（Windows），账号 `pomolnc`（userID `3561009`），我的文库，667 条已保存关系。
+> 分支：`spike/cloud-sync-feasibility`（2026-12-28 已合入 `main`）。验证环境：Zotero 10.0.8（Windows），我的文库，667 条已保存关系。
 
 ## 1. 结论摘要
 
@@ -67,15 +67,15 @@ relations.json (v2，本地真相)
 
 | 检查 | 结果 |
 |---|---|
-| 环境 | userID `3561009`、我的文库可同步、凭证已配置、`sync.autoSync=true`、`crypto.subtle` 可用 |
+| 环境 | 已登录可同步账号、我的文库可同步、凭证已配置、`sync.autoSync=true`、`crypto.subtle` 可用 |
 | 专用分类 | 创建 `ZGL-SPIKE-同步可行性验证（临时）`，1.27s 上传（version 87977） |
-| 创建与本地回读 | 3 条笔记 402ms：载荷 8,312 / 100,000 / 40,800 字符 base64（HTML 8,633 / 100,321 / 41,121 字符）；入库重读与写入**逐字符一致**；标题为 `ZGL 同步数据 · u:3561009:… · 1/1`、`1/2`、`2/2`；归入分类 279 |
+| 创建与本地回读 | 3 条笔记 402ms：载荷 8,312 / 100,000 / 40,800 字符 base64（HTML 8,633 / 100,321 / 41,121 字符）；入库重读与写入**逐字符一致**；标题为 `ZGL 同步数据 · u:<userID>:… · 1/1`、`1/2`、`2/2`；归入分类 279 |
 | 上传 | 1.91s，3 条均 `version=87980, synced=true`，未同步列表清空、同步队列为空、无错误 |
 | 修改（原地） | 改内容后事件 `modify`；同步 1.25s，版本 87980→87981；`skipAutoSync` 保存触发的 `modify` 事件带 `skipAutoSync=true`（模拟远端写库可被观察者区分） |
 | 排除性 | 顶层条目 4,810 条，笔记 7 条；我们的笔记均 `isNote() && !isRegularItem()`，分类子项 3 条全是笔记 → 不会被总览/身份索引当种子（代码里本就只收 `isRegularItem()`） |
 | 回收站 / 彻底删除 | 回收站 + 同步 2.71s → 笔记与分类均 `deleted=true, synced=true`（version 87985/87982）；清空 + 同步 1.55s → 本地无残留、未同步为空、队列空；全过程无同步错误 |
 
-**100k 字符服务端回执（`real-machine-bignote.js`）**：创建 100,307 字符笔记 → 上传 2.26s（version 87989, synced）→ 用 `Zotero.Sync.Data.Local.getAPIKey()` 直接 `GET /users/3561009/items/<key>`：`status 200`，`serverLen=100307=sentLen`，`exact=true`，首尾标记完整。随后清理并恢复 `sync.storage.enabled` 偏好（`clear` 回到默认 true，prefs.js 无残留）。
+**100k 字符服务端回执（`real-machine-bignote.js`）**：创建 100,307 字符笔记 → 上传 2.26s（version 87989, synced）→ 用 `Zotero.Sync.Data.Local.getAPIKey()` 直接 `GET /users/1000001/items/<key>`：`status 200`，`serverLen=100307=sentLen`，`exact=true`，首尾标记完整。随后清理并恢复 `sync.storage.enabled` 偏好（`clear` 回到默认 true，prefs.js 无残留）。
 
 **真实数据体检（667 条，`analyze.mjs`）**
 
@@ -91,13 +91,13 @@ relations.json (v2，本地真相)
 
 ### 4.3 验证中发现的环境问题（影响实现）
 
-- 本机启动同步在**数据同步完成后**卡在「在 我的文库 中正在同步文件」（WebDAV `nas.home.xyz:5005` 返回 403），`syncInProgress` 持续 >5 分钟；`Runner.stop()` 调用后 40s 内仍未退出，只能重启进程。
+- 本机启动同步在**数据同步完成后**卡在「在 我的文库 中正在同步文件」（WebDAV 服务返回 403），`syncInProgress` 持续 >5 分钟；`Runner.stop()` 调用后 40s 内仍未退出，只能重启进程。
 - 处理：探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过文件同步，结束后 `Zotero.Prefs.clear` 恢复；恢复后 prefs.js 已无该键。
 - 结论：**数据同步与文件同步是独立的两段**，文件同步故障不影响数据上传本身（关掉后每次数据同步 1.2–2.7s 完成）；但 `Runner.sync()` 走串行队列会被卡住的会话堵住，所以插件的写路径/状态展示不能依赖它，见 §3 与 §6。
 
 ### 4.4 阶段 2 复检（2026-12-27，生产模块）
 
-`node scripts/spikes/cloud-sync/analyze.mjs` 改为在 `node:vm` 裸上下文里加载 `modules/sync-format.js` 与 `modules/sync-merge.js`（仍不给 btoa / TextEncoder / crypto / Zotero，证明生产模块零宿主依赖），对同一份真实数据复跑；报告归档 `docs/assets/verification/cloud-sync-phase2/format-report.json`。
+`node scripts/spikes/cloud-sync/analyze.mjs` 改为在 `node:vm` 裸上下文里加载 `modules/sync-format.js` 与 `modules/sync-merge.js`（仍不给 btoa / TextEncoder / crypto / Zotero，证明生产模块零宿主依赖），对同一份真实数据复跑。
 
 | 检查 | 结果 |
 |---|---|
@@ -111,16 +111,16 @@ relations.json (v2，本地真相)
 
 与 §4.2 的投影字符数差 99,592，来自补进的 `totals/truncated`（真实数据 655 条带这两个字段）；笔记条数、分片分布与最大单片不变。计时口径：解码与 Node 对照仍计在编码段里，合并体检单列。
 
-### 4.5 阶段 3 真机验证（2026-12-27，Zotero 10.0.8，userID 3561009）
+### 4.5 阶段 3 真机验证（2026-12-27，Zotero 10.0.8）
 
-为避免把 667 条真实记录全量写进真实文库，真机验证先用 3 条真实条目的最小数据（`build/relations-stage3-backup.json` 备份原文件 → 替换为 3 条 fixture → 验证完恢复并逐字节比对），探针与截图归档 `docs/assets/verification/cloud-sync-phase3/`。
+为避免把 667 条真实记录全量写进真实文库，真机验证先用 3 条真实条目的最小数据（`build/relations-stage3-backup.json` 备份原文件 → 替换为 3 条 fixture → 验证完恢复并逐字节比对）。
 
 | 场景 | 结果 |
 |---|---|
 | 设置页 | 4 组原有设置 + 新增「云端同步（实验性）」分组正常渲染；未启用时勾选框未选中、「立即同步」禁用、进度/提示隐藏、状态行「未启用。本地已保存 667 条引用记录；开启后会全部上传到你的 Zotero 文库（首次约 667 条），之后只同步改动。」 |
-| 首次全量 | 开启后建专用分类（`Zotero Graph Links · 同步数据（请勿删除）`）并上传 3 条笔记，标题 `ZGL 同步数据 · u:3561009:<key> · 1/1`，状态 `已开启 · 空闲 · 本地 3 条 · 已上传 3 条`，`lastSyncAt` 落盘 |
+| 首次全量 | 开启后建专用分类（`Zotero Graph Links · 同步数据（请勿删除）`）并上传 3 条笔记，标题 `ZGL 同步数据 · u:1000001:<key> · 1/1`，状态 `已开启 · 空闲 · 本地 3 条 · 已上传 3 条`，`lastSyncAt` 落盘 |
 | 本地修改 → 自动上传 | `saveForItem` 后立即 `pendingUpload=1`；防抖（1.5s）后自动写入新修订笔记、旧修订进回收站、状态 `rev` 更新为新 `updatedAt`、笔记数保持 3 |
-| 本地删除 → 墓碑 | `removeForItem` 自动写墓碑笔记（`ZGL 同步数据 · 已移除 · u:3561009:DL3YNRYV`），旧条目笔记进回收站，`syncedEntries=2` / `tombstoneEntries=1` |
+| 本地删除 → 墓碑 | `removeForItem` 自动写墓碑笔记（`ZGL 同步数据 · 已移除 · u:1000001:DL3YNRYV`），旧条目笔记进回收站，`syncedEntries=2` / `tombstoneEntries=1` |
 | 同步笔记被删 → 补写 | 手动把一条同步笔记移入回收站后 `syncNow()` 返回 `uploaded=1`（`missing-notes`），新修订笔记生成、旧笔记留在回收站 |
 | 模拟另一台设备更新 | 按格式直接往分类写入 `deviceId=zg-remote-probe`、`updatedAt` 更新的笔记；**仅靠 Notifier 拉取排期**（794ms 内）自动合并：本地 `relations` 记录变 2 条（新增远端施引）、`state` 采纳远端 `rev/sha/deviceId`、旧本机笔记退回收站、远端笔记得以保留 |
 | 模拟另一台设备删除 | 写入更新的墓碑笔记，约 877ms 内自动删除本地条目、写 `relations.removed[localKey]`、条目笔记进回收站、`tombstones` 记下远端墓碑 |
@@ -135,7 +135,7 @@ relations.json (v2，本地真相)
 
 **自动化（`tests/sync-dual-device.test.mjs`，6 条）**：`tests/helpers/sync-harness.mjs` 扩展 `shared` 世界——两台设备共用同一份 `items/collections/counter`（云端笔记与专用分类），各自独立 `files/prefs/observers/profilePath`；用真实 `sync-format/sync-merge/sync-store/sync/relations` 模块显式驱动同步时机。覆盖：①A 首次全量上传，B 首次启用只拉取、不重写（`missing` 新记录）不重复上传（A 的 `local*` 保留）；②A 更新后 B 拉取合并（保留 B 本地匹配 `localItemID`、新记录 `missing`、旧修订退回收站）；③同时修改按 `updatedAt` 新者胜、败者内容丢弃、双端投影一致；④同毫秒修改按 `deviceId` 字典序决胜（`zg-device-b` 胜）并收敛；⑤双向删除墓碑并退旧笔记（`relations.removed` 写本地键 `1-<KEY>`）；⑥一端离线期间双方各自改动，恢复后拉取与补传收敛。`npm test` **368/368**。
 
-**真机（Zotero 10.0.8，userID 3561009；`scripts/spikes/cloud-sync/real-machine-phase4-dual.js`，7 轮 57 项检查全过，证据归档 `docs/assets/verification/cloud-sync-phase4/`）**：设备 A = 真实插件（`ZoteroGraphSync`），设备 B = 探针内模拟设备（`deviceId=zg-stage4-device-b`，`B.items/removed/entries/tombstones` 落盘 `zg-stage4-device-b.json`），B 复用生产 `sync-format/sync-merge/sync-store` 的 `scanCollection/createNote/trashNotes/mergeRemoteEntry/applyTombstone`；fixture 为 3 条真实条目（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`），A 的记录 `localLevel='matched'`、`localItemID=5001..5003`。
+**真机（Zotero 10.0.8；`scripts/spikes/cloud-sync/real-machine-phase4-dual.js`，7 轮 57 项检查全过）**：设备 A = 真实插件（`ZoteroGraphSync`），设备 B = 探针内模拟设备（`deviceId=zg-stage4-device-b`，`B.items/removed/entries/tombstones` 落盘 `zg-stage4-device-b.json`），B 复用生产 `sync-format/sync-merge/sync-store` 的 `scanCollection/createNote/trashNotes/mergeRemoteEntry/applyTombstone`；fixture 为 3 条真实条目（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`），A 的记录 `localLevel='matched'`、`localItemID=5001..5003`。
 
 | 轮次 | 场景 | 结果 |
 |---|---|---|
@@ -155,19 +155,19 @@ relations.json (v2，本地真相)
 
 **单测**：新增 `tests/sync-retry.test.mjs` 6 条（退避序列 `[5000,10000,20000,40000,60000,60000]`、失败两次自动重试恢复、重试耗尽停在 `error` 不再排期、手动同步成功重置、账号更换不可重试不排定时器、批量上传第 2 条失败只补剩余）与 `tests/sync-fault-injection.test.mjs` 3 条（专用分类进回收站重建并补写、未知 `kind`/未知载荷版本/普通笔记共存时忽略并计数、120 个 `Notifier` 事件防抖窗口合批为 1 轮拉取）；`npm test` **377/377**。实现见 `docs/api/sync.md`「失败重试与退避」：`RETRY_BASE_MS=5000`、`RETRY_MAX_MS=60000`、`RETRY_MAX_ATTEMPTS=5`，`_isRetryable` 排除账号/未登录/文库/未加载/未启用类错误；失败轮 `_pending` 只保留未完成条目；`getStatus()` 增 `retryAttempt/nextRetryAt`；设置页 `error` 态显示「同步出错，正在自动重试（第 N 次）」。
 
-**真机故障注入**（Zotero 10.0.8，userID 3561009；`scripts/spikes/cloud-sync/real-machine-phase5-faults.js`，5 轮 **48 项检查全过**，证据 `docs/assets/verification/cloud-sync-phase5/real-machine-phase5-faults.json`）：fixture 仍为 3 条真实条目（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`），探针写入固定合成载荷与本地匹配 `localItemID=6001..6003`。
+**真机故障注入**（Zotero 10.0.8；`scripts/spikes/cloud-sync/real-machine-phase5-faults.js`，5 轮 **48 项检查全过**）：fixture 仍为 3 条真实条目（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`），探针写入固定合成载荷与本地匹配 `localItemID=6001..6003`。
 
 | 轮次 | 场景 | 结果 |
 |---|---|---|
 | r1 | 首次启用并 `syncNow()` | 建专用分类（id 279 / key `HXZYDY3P`），上传 3 条有效笔记（scan `totalNotes=3`、`unknown=0`、`corrupt=0`），状态 `idle`、`syncedEntries=3` |
-| r2 | 手工篡改 K1（`S5YYDC3L`）同步笔记正文（base64 首 8 字符替换）后 `syncNow()` | `ok=true`、`corruptCount=1`、warning「有 1 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）」、`syncedEntries=3 / pendingUpload=0 / idle`；本地条目 JSON 逐字段未变（`updatedAt=1798385012571`）；坏笔记未删且文本保留用户改写版本；`scan.corrupt` 命中 `u:3561009:S5YYDC3L` |
+| r2 | 手工篡改 K1（`S5YYDC3L`）同步笔记正文（base64 首 8 字符替换）后 `syncNow()` | `ok=true`、`corruptCount=1`、warning「有 1 条同步笔记校验失败，已忽略（可能是同步笔记被手工编辑过）」、`syncedEntries=3 / pendingUpload=0 / idle`；本地条目 JSON 逐字段未变（`updatedAt=1798385012571`）；坏笔记未删且文本保留用户改写版本；`scan.corrupt` 命中 `u:1000001:S5YYDC3L` |
 | r3 | 往分类写入未知 `kind="future-kind"` 笔记、未知载荷 `v=99`（sha 自洽）笔记、普通笔记各 1 条 | `unknownNotes=2`、`corruptCount=2`、warning 报 2 条校验失败、`syncedEntries=3 / pendingUpload=0 / idle`；三类笔记全部存活且文本逐字符不变；普通笔记验证后移入回收站 |
 | r4 | 专用分类 279 移入回收站（`deleted=true; saveTx()`，记录 `trashVia="+saveTx"`）后 `syncNow()` | 重建新分类 id 280 / key `229D4CYP`（名字为专用名且存活），`uploaded=3`、新分类扫描 3 条有效笔记、新笔记 id 11235–11237 与旧 11229–11231 不同、旧笔记全部 `deleted=true`、状态 `idle` |
 | r5 | monkeypatch `store.createNotes` 前两次抛 `simulated transient write failure (stage5)`，对 K2（`4XZZSJ3T`）追加记录触发防抖上传 | 第 1 次失败：`state='error'`、`retryAttempt=1`、`nextRetryAt` 约 5s 后、`pendingUpload=1`；第 2 次失败：`retryAttempt=2`；第 3 次成功（调用模式 F,F,OK），实测间隔 `gap1=5066ms`、`gap2=10046ms`；随后 `idle`、`error=null`、`retryAttempt=0`、`nextRetryAt=0`、`pendingUpload=0`、`syncedEntries=3`；K2 唯一有效修订 `updatedAt` 等于目标修订、含新记录 `W4100000099`、`records[0].localItemID=6002` 保留；最终 3 条目 / 3 活笔记、`unknown=0 / corrupt=0` |
 
-**清理**（`real-machine-phase5-cleanup.js` → `docs/assets/verification/cloud-sync-phase5/real-machine-phase5-cleanup.json`）：停用同步后清理 9 条同步笔记（含 r2 损坏笔记与回收站旧修订）+ 1 条临时普通笔记、2 个专用分类（279 已删 / 280 存活），删除状态文件；`syncEnabled` 无残留；真实 `relations.json` 由 `build/relations-phase5-backup.json` 恢复并逐字节校验一致（17,632,191 bytes，sha256 `4a582e4a6fa7b4f6…`，items 667 / papers 27184 / version 2）；Zotero 退出后无 `parent.lock`、无 `zg-phase5-*` 残留。
+**清理**（`real-machine-phase5-cleanup.js`）：停用同步后清理 9 条同步笔记（含 r2 损坏笔记与回收站旧修订）+ 1 条临时普通笔记、2 个专用分类（279 已删 / 280 存活），删除状态文件；`syncEnabled` 无残留；真实 `relations.json` 由 `build/relations-phase5-backup.json` 恢复并逐字节校验一致（17,632,191 bytes，sha256 `4a582e4a6fa7b4f6…`，items 667 / papers 27184 / version 2）；Zotero 退出后无 `parent.lock`、无 `zg-phase5-*` 残留。
 
-**性能（`scripts/spikes/cloud-sync/perf.mjs`，Node v22.23.4，结果 `docs/assets/verification/cloud-sync-phase5/perf-667-and-2001.json`）**：口径为**本地编排 + 纯 JS 投影/编码 + 内存 Zotero API 桩**，**不含真实 SQLite 写盘与 Zotero 服务器上传**。
+**性能（`scripts/spikes/cloud-sync/perf.mjs`，Node v22.23.4）**：口径为**本地编排 + 纯 JS 投影/编码 + 内存 Zotero API 桩**，**不含真实 SQLite 写盘与 Zotero 服务器上传**。
 
 | 场景 | 规模 | 首次全量 | 空轮扫描（每轮 `syncNow` 的扫描/拉取/计划） | 备注 |
 |---|---|---|---|---|
@@ -218,10 +218,10 @@ relations.json (v2，本地真相)
 
 ### 阶段 5：跨设备与加固 — ✅ 已完成（2026-12-27；仅剩「两台真实机器经 Zotero 服务器互传」未覆盖）
 
-- 双设备实测：设备 A 改条目、设备 B 拉取后合并并保留本地匹配状态；两端同时改同一条目→按 `updatedAt` 决胜、败者修订被清；删除→墓碑同步；离线→恢复后收敛。若只有一台机器，可用第二个 profile + 同一账号（或 Web API 直接写入/删除一条同步笔记模拟远端）验证。→ **已完成**：自动化 6 条（`tests/sync-dual-device.test.mjs`）+ 真机 A 插件 / B 模拟设备 7 轮 57 项检查（§4.6，证据 `docs/assets/verification/cloud-sync-phase4/`）。
-- 故障注入：同步开关关闭、分类被删、笔记被用户编辑（校验失败忽略并提示）、未知 `v`/`kind` 跳过、网络失败重试与退避。→ **已完成**：单测 `tests/sync-retry.test.mjs`（6 条）+ `tests/sync-fault-injection.test.mjs`（3 条）+ 真机 5 轮 48 项检查（§4.7，证据 `docs/assets/verification/cloud-sync-phase5/`）；编码缺陷/临时写失败自动重试 5s→10s→20s→40s→60s、最多 5 次，账号类错误不重试，部分失败只补剩余，停用/成功清零。
+- 双设备实测：设备 A 改条目、设备 B 拉取后合并并保留本地匹配状态；两端同时改同一条目→按 `updatedAt` 决胜、败者修订被清；删除→墓碑同步；离线→恢复后收敛。若只有一台机器，可用第二个 profile + 同一账号（或 Web API 直接写入/删除一条同步笔记模拟远端）验证。→ **已完成**：自动化 6 条（`tests/sync-dual-device.test.mjs`）+ 真机 A 插件 / B 模拟设备 7 轮 57 项检查（§4.6）。
+- 故障注入：同步开关关闭、分类被删、笔记被用户编辑（校验失败忽略并提示）、未知 `v`/`kind` 跳过、网络失败重试与退避。→ **已完成**：单测 `tests/sync-retry.test.mjs`（6 条）+ `tests/sync-fault-injection.test.mjs`（3 条）+ 真机 5 轮 48 项检查（§4.7）；编码缺陷/临时写失败自动重试 5s→10s→20s→40s→60s、最多 5 次，账号类错误不重试，部分失败只补剩余，停用/成功清零。
 - 性能：首次全量 695 条分片创建与上传耗时；大库（>2,000 条）防抖写入与扫描开销；`Notifier` 高频事件合批。→ **已完成**（本地编排/编解码口径，§4.7）：真实 667 条 / 695 笔记首次全量 **3,719.9ms**、空轮扫描 1,534ms；2,001 条真实体量首传 11,806ms、空轮 4,755.3ms、单条防抖写入开销 4,730.3ms；1,000 个 Notifier 事件排期 3.8ms、合批 1 轮拉取；并顺手优化 `sync-format` 编解码（首次全量 18.2s→3.7s）。**未含**真实 SQLite 写盘与服务器上传耗时（口径见 §4.7）。
-- 验收清单写入 `docs/specs/acceptance-checklist.md`，截图/日志归档 `docs/assets/verification/`。→ **已完成**：`acceptance-checklist.md` 新增「云端同步（实验性）」条目；证据归档 `docs/assets/verification/cloud-sync-{spike,phase2,phase3,phase4,phase5}/`。
+- 验收清单写入 `docs/specs/acceptance-checklist.md`→ **已完成**：`acceptance-checklist.md` 新增「云端同步（实验性）」条目。
 - **未覆盖（遗留）**：两台真实机器经 Zotero 数据同步服务器实测（需第二台机器/第二 profile 同账号；本轮以真机模拟设备 B + 生产模块覆盖协议与收敛，服务器传输本身由 Zotero 官方负责）。
 
 ## 6. 风险与回退

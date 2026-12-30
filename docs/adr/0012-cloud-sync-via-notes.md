@@ -46,5 +46,5 @@
 - 只增不改会让被替换的旧修订留在回收站，体积由 Zotero 回收站策略回收；单条记录若超过分片预算只会横向扩片，不改格式。
 - 首次启用需把已有条目全量写入（真实库 667 条约 695 条笔记），分批每批 30 条并让出主线程；后续只增量。
 - 已知观察：手工构造的非规范远端载荷（缺元数据字段、带 `local*` 等）合并后重投影 `sha` 会不同于远端，本机会补写一次规范修订并退旧远端笔记再收敛；两台正式插件互传的规范载荷不会。
-- 验证：自动化单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs`（377/377）；真机单设备链路见 `docs/assets/verification/cloud-sync-phase3/`；真机双设备实测（设备 A 插件本体 + 设备 B 用生产模块模拟，共用同一同步分类）见 `docs/assets/verification/cloud-sync-phase4/`；真机故障注入（篡改笔记/未知笔记/分类进回收站/临时写入失败 5s、10s 退避重试，5 轮 48 项检查）与性能基准见 `docs/assets/verification/cloud-sync-phase5/`（§4.7）。
+- 验证：自动化单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs`（377/377）；真机单设备链路、真机双设备实测（设备 A 插件本体 + 设备 B 用生产模块模拟，共用同一同步分类）与真机故障注入（篡改笔记/未知笔记/分类进回收站/临时写入失败 5s、10s 退避重试，5 轮 48 项检查）及性能基准的逐项数字见 `docs/specs/cloud-sync.md` §4.6–§4.7。
 - 未覆盖：两台真实机器经 Zotero 服务器同步的实测（本机无法登录第二个同账号 profile）、跨设备同时刻同毫秒的真实网络时序；真实 SQLite 写盘与服务器上传耗时未计入性能基准（基准为本地编排 + 纯 JS 编解码 + 内存桩）。

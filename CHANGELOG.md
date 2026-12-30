@@ -82,7 +82,7 @@
 ### 合并（2026-12-28）：云端同步阶段 1–5 合入 main
 
 - `spike/cloud-sync-feasibility` 已快进合入 `main` 并推送（`5ddfa16`）；合入前复跑 `npm test` **377/377**。
-- 补齐 2026-12-28 真机全量重传证据：旧机重新开启云端同步，将真实 667 条写成 695 条同步笔记（真实 SQLite 落盘约 245.9s），Web API 读回专用分类 `HNE4LZ6S`（collection 279，version 88184）内 `Total-Results=695`、`unsynced=[]`；新机登录同账号完成 Zotero 数据同步后已看到该分类与同步笔记。证据 `docs/assets/verification/cloud-sync-phase5/real-machine-resync-upload{,2}.json`，探针 `scripts/spikes/cloud-sync/real-machine-resync-upload{,2}.js`。
+- 补齐 2026-12-28 真机全量重传证据：旧机重新开启云端同步，将真实 667 条写成 695 条同步笔记（真实 SQLite 落盘约 245.9s），Web API 读回专用分类 `HNE4LZ6S`（collection 279，version 88184）内 `Total-Results=695`、`unsynced=[]`；新机登录同账号完成 Zotero 数据同步后已看到该分类与同步笔记。探针 `scripts/spikes/cloud-sync/real-machine-resync-upload{,2}.js`。
 - 至此原遗留项「两台真实机器经 Zotero 服务器互传」已有真实两机观测（旧机上传→Zotero 服务器→新机拉取分类与笔记）；插件侧在新机完成合并跑完前仍属待复验。
 
 ### 新增（2026-12-27）：云端同步阶段 5——故障注入、重试退避与性能加固（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
@@ -91,17 +91,17 @@
 - **设置页重试文案**（`content/preferences.js`）：`error` 态且 `retryAttempt>0` 时状态行显示「同步出错，正在自动重试（第 N 次）」，并补 error 态提示（自动重试说明/手动重试提示）。
 - **编解码性能优化**（`modules/sync-format.js`，纯 JS 零宿主不变、输出不变）：`utf8ToBytes` 预分配 `Uint8Array(len*3)` 后 `slice`；`bytesToUtf8` 按 8192 码元分块 `String.fromCharCode.apply`；`b64Encode` 查表直写 `Uint8Array` + 分块 ASCII；`b64Decode` 128 项反查表并严格校验填充/字符/长度；`sha256Hex` 内联 rotate 去闭包。真实 667 条首次全量本地编码 18,173ms → 3,720ms，空轮扫描 10,858ms → 1,534ms。
 - **新增单测 9 条**（`npm test` **377/377**）：`tests/sync-retry.test.mjs`（6 条：退避序列与非法参数、失败两次自动恢复、重试耗尽、手动同步重置、账号更换不重试、批量第 2 条失败只补剩余）；`tests/sync-fault-injection.test.mjs`（3 条：专用分类进回收站重建并补写且再同步幂等、未知 `kind`/未知载荷 `v`/普通笔记共存时忽略计数不删不改、120 个 Notifier 事件防抖合批 1 轮拉取）。
-- **性能基准脚本**（`scripts/spikes/cloud-sync/perf.mjs`，Node v22.23.4；结果归档 `docs/assets/verification/cloud-sync-phase5/`，口径为本地编排 + 纯 JS 编解码 + 内存 Zotero API 桩，不含 SQLite 写盘与服务器上传）：A 真实 667 条 → 695 条笔记首次全量 3,719.9ms（5.6ms/条）、空轮扫描 1,534ms；B 2,001 条真实体量（667×3 克隆）→ 2,085 条笔记首传 11,806ms、空轮 4,755.3ms、单条 `onLocalChange` 防抖写入含扫描 4,730.3ms；B′ 2,000 条合成小条目编解码优化后首传 2,355.7ms、空轮 365.1ms；C 1,000 个 Notifier 事件排期 3.8ms、合批 1 轮拉取。
-- **真机故障注入**（Zotero 10.0.8，userID 3561009；`scripts/spikes/cloud-sync/real-machine-phase5-{faults,cleanup}.js`，5 轮 **48 项检查全过**）：r1 首次上传 3 条；r2 篡改 K1 同步笔记正文 → `corruptCount=1` + 校验失败 warning、本地条目不重传不改、坏笔记不删且保留用户文本；r3 未知 `kind="future-kind"`、未知载荷 `v=99`（sha 自洽）、普通笔记 → `unknownNotes=2`、`corruptCount=2`、三条原样保留、不阻断同步；r4 专用分类 279 移入回收站 → 下一轮重建分类 280（`229D4CYP`）、`uploaded=3`、新笔记 id 全部换新、旧笔记全部 `deleted=true`；r5 monkeypatch `store.createNotes` 前两次抛错 → `retryAttempt 1→2`、实测退避间隔 **5066ms / 10046ms**、第 3 次成功恢复 `idle/error=null/retryAttempt=0/nextRetryAt=0/pendingUpload=0`、K2 唯一有效修订含新记录 `W4100000099` 且 `localItemID 6002` 保留；最终 3 条目 / 3 活笔记、`unknown/corrupt=0`。清理 9 条同步笔记 + 1 条临时普通笔记 + 2 个专用分类、删状态文件；真实 `relations.json` 恢复并逐字节校验一致（17,632,191 bytes、sha256 `4a582e4a6fa7b4f6…`、items 667 / papers 27184）、无 `syncEnabled`/`parent.lock`/`zg-phase5-*` 残留。
-- **文档**：`docs/api/sync.md`（重试与退避方法表、`RETRY_*` 常量、`getStatus` 新字段、pending 精度、硬规矩第 7 条、新测试）；`docs/api/sync-format.md`（编解码实现优化与严格校验错误文案）；`docs/configuration.md`（重试常量非偏好）；`docs/troubleshooting.md` §O（自动重试/重试耗尽/部分失败症状行与日志关键字）；`docs/specs/cloud-sync.md`（状态改为阶段 1–5 完成、新增 §4.7 故障注入与性能、阶段 5 已完成与遗留项）；`docs/specs/acceptance-checklist.md`（新增「云端同步（实验性）」条目、测试数 377/377）；`docs/INDEX.md`、`docs/assets/verification/README.md`（`cloud-sync-phase5/`）、`AGENTS.md`（377/377、新测试与探针表）、本文件。
+- **性能基准脚本**（`scripts/spikes/cloud-sync/perf.mjs`，Node v22.23.4，口径为本地编排 + 纯 JS 编解码 + 内存 Zotero API 桩，不含 SQLite 写盘与服务器上传）：A 真实 667 条 → 695 条笔记首次全量 3,719.9ms（5.6ms/条）、空轮扫描 1,534ms；B 2,001 条真实体量（667×3 克隆）→ 2,085 条笔记首传 11,806ms、空轮 4,755.3ms、单条 `onLocalChange` 防抖写入含扫描 4,730.3ms；B′ 2,000 条合成小条目编解码优化后首传 2,355.7ms、空轮 365.1ms；C 1,000 个 Notifier 事件排期 3.8ms、合批 1 轮拉取。
+- **真机故障注入**（Zotero 10.0.8；`scripts/spikes/cloud-sync/real-machine-phase5-{faults,cleanup}.js`，5 轮 **48 项检查全过**）：r1 首次上传 3 条；r2 篡改 K1 同步笔记正文 → `corruptCount=1` + 校验失败 warning、本地条目不重传不改、坏笔记不删且保留用户文本；r3 未知 `kind="future-kind"`、未知载荷 `v=99`（sha 自洽）、普通笔记 → `unknownNotes=2`、`corruptCount=2`、三条原样保留、不阻断同步；r4 专用分类 279 移入回收站 → 下一轮重建分类 280（`229D4CYP`）、`uploaded=3`、新笔记 id 全部换新、旧笔记全部 `deleted=true`；r5 monkeypatch `store.createNotes` 前两次抛错 → `retryAttempt 1→2`、实测退避间隔 **5066ms / 10046ms**、第 3 次成功恢复 `idle/error=null/retryAttempt=0/nextRetryAt=0/pendingUpload=0`、K2 唯一有效修订含新记录 `W4100000099` 且 `localItemID 6002` 保留；最终 3 条目 / 3 活笔记、`unknown/corrupt=0`。清理 9 条同步笔记 + 1 条临时普通笔记 + 2 个专用分类、删状态文件；真实 `relations.json` 恢复并逐字节校验一致（17,632,191 bytes、sha256 `4a582e4a6fa7b4f6…`、items 667 / papers 27184）、无 `syncEnabled`/`parent.lock`/`zg-phase5-*` 残留。
+- **文档**：`docs/api/sync.md`（重试与退避方法表、`RETRY_*` 常量、`getStatus` 新字段、pending 精度、硬规矩第 7 条、新测试）；`docs/api/sync-format.md`（编解码实现优化与严格校验错误文案）；`docs/configuration.md`（重试常量非偏好）；`docs/troubleshooting.md` §O（自动重试/重试耗尽/部分失败症状行与日志关键字）；`docs/specs/cloud-sync.md`（状态改为阶段 1–5 完成、新增 §4.7 故障注入与性能、阶段 5 已完成与遗留项）；`docs/specs/acceptance-checklist.md`（新增「云端同步（实验性）」条目、测试数 377/377）；`docs/INDEX.md`、`AGENTS.md`（377/377、新测试与探针表）、本文件。
 - **遗留（未覆盖）**：两台真实机器经 Zotero 数据同步服务器互相同步的实测（需第二台真实机器或第二 profile 同账号；本轮以真机模拟设备 B + 生产模块覆盖协议与收敛）；真实 SQLite 写盘与服务器上传耗时未计入 §4.7 基准。
 
 ### 新增（2026-12-27）：云端同步阶段 4——ADR/API 文档与双设备实测（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **同刻并发决胜修正**（`modules/sync.js`）：`_pullScan` 中本地条目尚未上传（状态里 `rev` 与本地 `updatedAt` 不一致）时，`mergeDecision` 的 `localOpts` 改用本机 `state.deviceId` 与实际投影的 `localSha`（新增 `_projectEntryForSync(entry)`，与 `_buildPlan` 上传计划共用同一投影），不再沿用上次上传者的 `deviceId/sha`；只影响同毫秒并发、本机尚未上传时的决胜。
 - **双设备自动化测试**（`tests/sync-dual-device.test.mjs`，6 条）：`tests/helpers/sync-harness.mjs` 新增 `shared` 世界（两台设备共用云端笔记/分类/计数器，各自独立文件系统/偏好/观察者/profile 路径）与 `world` 返回；用例覆盖 A 首传 B 首次只拉不重写、A 更新后 B 合并保留本地匹配（新记录 `missing`、旧修订退回收站）、同时修改按 `updatedAt` 新者胜、同毫秒按 `deviceId` 字典序收敛、双向墓碑与退旧笔记、一端离线恢复后收敛。`npm test` **368/368**。
-- **真机双设备实测**（Zotero 10.0.8，userID 3561009；设备 A = 真实插件，设备 B = 探针内模拟设备 `zg-stage4-device-b`，B 复用生产 `sync-format/sync-merge/sync-store` 的扫描/建删笔记/合并/墓碑逻辑；`scripts/spikes/cloud-sync/real-machine-phase4-{dual,diag}.js`）：3 条真实条目 fixture（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`）跑 7 轮 57 项检查全过——首次全量、B 首次拉取物化、A 更新后 B 合并保留 `localItemID 9101` 与 `stage4-B`、B 更新后 A 经 Notifier **905ms** 自动拉取并保留本地匹配、并发修改按 `updatedAt` 新者胜且双端投影一致、双向删除写墓碑并退旧笔记、A 停用离线期间 B 更新 → A 重新启用后 `syncNow` 合并收敛；最终 A/B 各 1 条目 + 2 墓碑、无 pending、`unknown/corrupt` 为 0。验证后清理全部同步笔记（10 条含回收站）与分类、删状态文件、恢复真实 `relations.json` 并逐字节比对一致（items 667 / papers 27184 / removed 0）。证据归档 `docs/assets/verification/cloud-sync-phase4/`。
-- **文档**：新增 `docs/adr/0012-cloud-sync-via-notes.md`（已采纳；选项表与否决项、决策细节、后果与未覆盖项）与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`（全量接口签名与语义、6 条硬规矩、模块接线）；更新 `docs/api/README.md`（全局对象表/依赖图/裸跑列表）、`docs/architecture.md`（同步层与 §2.3 数据流）、`docs/configuration.md`（`syncDebounceMs` 夹取、状态文件字段与损坏回退）、`docs/troubleshooting.md` §O（数据同步 vs 文件同步、自查顺序、症状表、彻底移除/重置、日志关键字）、`docs/api/graph-ui.md`（`initSyncBadge/renderSyncBadge`）、`docs/api/item-pane.md`（`.zgp-foot-sync`/`syncFootnote`）、`docs/specs/cloud-sync.md`（状态、§4.6 双设备实测、阶段 4/5 完成情况）、`docs/INDEX.md`、`docs/assets/verification/README.md`、`AGENTS.md`（368/368、双设备测试与阶段 4 探针）。
+- **真机双设备实测**（Zotero 10.0.8；设备 A = 真实插件，设备 B = 探针内模拟设备 `zg-stage4-device-b`，B 复用生产 `sync-format/sync-merge/sync-store` 的扫描/建删笔记/合并/墓碑逻辑；`scripts/spikes/cloud-sync/real-machine-phase4-{dual,diag}.js`）：3 条真实条目 fixture（`S5YYDC3L`/`4XZZSJ3T`/`DL3YNRYV`）跑 7 轮 57 项检查全过——首次全量、B 首次拉取物化、A 更新后 B 合并保留 `localItemID 9101` 与 `stage4-B`、B 更新后 A 经 Notifier **905ms** 自动拉取并保留本地匹配、并发修改按 `updatedAt` 新者胜且双端投影一致、双向删除写墓碑并退旧笔记、A 停用离线期间 B 更新 → A 重新启用后 `syncNow` 合并收敛；最终 A/B 各 1 条目 + 2 墓碑、无 pending、`unknown/corrupt` 为 0。验证后清理全部同步笔记（10 条含回收站）与分类、删状态文件、恢复真实 `relations.json` 并逐字节比对一致（items 667 / papers 27184 / removed 0）。
+- **文档**：新增 `docs/adr/0012-cloud-sync-via-notes.md`（已采纳；选项表与否决项、决策细节、后果与未覆盖项）与 `docs/api/{sync-format,sync-merge,sync-store,sync}.md`（全量接口签名与语义、6 条硬规矩、模块接线）；更新 `docs/api/README.md`（全局对象表/依赖图/裸跑列表）、`docs/architecture.md`（同步层与 §2.3 数据流）、`docs/configuration.md`（`syncDebounceMs` 夹取、状态文件字段与损坏回退）、`docs/troubleshooting.md` §O（数据同步 vs 文件同步、自查顺序、症状表、彻底移除/重置、日志关键字）、`docs/api/graph-ui.md`（`initSyncBadge/renderSyncBadge`）、`docs/api/item-pane.md`（`.zgp-foot-sync`/`syncFootnote`）、`docs/specs/cloud-sync.md`（状态、§4.6 双设备实测、阶段 4/5 完成情况）、`docs/INDEX.md`、`AGENTS.md`（368/368、双设备测试与阶段 4 探针）。
 - **仍待做（阶段 5 剩余）**：故障注入中的网络失败重试/退避与真机故障注入演练；首次全量 695 条在真实文库/第二 profile 的创建与上传耗时复测；`docs/specs/acceptance-checklist.md` 补云端同步条目；两台真实机器经 Zotero 服务器互相同步的实测。
 
 ### 新增（2026-12-27）：云端同步阶段 3——存储、编排与界面接入（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
@@ -113,27 +113,27 @@
 - **图谱窗口徽标**（`content/graph.xhtml|.js`、`content/style.css`、FTL）：工具栏 `#syncBadge` 药丸（未启用隐藏；上传中/合并中/待上传/空闲/出错各有 `zg-sync-badge-*` 文案；空闲显示「云端同步：已上传 X / Y 条」；`title` 说明专用分类与设置入口）；中英 FTL 各新增 6 个键。
 - **条目面板页脚**（`modules/item-pane.js`）：引用与被引 / 关系图谱两个 section 页脚加 `.zgp-foot-sync` 只读行「云端同步：此条已上传 / 待上传（改动会自动写入同步笔记）」，未启用或无记录时不显示。
 - **测试**：新增 `tests/helpers/sync-harness.mjs`（内存文件系统 + Zotero 桩，在 `node:vm` 中加载 `sync-format/sync-merge/relations/sync-store/sync`）、`tests/sync-store.test.mjs` 7 条、`tests/sync-orchestrator.test.mjs` 11 条、`tests/sync-exclusion.test.mjs` 4 条；`tests/module-registry.test.mjs` 补 4 个哑对象。`npm test` **362/362**。
-- **真机验证（Zotero 10.0.8，userID 3561009，归档 `docs/assets/verification/cloud-sync-phase3/`）**：设置页分组渲染（未启用/已开启两态与文案）、首次全量 3 条笔记、本地修改自动上传新修订并退旧笔记、本地删除写墓碑并退旧笔记、同步笔记进回收站后按 `missing-notes` 补写、按格式模拟远端更新笔记后由 `Notifier` 794ms 内自动拉取合并（保留本地结构、新增远端记录、退旧本机笔记）、模拟远端墓碑 877ms 内删除本地条目并写 `removed`、设置页点击开关「停用→再启用→停用」（停用不删笔记/分类，再启用复用分类与墓碑）、图谱徽标「云端同步：已上传 2 / 2 条」、面板页脚「云端同步：此条已上传」；验证用 3 条最小数据在结束后清理，真实 `relations.json` 恢复并与备份逐字节一致（items 667 / papers 27184 / removed 0），无同步分类/笔记/状态文件与偏好残留。
+- **真机验证（Zotero 10.0.8）**：设置页分组渲染（未启用/已开启两态与文案）、首次全量 3 条笔记、本地修改自动上传新修订并退旧笔记、本地删除写墓碑并退旧笔记、同步笔记进回收站后按 `missing-notes` 补写、按格式模拟远端更新笔记后由 `Notifier` 794ms 内自动拉取合并（保留本地结构、新增远端记录、退旧本机笔记）、模拟远端墓碑 877ms 内删除本地条目并写 `removed`、设置页点击开关「停用→再启用→停用」（停用不删笔记/分类，再启用复用分类与墓碑）、图谱徽标「云端同步：已上传 2 / 2 条」、面板页脚「云端同步：此条已上传」；验证用 3 条最小数据在结束后清理，真实 `relations.json` 恢复并与备份逐字节一致（items 667 / papers 27184 / removed 0），无同步分类/笔记/状态文件与偏好残留。
 - **验证观察（非缺陷）**：手工构造的非规范远端载荷（`papers` 缺 `citationCount/url`、`records` 带 `local*`）合并后重投影 `sha` 不同于远端，会补写一次本机规范修订并退掉旧远端笔记再收敛；两台同版本设备互传规范载荷不会触发。设置页状态行已去掉与分类名重复的「（请勿删除或编辑）」后缀。
-- **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 3 已完成、§4.5 真机验证、阶段 3 实际落地明细）、`docs/INDEX.md`、`AGENTS.md`（模块/测试表与 362/362）、`docs/configuration.md`（同步偏好与状态文件）、`docs/api/{core-registry,bootstrap-main,relations}.md`、`docs/assets/verification/README.md`。**阶段 4/5（ADR 0012 与 `docs/api/sync-*.md` 等 API 文档、双设备实测、故障注入、性能）待做。**
+- **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 3 已完成、§4.5 真机验证、阶段 3 实际落地明细）、`docs/INDEX.md`、`AGENTS.md`（模块/测试表与 362/362）、`docs/configuration.md`（同步偏好与状态文件）、`docs/api/{core-registry,bootstrap-main,relations}.md`。**阶段 4/5（ADR 0012 与 `docs/api/sync-*.md` 等 API 文档、双设备实测、故障注入、性能）待做。**
 
 ### 新增（2026-12-27）：云端同步阶段 2——纯逻辑模块与合并（分支 `spike/cloud-sync-feasibility`，未接入插件）
 
 - **`modules/sync-format.js`（`ZoteroGraphSyncFormat`，零 DOM 零 Zotero）**：从 `scripts/spikes/cloud-sync/proto.js` 提升为生产模块——`zgl-sync/1` 笔记格式（首行 `div[data-zgl-*]` + `<pre>` base64，墓碑单 div）、可移植键 `makeKey/parseKey/toLocalKey/isValidKey/isValidDeviceId`、纯 JS utf8/base64/sha256、`projectEntry`（剥 `local*` 与记录内文献元数据，papers 只带被引用元数据；紧凑/展开两种入参投影一致；补上原型漏掉的 `totals/truncated` 可选透传）、`encodeEntry/encodeTombstone/parseNote/decodeEntry`（写入前校验 key/deviceId/载荷版本/updatedAt 与 250,000 字符上限；解码校验载荷版本与结构，未知 kind 返回 `null`）、`mergeDecision`。
 - **`modules/sync-merge.js`（`ZoteroGraphSyncMerge`，纯函数）**：`mergeRemoteEntry(localEntry, remoteDecoded, localPapers, opts)` 先按 `(updatedAt, deviceId, sha)` 判胜负（本地胜 `ignore`；远端胜但纯投影与远端载荷逐字符一致时 `noop` 不写，兜住「本地还没记下已同步 sha」的重复写）；`write` 时 `(type, paperId)` 对齐保留本地 `local*`、新记录置 `localLevel='missing'` 与默认值、元数据按「远端 papers > 本地记录 > 本地 papers 表 > 默认值」回退、远端 `local*` 一律不认、未知非本地字段透传，返回 `{changed, winner, action, entry, papers, stats}`；`applyTombstone(localEntry, tombUpdatedAt)` 更新/同刻墓碑删、旧墓碑忽略、无本地条目忽略；不改入参。
 - **单测**：`tests/sync-format.test.mjs` 15 条（迁移原 spike 9 条 + 键/投影形状/版本/坏结构/上限/未知 kind 6 条）、`tests/sync-merge.test.mjs` 15 条（远端更新、旧远端忽略、同刻决胜、echo/noop、墓碑、`local*` 保留与防注入、元数据回退、入参不变、幂等与重投影逐字符一致、双端收敛、坏入参、缺依赖）；删除 `tests/cloud-sync-spike.test.mjs`。`npm test` **340/340**。
-- **真实数据复检**：`scripts/spikes/cloud-sync/analyze.mjs` 改在 `node:vm` 裸上下文加载生产模块并对真实 667 条（39,015 记录）复跑——投影 695 条笔记（17,438,104 JSON 字符；最大单片 100,312 字符）、往返 667/667、与 node:crypto/Buffer 667/667 一致、`local*` 漏进载荷 0、自回声 667/667 零改写；模拟远端更新 667/667（保留本地匹配字段 38,352 个、元数据刷新 664、新记录置 missing 667、被删记录消失 663、`totals/truncated` 保留 655、重投影逐字符一致 667/667）；墓碑新删/旧忽略各 667/667；判定 9 场景全过。报告归档 `docs/assets/verification/cloud-sync-phase2/format-report.json`。
-- **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 2 已完成、补载荷 JSON 字段与 §4.4 复检、阶段 2 落地明细）、`docs/INDEX.md`、`AGENTS.md`、`docs/assets/verification/README.md`。**尚未接入 `bootstrap.js`/`core-registry.js`（阶段 3）**。
+- **真实数据复检**：`scripts/spikes/cloud-sync/analyze.mjs` 改在 `node:vm` 裸上下文加载生产模块并对真实 667 条（39,015 记录）复跑——投影 695 条笔记（17,438,104 JSON 字符；最大单片 100,312 字符）、往返 667/667、与 node:crypto/Buffer 667/667 一致、`local*` 漏进载荷 0、自回声 667/667 零改写；模拟远端更新 667/667（保留本地匹配字段 38,352 个、元数据刷新 664、新记录置 missing 667、被删记录消失 663、`totals/truncated` 保留 655、重投影逐字符一致 667/667）；墓碑新删/旧忽略各 667/667；判定 9 场景全过。
+- **文档**：`docs/specs/cloud-sync.md`（状态改为阶段 2 已完成、补载荷 JSON 字段与 §4.4 复检、阶段 2 落地明细）、`docs/INDEX.md`、`AGENTS.md`。**尚未接入 `bootstrap.js`/`core-registry.js`（阶段 3）**。
 
 ### 验证（2026-12-27）：云端同步可行性（分支 `spike/cloud-sync-feasibility`，已于 2026-12-28 合入 main）
 
 - **调研结论**：插件自定义数据只能借道 Zotero 官方数据同步——个人文库专用分类里的独立笔记（无自定义对象类型/插件 KV；文件同步只认附件；WorkBuddy 云服务与 `chrome://` 插件源/登录态不兼容）。只同步 `relations.items` + 被引 `papers` + `removed` 墓碑，剥掉 `local*` 本地字段（现有数据 194,001 个）；缓存与偏好不同步。
 - **方案**：`zgl-sync/1` 笔记（base64 JSON + sha256 + 分片，单片 ≤100,000 字符，带 key/rev/device/part 属性，首行标题「ZGL 同步数据 · <key> · i/n」）；只增不改的修订笔记（新建 + 退旧，规避 Zotero 对象级冲突弹窗）；墓碑 `kind=tomb`；拉取走 `Notifier` 观察 item 事件 + 扫分类；合并按 `(updatedAt, tombstone, deviceId, sha)` 决胜，两端收敛。详见 `docs/specs/cloud-sync.md`。
-- **新增（仅验证用，未被插件加载）**：`scripts/spikes/cloud-sync/proto.js`（纯 JS 格式/分片/合并原型）、`analyze.mjs`（真实数据体检）、`real-machine-{env,probe,restore,bignote}.js`（Zotero 真机探针）；`tests/cloud-sync-spike.test.mjs`（9 条）；结果归档 `docs/assets/verification/cloud-sync-spike/`。
-- **真机（Zotero 10.0.8，userID 3561009，我的文库）**：专用分类 + 3 条笔记（8,312 / 100,000 / 40,800 字符 base64）创建 402ms、入库重读逐字符一致、标题正确；上传 1.91s（version 87980，3 条 `synced=true`，无错误）；原地修改 1.25s 升版 87980→87981；`skipAutoSync` 保存的 `modify` 事件可被观察者识别（模拟远端写库）；笔记均 `isNote() && !isRegularItem()`、分类子项只有笔记；回收站 + 同步 2.71s（`deleted/synced=true`）、清空 + 同步 1.55s 后无残留。另建 100,307 字符单条笔记上传 2.26s 后用 Web API `GET /users/3561009/items/<key>` 回读：`exact=true`（serverLen=sentLen=100307），随后清理。
+- **新增（仅验证用，未被插件加载）**：`scripts/spikes/cloud-sync/proto.js`（纯 JS 格式/分片/合并原型）、`analyze.mjs`（真实数据体检）、`real-machine-{env,probe,restore,bignote}.js`（Zotero 真机探针）；`tests/cloud-sync-spike.test.mjs`（9 条）。
+- **真机（Zotero 10.0.8，我的文库）**：专用分类 + 3 条笔记（8,312 / 100,000 / 40,800 字符 base64）创建 402ms、入库重读逐字符一致、标题正确；上传 1.91s（version 87980，3 条 `synced=true`，无错误）；原地修改 1.25s 升版 87980→87981；`skipAutoSync` 保存的 `modify` 事件可被观察者识别（模拟远端写库）；笔记均 `isNote() && !isRegularItem()`、分类子项只有笔记；回收站 + 同步 2.71s（`deleted/synced=true`）、清空 + 同步 1.55s 后无残留。另建 100,307 字符单条笔记上传 2.26s 后用 Web API `GET /users/<userID>/items/<key>` 回读：`exact=true`（serverLen=sentLen=100307），随后清理。
 - **真实数据（667 条目 / 39,015 记录 / 17.63MB）**：投影 695 条笔记（639 单分片 + 28 两分片，最大单片 HTML 100,312 字符），往返 667/667，纯 JS sha256/base64 与 `node:crypto`/`Buffer` 667/667 一致，全量编码 12.8s（均摊 ≈19ms/条）；9 个合并场景 + 200 组随机副本对称收敛全过。
-- **环境发现**：本机 WebDAV 文件同步不可达（`nas.home.xyz:5005` 返回 403）时启动同步长期停在「正在同步文件」，`Runner.stop()` 无效，数据同步早已完成但 `Runner.sync()` 被串行队列堵住。探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过（结束 `clear` 恢复，已确认 prefs.js 无残留）。**实现约定**：写路径不等 `Runner.sync()`，靠 Zotero 保存后自动同步与 `Notifier`；状态以条目 `version/synced` 为准。
-- **测试**：`npm test` **319/319**。文档：`docs/specs/cloud-sync.md`（新增）、`docs/INDEX.md`、`AGENTS.md`、`docs/assets/verification/README.md`。
+- **环境发现**：本机 WebDAV 文件同步不可达（WebDAV 服务返回 403）时启动同步长期停在「正在同步文件」，`Runner.stop()` 无效，数据同步早已完成但 `Runner.sync()` 被串行队列堵住。探针临时 `Zotero.Prefs.set('sync.storage.enabled', false)` 跳过（结束 `clear` 恢复，已确认 prefs.js 无残留）。**实现约定**：写路径不等 `Runner.sync()`，靠 Zotero 保存后自动同步与 `Notifier`；状态以条目 `version/synced` 为准。
+- **测试**：`npm test` **319/319**。文档：`docs/specs/cloud-sync.md`（新增）、`docs/INDEX.md`、`AGENTS.md`。
 
 ### 修复（2026-12-25）：体验走查 P2 六项
 
@@ -310,9 +310,7 @@
   11 个模块加载 `missing=[]`，`relations.VERSION=2`；真实 v1 文件自动迁移为 v2
   （263,077 → 252,413 bytes，papers=481 / items=12 / records=538，`.v1.bak` 保留，
   日志 `save ok items=12 papers=481`）；全库总览 154 节点 / 52 边 / 孤立 120，
-  条目面板选中种子渲染 46 行并显示「已保存到本地」。证据见
-  [`docs/assets/verification/persist-session.txt`](docs/assets/verification/persist-session.txt)
-  与 `persist-v2-overview.png`。
+  条目面板选中种子渲染 46 行并显示「已保存到本地」。
 
 ### 加固（P2，2026-12-17）
 
@@ -321,7 +319,7 @@
 - **冲突可见**：`relations.toRecord()` 增 `localConflicts`（命中时的重复候选数，>1 才显示；关系 v2 局部字段落盘/展开保留）；总览 `coverage.conflictRecords` 在警示行显示「身份冲突：N 条记录命中重复的本地条目…」；条目面板行内追加「重复候选 ×N」警告徽标（悬停说明同库优先、itemID 最小者取主选）。
 - 测试追加：`tests/overview.test.mjs` 6 条（快照库归属/DOI 两种失配、旧记录兼容、冲突计数）、`tests/identity-dedup.test.mjs` 1 条（占位 DOI）、`tests/relations-persist.test.mjs` 1 条（`localConflicts` 落盘/展开）、新增 `tests/conflict-visible.test.mjs` 2 条（面板徽标与不误报）；`npm test` **231/231** 通过。
 - 文档同步：`docs/api/{identity,relations,overview,item-pane}.md`、`docs/specs/{library-overview,item-pane-sections}.md`、`docs/adr/0009-overview-identity-and-staleness.md`、`docs/INDEX.md`、`AGENTS.md`。
-- 真机验证（Zotero 10.0.8 / 真实库 4207 篇）：`sh scripts/deploy.sh` 部署 0.6.0 xpi（150,990 bytes，SHA-256 `e299df96…`）后 `-purgecaches` 完全重启；11 模块登记、`relations.VERSION=2`、`maxPerType()=300`。真实库 4 条 `DOI='undefined'` 归一为空、索引无 `undefined`/`nan` 键；索引 32 个冲突键、538 条记录中 44 条快照候选校验后 42 沿用 / 2 条 DOI 失配走活索引（1 条 `revalidated` 命中、1 条 `missing`），`recordsUnresolved` 494→495、`broken=0`；总览 154 节点 / 52 边且警示行只显示截断（`conflictRecords=0`）。冲突警示行与「重复候选 ×2」徽标以内存注入 `localConflicts=2` 演练截图（磁盘 relations.json 哈希前后一致、审计无 save）。证据见 [`docs/assets/verification/p2-session.txt`](docs/assets/verification/p2-session.txt) 与同目录 `p2-*.png`。
+- 真机验证（Zotero 10.0.8 / 真实库 4207 篇）：`sh scripts/deploy.sh` 部署 0.6.0 xpi（150,990 bytes，SHA-256 `e299df96…`）后 `-purgecaches` 完全重启；11 模块登记、`relations.VERSION=2`、`maxPerType()=300`。真实库 4 条 `DOI='undefined'` 归一为空、索引无 `undefined`/`nan` 键；索引 32 个冲突键、538 条记录中 44 条快照候选校验后 42 沿用 / 2 条 DOI 失配走活索引（1 条 `revalidated` 命中、1 条 `missing`），`recordsUnresolved` 494→495、`broken=0`；总览 154 节点 / 52 边且警示行只显示截断（`conflictRecords=0`）。冲突警示行与「重复候选 ×2」徽标以内存注入 `localConflicts=2` 演练截图（磁盘 relations.json 哈希前后一致、审计无 save）。证据见  与同目录 `p2-*.png`。
 
 ### 新增：全库扫描与批量引用挖掘脚本（2026-12-17）
 
@@ -351,8 +349,7 @@
 - 真机验证（Zotero 10.0.8 / 真实库 4403 顶层条目）：首轮挖掘写入 **651** 条新条目（存储共 663 条）、
   **38,336** 条记录、去重文献元数据 **27,111** 篇；原有 12 条记录校验完好；待办池 3866 中已写 652、
   无法解析 222（221 `DOI not in OpenAlex`、1 `author mismatch`）、待继续 2992（当日无 key 预算用尽）。
-  部署新 xpi（含面板 `limits` 与匹配快速路径）后在总览与条目面板复验新数据可读，证据见
-  [`docs/assets/verification/mine-session.txt`](docs/assets/verification/mine-session.txt)。
+  部署新 xpi（含面板 `limits` 与匹配快速路径）后在总览与条目面板复验新数据可读。
 - `npm test` **237/237** 通过。
 - 文档：新增 [`docs/mine-citations.md`](docs/mine-citations.md)，同步 `docs/INDEX.md`、`README.md`、`AGENTS.md`、
   `docs/api/relations.md`、`docs/api/item-pane.md`、`docs/api/identity.md`。
@@ -429,8 +426,7 @@
   缺年份附录、不堆高柱、关键标注有限/不越界/不重叠、总览关键口径），保留确定性/空图/单种子/500 节点边界；
   `npm test` 197/197。`bench/harness.js`、`bench/run-modes.mjs`、`bench/edge-cases.html` 同步 `layout.timeline`
   与日志口径；新增 `bench/results/modes-tl.json`（300 档：时间轴切换 9.8ms、世界 926×390、缩放 86%、
-  全图在视口内）与 `modes-tl-sizes.json`（60/150/300/500：时间轴 3.1/3.1/4.5/10.4ms）；重出
-  `bench/shots/modes-300-timeline-{light,dark}.png` 与 `modes-300-{timeline,radial}.svg`。
+  全图在视口内）与 `modes-tl-sizes.json`（60/150/300/500：时间轴 3.1/3.1/4.5/10.4ms）。
 
 ### 改变（视觉重做）
 
@@ -537,13 +533,13 @@
 - `content/graph.js`：每帧 `ZoteroGraphForce.tick(layout, iterationsPerFrame(layout), layoutFrameBudgetMs=8)`（新增 pref `extensions.zotero-graph.layoutFrameBudgetMs`，默认 8ms）；拖拽改为低档 alpha 脉冲 + 按住衰减，松手 target 归零（不再 `reheat(0.55)`）；节点拖拽时提层 + 抓取态样式（`content/style.css`）；`makeLayout`/`render` 失败写到窗口横幅。
 - `main.js#resolveCollection` 改用 Zotero 10 的 `getSelectedCollections()`，避免已移除的 `getSelectedCollection()` 在控制台产生宿主报错。
 - `tests/force-layout.test.mjs` 重写为 15 条（黄金样本逐位、同输入两次一致、钉死不动、参数按引用实时生效、边端点缺失不崩、拖拽 alpha 稳态与松手归零、碰撞最小间隙、规模标定等）；`tests/fixtures/force-60-t277.json` 按新引擎重录（用例保留，不删）；`tests/layout-modes.test.mjs` 仅补 vm 桩与 bundle 加载，放射状/时间轴逐点结果不变。`npm test` 194/194。
-- `bench/`：`dump-golden.mjs` 改为加载 bundle + 新引擎；`run-browser.mjs --diag` 改为包住 `ZoteroGraphForce.tick`；`harness.js#toClient` 修正为经 `.zg-viewport` CTM（真实拖中节点）；新增 `bench/drag-test.mjs`（按住/绕圈/松手三态 + 四项数字）；新增 `bench/shots/pre-*` 与 `d3-*` 四档浅深截图、`bench/results/d3.json`、`drag-{60,150,300,500}.json`。
+- `bench/`：`dump-golden.mjs` 改为加载 bundle + 新引擎；`run-browser.mjs --diag` 改为包住 `ZoteroGraphForce.tick`；`harness.js#toClient` 修正为经 `.zg-viewport` CTM（真实拖中节点）；新增 `bench/drag-test.mjs`（按住/绕圈/松手三态 + 四项数字）；新增 `d3-*` 四档浅深截图、`bench/results/d3.json`、`drag-{60,150,300,500}.json`。
 
 ### 性能 / 真机（详见 `docs/specs/graph-performance.md` §10 与 `bench/COMPARISON.md`）
 
 - 收敛（3 次中位，60/150/300/500）：1930/1633/1231/1566ms → **1150/934/1051/2260ms**；300 档布局中拖拽 56.4fps（≥45）；旧 `overview.json` 300 档力导向 2701.7 → 1174.3ms、500 档 11774.7 → 2356.7ms。
 - 拖拽专项四档全过：按住 0.5s 残余位移 0、松手→静默 198–367ms、邻居单帧屏幕位移 ≤7.17px、拖拽 fps 50.5–60.5。
-- 真机（Zotero 10.0.8，真实库 4202 篇）：总览 154 节点 52 边，切力导向 168 轮/0.96s 收敛，真鼠标拖拽 pinned=true，切时间轴/放射状/切回续算，导出 CSV 154 行×12 列、SVG 58,172 bytes 浏览器可开；无报错横幅，控制台无本插件报错（`docs/assets/verification/d3-force-session.txt`）。
+- 真机（Zotero 10.0.8，真实库 4202 篇）：总览 154 节点 52 边，切力导向 168 轮/0.96s 收敛，真鼠标拖拽 pinned=true，切时间轴/放射状/切回续算，导出 CSV 154 行×12 列、SVG 58,172 bytes 浏览器可开；无报错横幅，控制台无本插件报错。
 
 ## [0.4.0] - 2026-12-14
 
@@ -620,7 +616,7 @@
 - 新增 `tests/identity-match.test.mjs`（4 条）：预计算索引与逐条现取给出**逐条相同**的 `level/reason/item/score`；2000 条目 × 200 候选时匹配阶段**零额外读字段**；同一候选问两遍只算一次；模糊命中没有被剪枝漏掉。全量 **170/170** 全绿。
 - 回归比对：修复前后同一入口导出的 114 行 CSV，`status` 分布（4 已收录 / 110 未收录）与 `localItemKey` 4 条**逐行零差异**。
 
-取证（修复前后分阶段耗时原始日志、两个入口的 `hung` 采样、CSV 比对输出）见 [`docs/assets/verification/perf-full-graph.txt`](docs/assets/verification/perf-full-graph.txt)；口径与判据补进 [`docs/specs/graph-performance.md`](docs/specs/graph-performance.md) §3.8 / §4.1 / §8。
+取证（修复前后分阶段耗时原始日志、两个入口的 `hung` 采样、CSV 比对输出）与口径判据见 [`docs/specs/graph-performance.md`](docs/specs/graph-performance.md) §3.8 / §4.1 / §8。
 
 ### 变更
 
@@ -649,7 +645,7 @@
 
 - 全量 **166/166** 全绿；`node --check` 覆盖 `modules/layout-modes.js`、`content/graph.js`、`bench/harness.js`、`bench/run-modes.mjs`、`bootstrap.js`、`modules/core-registry.js`。
 - 耗时（`bench/COMPARISON.md` 同一份报告）：300 节点 放射状 9.7ms / 时间轴 7.2ms，判据是 <200ms；500 节点 13.6 / 12.3ms，四档全部 `全图在视口内`。
-- 真机（Zotero 10.0.6 / Win11 / 本机库 108 节点 399 边）：三布局 × 浅深两套截图、七项交互逐项确认、六份导出件框内自检与浏览器打开核对，见 [`docs/assets/verification/`](docs/assets/verification/README.md) 与其中的 `layout-session.txt`。
+- 真机（Zotero 10.0.6 / Win11 / 本机库 108 节点 399 边）：三布局 × 浅深两套截图、七项交互逐项确认、六份导出件框内自检与浏览器打开核对，见  与其中的 `layout-session.txt`。
 
 ## [0.2.0] - 2026-12-12
 

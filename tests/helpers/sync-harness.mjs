@@ -126,7 +126,7 @@ export function createSyncHarness(options) {
       getAll() { return [{ libraryID: 1, name: 'My Library' }, { libraryID: 2, name: 'Group' }]; }
     },
     Users: {
-      _id: opts.userID === undefined ? 3561009 : opts.userID,
+      _id: opts.userID === undefined ? 1000001 : opts.userID,
       getCurrentUserID() { return this._id; },
       getCurrentUsername() { return 'tester'; }
     },

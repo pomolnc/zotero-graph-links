@@ -7,7 +7,7 @@
 | Zotero 版本 | 仅声明支持 `10.0.*`：`strict_min_version=10.0`，`strict_max_version=10.0.*`。发布版会执行上限检查，禁止写 `99.*` 或缺失上限 |
 | Mozilla 平台 | Zotero 10 与 9 同为 Firefox 140 ESR；无平台层适配差异 |
 | 清单格式 | `manifest_version: 2`，bootstrapped 插件（非 overlay） |
-| 已验证组合 | Zotero **10.0.8** + Windows 11（0.5.0 真机验证，记录见 `assets/verification/d3-force-session.txt`） |
+| 已验证组合 | Zotero **10.0.8** + Windows 11（0.5.0 真机验证） |
 | 未验证组合 | macOS / Linux 桌面、群组库写入、Zotero 9 及以下 |
 
 ## 2. Zotero 10 API 适配
@@ -53,13 +53,12 @@
 | 检查项 | 结果 |
 |---|---|
 | 右键菜单注入 | `zotero-graph-itemmenu-item` / `-sep` 存在；单条 `生成文献关联图谱…`；多选带"（已选 N 篇）" |
-| 栏目注册 | `paneKeys=[zotero-graph@example.com-zotero-graph-references, …-network]`，`data-pane` 在 DOM 中 |
+| 栏目注册 | `paneKeys=[zotero-graph-links@pomolnc-zotero-graph-references, …-network]`，`data-pane` 在 DOM 中 |
 | 栏目渲染 | 两栏 body `isConnected=true`；引用栏 30 行/2 组；关系栏 1 个 SVG、25 节点、24 连线 |
 | 接口抓取 | 条目面板"获取引用数据" 7s 返回 `引用 48 条 · 施引 0 条` |
 | 落盘 | `zotero-graph-relations.json` 13,953 字节，记录含 `type/relation/direction/label` 与本地匹配结果 |
 | 构图 | 单测 12/12；同一篇文献候选 54 条 → `完成：55 个节点，220 条边` |
 | 主题 | 偏好 2/1/0 三态切换，`data-theme` dark→light→dark，`bodyBg` `rgb(30,30,32)`↔`rgb(255,255,255)` |
 
-截图留证：[`assets/verification/`](assets/verification/README.md)（右键菜单、图谱窗口、两栏目、深色主题）。
 
 宿主升级（如 10.1 / 11）后按 [`specs/acceptance-checklist.md`](specs/acceptance-checklist.md) 重跑一遍，重点回归：条目面板渲染、右键菜单位置、设计令牌、`registerChrome` 行为。

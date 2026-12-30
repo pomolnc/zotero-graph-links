@@ -35,7 +35,7 @@ function defaultRelationsPath() {
 
 const relationsPath = arg('relations', process.env.ZGL_RELATIONS || defaultRelationsPath());
 const outPath = arg('out', path.join(root, 'build', 'sync-phase5-perf.json'));
-const userID = Number(arg('user', '3561009'));
+const userID = Number(arg('user', '1000001'));
 const USER = userID;
 
 const now = () => Number(process.hrtime.bigint()) / 1e6;

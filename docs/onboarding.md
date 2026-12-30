@@ -59,7 +59,7 @@ ZOTERO_PROFILE_DIR=/c/Users/xxx/AppData/Roaming/Zotero/Zotero sh scripts/deploy.
 ## 4. 开发模式（从源码目录加载）
 
 1. 关闭 Zotero。
-2. 进入 profile 下的 `extensions/`，新建**无扩展名**文本文件 `zotero-graph@example.com`，内容为源码根目录绝对路径。
+2. 进入 profile 下的 `extensions/`，新建**无扩展名**文本文件 `zotero-graph-links@pomolnc`，内容为源码根目录绝对路径。
 3. 编辑 profile 的 `prefs.js`，删除 `extensions.lastAppBuildId` 与 `extensions.lastAppVersion` 两行。
 4. 启动 Zotero（必要时加 `-purgecaches`）。
 5. 改代码后重启 Zotero 生效。

@@ -17,6 +17,7 @@ def read_version():
 
 INCLUDE = [
     "manifest.json",
+    "LICENSE",
     "bootstrap.js",
     "prefs.js",
     "main.js",

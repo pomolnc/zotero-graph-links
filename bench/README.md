@@ -38,16 +38,14 @@ node bench/report.mjs                              # 生成 COMPARISON.md 前半
 `window.ZoteroGraphForce.tick`（`simPerFrame` / `simPerIteration` / `frameMs` 等字段）。
 
 `drag-test.mjs` 通过 CDP 发真鼠标事件，需要 Edge/Chromium（`EDGE_PATH` 可覆盖）；
-结果写 `bench/results/drag-<n>.json`，截图写 `bench/shots/drag-<n>-{hold,moving,released}.png`
-（浅色主题）。验收判据：按住静止末 100ms 位移≈0、松手 <0.6s 静默、邻居单帧屏幕位移 ≤12px、
+结果写 `bench/results/drag-<n>.json`，截图写 `bench/shots/`（浅色主题；截图不入库）。验收判据：按住静止末 100ms 位移≈0、松手 <0.6s 静默、邻居单帧屏幕位移 ≤12px、
 拖拽 fps ≥45，脚本 `checks` 字段逐项给出布尔结果。
 
 0.5.0 的完整对比、黄金坐标重录理由与遗留风险见 `bench/COMPARISON.md` 后半
 「0.5.0：力导向引擎迁移到 d3-force@3.0.1」与 `docs/specs/graph-performance.md` §10。
 
 Edge 路径默认取 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`，
-可用 `EDGE_PATH` 覆盖。跑完写 `bench/results/<label>.json`、`bench/shots/`、
-`bench/results/<label>-<n>.svg`（导出用的同一段克隆+序列化代码）。
+可用 `EDGE_PATH` 覆盖。跑完写 `bench/results/<label>.json` 与 `bench/results/<label>-<n>.svg`（导出用的同一段克隆+序列化代码），截图写 `bench/shots/`（不入库）。
 
 ## 口径（读数字前先看这一段）
 

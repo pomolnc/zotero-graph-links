@@ -428,7 +428,7 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 2. 状态栏没变化 → 点击没落到按钮上（先确认窗口在前台；图谱窗口是主窗口的 owned window，主窗口一激活就会盖上来）。
 3. 文件在但打不开 → 用浏览器直接拖入 SVG；导出件已内联样式与背景，不依赖 `style.css`。
 
-**验证**：真机 0.2.0（2026-12-12）导出 108 节点 SVG 49496 字节、`<path>` 3 / `<circle>` 108 / `<text>` 108 / `<image>` 0，浏览器打开与屏幕一致；证据见 `docs/assets/verification/perf-session.txt`。
+**验证**：真机 0.2.0（2026-12-12）导出 108 节点 SVG 49496 字节、`<path>` 3 / `<circle>` 108 / `<text>` 108 / `<image>` 0，浏览器打开与屏幕一致。
 
 <a id="n"></a>
 ## N. 横幅「布局初始化失败：力导向引擎未加载：缺少 modules/d3-force.bundle.js…」/ d3 引擎相关问题
@@ -445,7 +445,7 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 4. 单测/bench 的 vm 上下文要补 `Float64Array`、`setTimeout/clearTimeout/setInterval/clearInterval`、`performance` 桩，并先加载 bundle 再加载适配层（见 `tests/layout-modes.test.mjs#load`、`bench/run-overview.mjs`）。
 5. 开发模式（源码目录加载）不会跑 `npm run vendor:d3`，但 bundle 已提交在仓库；若 `git status` 显示它被删除，恢复它。
 
-**验证**：真机 0.5.0（2026-12-15，Zotero 10.0.8）重启后 `modules` 11 项、`missing: []`、`force.ENGINE='d3-force@3.0.1'`、`available()=true`；全库总览 154 节点 168 轮收敛，无横幅（`docs/assets/verification/d3-force-session.txt`）。
+**验证**：真机 0.5.0（2026-12-15，Zotero 10.0.8）重启后 `modules` 11 项、`missing: []`、`force.ENGINE='d3-force@3.0.1'`、`available()=true`；全库总览 154 节点 168 轮收敛，无横幅。
 
 <a id="o"></a>
 ## O. 云端同步：开关打不开 / 一直待上传 / 校验失败提示 / WebDAV 文件同步卡住
@@ -498,5 +498,5 @@ Zotero 插件本体不受影响：`similarity.js#buildGraph()` 已显式写入 `
 - 关键串：`sync error`、`retry #`（安排第 N 次自动重试及延迟）、`retry exhausted after`（退避次数耗尽）、`merge failed for`、`trash stale after`、`registerObserver failed`、`合并远端改动后写入本地失败`、`校验失败`、`账号已更换`。
 - 通知主题：`zotero-graph:sync-status`（状态变化）、`zotero-graph:relations-changed`（合并落盘后其它副本重读）。
 
-**验证参考**：单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs`；真机单设备链路 `docs/assets/verification/cloud-sync-phase3/`；真机双设备实测（A 为插件本体，B 用生产模块模拟，共用同步分类）`docs/assets/verification/cloud-sync-phase4/`（含 `zg-phase4-dual.json` 7 轮 57 项检查与设置页截图）；阶段 5 真机故障注入（篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）`docs/assets/verification/cloud-sync-phase5/`（`real-machine-phase5-faults.json` 48 项检查、`real-machine-phase5-cleanup.json`、`perf-667-and-2001.json`）。
+**验证参考**：单测 `tests/sync-{format,merge,store,orchestrator,exclusion,dual-device,retry,fault-injection}.test.mjs`；真机单设备链路、双设备实测（A 为插件本体，B 用生产模块模拟，共用同步分类）与阶段 5 故障注入（篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）的逐项数字见 `docs/specs/cloud-sync.md` §4.6–§4.7。
 

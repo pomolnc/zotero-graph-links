@@ -47,7 +47,7 @@ function loadModules() {
 const { S, M } = loadModules();
 const relationsPath = arg('relations', process.env.ZGL_RELATIONS || defaultRelationsPath());
 const outPath = arg('out', path.join(root, 'build', 'sync-phase2-report.json'));
-const userID = Number(arg('user', '3561009'));
+const userID = Number(arg('user', '1000001'));
 const DEVICE = 'analyze-device';
 
 const raw = fs.readFileSync(relationsPath, 'utf8');

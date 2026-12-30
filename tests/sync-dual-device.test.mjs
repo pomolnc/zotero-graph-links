@@ -8,7 +8,7 @@ import {
   createSyncHarness, projectForTest, makePayload
 } from './helpers/sync-harness.mjs';
 
-const USER = 3561009;
+const USER = 1000001;
 const T = 1900000000000;
 const pkeyOf = key => `u:${USER}:${key}`;
 

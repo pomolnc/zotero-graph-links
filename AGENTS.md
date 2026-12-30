@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 名称 | Zotero Graph Links（插件 ID `zotero-graph@example.com`） |
+| 名称 | Zotero Graph Links（插件 ID `zotero-graph-links@pomolnc`） |
 | 版本 | `0.6.0`（`manifest.json` / `package.json` / `update.json` 三处需同步） |
 | 形态 | Zotero 10 **bootstrapped** 插件，`manifest_version: 2`，非 overlay |
 | 技术栈 | 纯 JS（无模块系统、无运行时打包器）+ XHTML + CSS + Fluent(FTL)；唯一第三方运行时依赖是随包分发的 `modules/d3-force.bundle.js`（esbuild 产物提交在仓库，`npm run vendor:d3` 重建，ISC）；Python 仅用于打包/截图脚本 |
@@ -118,8 +118,8 @@
 | `tests/pane-collapsible.test.mjs` | 条目面板「引用与被引」可折叠列表项：折叠态只露文献名（元信息/徽标/打开动作都在隐藏展开区）、点击/键盘展开收起、同一面板最多展开一项（展开第二项自动折叠第一项）、展开归属按面板隔离且分页追加的新项同样互斥；首屏 10 条、加载更多每批 10 条直到按钮消失 | — |
 | `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录项有按钮；点击静默创建条目、同 paperId 两项一起标为库内并落盘、按钮隐藏且展开区「打开条目」按钮打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
-| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
-| `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`perf.mjs`（阶段 5 性能基准：真实 667 条 / 2,001 条真实体量 / 1,000 个 Notifier 事件，内存 Zotero API 桩，结果写 `build/sync-phase5-perf.json`）、`real-machine-*.js` 真机探针（阶段 4 双设备 `real-machine-phase4-{dual,diag}.js`；阶段 5 故障注入 `real-machine-phase5-{faults,cleanup}.js`，5 轮 48 项检查：篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）；结果归档 `docs/assets/verification/cloud-sync-{spike,phase2,phase3,phase4,phase5}/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |
+| `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘、`readme-shots.mjs` 生成 README 演示截图（图谱窗口三种布局 + 条目面板两个栏目，输出到 `docs/assets/screenshots/`） | 运行时代码 |
+| `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`perf.mjs`（阶段 5 性能基准：真实 667 条 / 2,001 条真实体量 / 1,000 个 Notifier 事件，内存 Zotero API 桩，结果写 `build/sync-phase5-perf.json`）、`real-machine-*.js` 真机探针（阶段 4 双设备 `real-machine-phase4-{dual,diag}.js`；阶段 5 故障注入 `real-machine-phase5-{faults,cleanup}.js`，5 轮 48 项检查：篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |
 | `offline/*` | 免 Zotero 的抓取→构图→HTML 查看器链路 | 插件功能 |
 | `docs/` | 文档体系（见 `docs/INDEX.md`） | — |
 

@@ -82,7 +82,7 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 |---|---|
 | 不标定（原始 800×600 + 200 弦长） | 全部挤在中心，簇与种子不可辨 |
 | 只放大弦长（450/700） | 稍微铺开，但斥力不够，节点仍堆成几团 |
-| 世界 + 受力一起标定 | 簇边界清晰、中心种子可辨（`bench/shots/exp-*` 与 `after-300-*.png` 对比） |
+| 世界 + 受力一起标定 | 簇边界清晰、中心种子可辨（与改造前对比） |
 
 ### 3.8 本地匹配：预计算 + 两重剪枝（0.3.1）
 
@@ -128,7 +128,7 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 
 `buildIndex` 略微变慢是预期的：预计算被搬到了索引阶段，一次换几百次。真实入口复测：条目面板「全图」`persistRelations` 246ms（108 节点 / 399 边），右键「生成文献关联图谱…」252ms；`IsHungAppWindow` 全程 `hung=no`，CPU 增量 ≈1.5s。
 
-分类结果零差异：114 行 CSV 的 `status` 分布（4 已收录 / 110 未收录）与 `localItemKey` 4 条逐行一致。取证见 `docs/assets/verification/perf-full-graph.txt`。
+分类结果零差异：114 行 CSV 的 `status` 分布（4 已收录 / 110 未收录）与 `localItemKey` 4 条逐行一致。
 
 ### 4.2 已知不足：300 节点标签会互相压
 
@@ -168,11 +168,11 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 | 判据 | 结果 | 证据 |
 |---|---|---|
 | 1 对比表 | 通过（见 `bench/COMPARISON.md`；改造前用 `git worktree` 检出 `6ed8794` 跑，同一套 harness） | `bench/results/{before-long,after}.json` |
-| 2 分组与种子可辨 + 浅/深色 | 通过（人工确认：种子居中带蓝环，主题簇成团） | `bench/shots/after-300-{light,dark}.png` |
-| 3 导出 SVG 矢量可开 | 通过（真机导出件浏览器打开与屏幕一致） | `docs/assets/verification/perf-real-svg-in-browser.png` |
+| 2 分组与种子可辨 + 浅/深色 | 通过（人工确认：种子居中带蓝环，主题簇成团） | — |
+| 3 导出 SVG 矢量可开 | 通过（真机导出件浏览器打开与屏幕一致） | — |
 | 4 500 节点不崩 | 通过（收敛 1566ms、热拖拽 50.1fps、驻留堆 2.1MB） | `bench/COMPARISON.md` |
 | 5 单测 + 语法 | 通过（142/142；改动文件 `node --check` 全过） | `npm test` |
-| 6 真机全链路 | **部分通过**：抓取→布局→拖拽→缩放→导出全跑通，但本机库只有 4 篇文献，单种子邻域 108 节点（不是 200+ 篇库的 300 档）；多选 4 篇的多种子窗口能打开并显示「多种子模式（4 篇）」，但自动构建没跑起来（图谱窗口是主窗口的 owned window，激活时主窗口被一起带到前台，自动化点击打不中） | `docs/assets/verification/perf-{real-108-nodes,real-drag,real-zoom,real-export-status}.png`、`perf-session.txt` |
+| 6 真机全链路 | **部分通过**：抓取→布局→拖拽→缩放→导出全跑通，但本机库只有 4 篇文献，单种子邻域 108 节点（不是 200+ 篇库的 300 档）；多选 4 篇的多种子窗口能打开并显示「多种子模式（4 篇）」，但自动构建没跑起来（图谱窗口是主窗口的 owned window，激活时主窗口被一起带到前台，自动化点击打不中） | — |
 | 7 复跑命令 | 通过 | `bench/README.md`、`bench/COMPARISON.md` |
 
 300/500 档的结论来自 `bench/` 的固定数据集（同一份 `content/graph.js` + `modules/force-layout.js`），真机未能在 300 节点规模上重复，原因是本机没有那个规模的库，不是代码路径差异。要补这一条：换一个 200+ 篇的库，或在测试 profile 里灌入 300 条条目后再跑一次抓取。
@@ -181,10 +181,10 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 
 | 判据 | 结果 | 证据 |
 |---|---|---|
-| 8 两个入口不「未响应」 | 通过：「全图」与右键菜单各跑一次，`IsHungAppWindow` 每 0.4–0.5s 采样全部 `hung=no`，进程 CPU 增量 ≈1.5s | `docs/assets/verification/perf-full-graph.txt`、`perf-full-graph-real.png` |
+| 8 两个入口不「未响应」 | 通过：「全图」与右键菜单各跑一次，`IsHungAppWindow` 每 0.4–0.5s 采样全部 `hung=no`，进程 CPU 增量 ≈1.5s | — |
 | 匹配阶段耗时 | 通过：`persistRelations` 17824ms → 63ms（同种子同清单），真实入口 246ms / 252ms | 同上（改动前后的分阶段耗时对照） |
 | 分类结果不变 | 通过：114 行 CSV，`status` 4 已收录 / 110 未收录，`localItemKey` 4 条，逐行零差异 | 同上（比对脚本输出） |
-| 修复前的失败现场 | 已定位：`build/persistRelations +17824ms`，`init`/`buildIndex`/`render` 其余阶段都是毫秒级 | `docs/assets/verification/perf-full-graph.txt`（修复前段） |
+| 修复前的失败现场 | 已定位：`build/persistRelations +17824ms`，`init`/`buildIndex`/`render` 其余阶段都是毫秒级 | — |
 | 单测 + 语法 | 通过：170/170；新增 `tests/identity-match.test.mjs` 4 条（等价性、读字段次数不随规模增长、缓存、模糊命中不漏） | `npm test` |
 
 取证方法留档：临时给 `init`/`build`/`render` 各阶段打 `Date.now()` 差分，经 `ZoteroGraphRelations._audit` 落到 `ProfD/zotero-graph-relations.log`（`Zotero.debug` 在真机拿不到，输出窗口要人肉复制）。打点在 0.3.1 提交前已全部撤除，仓库里不留 `mark()`/`dumpPerf()`/`perfSmoke`。
@@ -272,7 +272,7 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 
 - `tests/fixtures/force-60-t277.json`：保留 60 节点 / 0..277 轮 / marks `[0,1,10,50,120,277]` 的逐节点 `x/y/vx/vy`，按 d3-force 引擎**重录**（`engine: "d3-force@3.0.1"`，`note` 写明理由）。理由：力模型（长程 1/r）、积分顺序（d3 tick 内含 collide）、alpha 衰减（0.9772）与碰撞项全部变化，旧坐标不可能逐位相同。用例数不删，仍做 4 位小数逐位回归。
 - `bench/results/overview.json`：覆盖为 0.5.0 值（300 力导向 2701.7ms/280 轮 → 1174.3ms/172 轮；500 11774.7ms → 2356.7ms/170 轮，两档都不再触发 3s 预算截停）。旧值保留在 git 历史（`git show HEAD~1:bench/results/overview.json` 或提交记录）。同一轮里 build/radial/timeline 中位数比 0.4.0 高约 50–100%（143→213ms、5.2→8.4ms），这些模块本次未改，属于机器负载与浏览器版本（Edg/158 → Edg/159）差异。
-- 新增 `bench/results/d3.json`、`bench/shots/d3-{60,150,300,500}-{light,dark}.png`、`d3-300.svg`、`d3-500.svg`、`bench/results/drag-{60,150,300,500}.json` 与 `bench/shots/drag-{n}-{hold,moving,released}.png`。
+- 新增 `bench/results/d3.json`、`bench/results/drag-{60,150,300,500}.json` 等测量结果；基准截图与导出 SVG 为本地重生成产物，不入库。
 
 ### 10.4 性能对比（同一 bench 装置：`after.json` 改造后基线 vs `d3.json` 迁移后）
 
@@ -299,15 +299,15 @@ ZoteroGraphForce.step(sim, iterations)   // 纯算术，无 DOM、无 Zotero
 | 300 | 0 | 198ms | 8.25 / 3.60 | 58.5 | 1.04 | ✓ | ✓ |
 | 500 | 0 | 367ms | 13.24 / 4.49 | 50.5 | 0.99 | ✓ | ✓ |
 
-判据：按住静止 0.5s 残余位移接近 0（四档末帧 0、`timerNull=true`、`stopped=true`）；松手到静默 <600ms；邻居单帧屏幕位移 ≤12px；拖拽 fps ≥45；alpha 稳态在 `[0.95×0.06, 0.06]`；三态截图为 `bench/shots/drag-{60,150,300,500}-{hold,moving,released}.png`。
+判据：按住静止 0.5s 残余位移接近 0（四档末帧 0、`timerNull=true`、`stopped=true`）；松手到静默 <600ms；邻居单帧屏幕位移 ≤12px；拖拽 fps ≥45；alpha 稳态在 `[0.95×0.06, 0.06]`。
 
 ### 10.6 真机验证（验收第 6 条）
 
-Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5924…`）→ 完全退出并 `-purgecaches` 重启 → 检查 `modules=11, missing=[], force.ENGINE=d3-force@3.0.1` → 全库总览 154 节点/52 边 → 切力导向 168 轮/alpha 0.0208/quiet 5/`timer=false`/无横幅 → 真鼠标拖拽节点（`pinned=true`、`fx=1261.67`、`alpha=0.0134`、`timer=false`）→ 时间轴/放射状 → 切回力导向 167 轮/alpha 0.0212，连通节点从当前坐标续算（1 轮位移 1.8–2.9 模型 px；总览孤立节点按既有 `isolatedRing` 规则钉回环带）→ 重新布局日志 `converged in 960ms, frames=56, iterations=168, nodes=154, algorithm=d3-force` → 导出 CSV 154 行×12 列、SVG 58,172 bytes 且浏览器可开 → 面板/控制台无本插件报错（启动时 `getSelectedCollection()` 被 Zotero 10 移除的提示已改为 `getSelectedCollections()`，重启后不再出现）。完整逐项数字与截图见 `docs/assets/verification/d3-force-session.txt` 及 `d3-force-real-library-*.png`。
+Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5924…`）→ 完全退出并 `-purgecaches` 重启 → 检查 `modules=11, missing=[], force.ENGINE=d3-force@3.0.1` → 全库总览 154 节点/52 边 → 切力导向 168 轮/alpha 0.0208/quiet 5/`timer=false`/无横幅 → 真鼠标拖拽节点（`pinned=true`、`fx=1261.67`、`alpha=0.0134`、`timer=false`）→ 时间轴/放射状 → 切回力导向 167 轮/alpha 0.0212，连通节点从当前坐标续算（1 轮位移 1.8–2.9 模型 px；总览孤立节点按既有 `isolatedRing` 规则钉回环带）→ 重新布局日志 `converged in 960ms, frames=56, iterations=168, nodes=154, algorithm=d3-force` → 导出 CSV 154 行×12 列、SVG 58,172 bytes 且浏览器可开 → 面板/控制台无本插件报错（启动时 `getSelectedCollection()` 被 Zotero 10 移除的提示已改为 `getSelectedCollections()`，重启后不再出现）。完整逐项数字与截图见  及 `d3-force-real-library-*.png`。
 
 ### 10.7 视觉对比
 
-四档数据集浅/深截图并排：`bench/shots/pre-{n}-{light,dark}.png`（迁移前，旧工作树 `build/oldwork` 同一 harness 出图）与 `bench/shots/d3-{n}-{light,dark}.png`（迁移后）。节点半径/颜色/标签/边样式/歧义虚线/选中态由绘制层决定、本次未改；300 档分簇可辨、无重叠糊团、无节点消失（碰撞后 0 对重叠）；500 档迁移前塌成右下角扇形、大量重叠，迁移后为均匀圆团（既修了旧 500 档问题，也保留数字说明）。导出件 `bench/results/d3-{300,500}.svg` 与屏幕一致。
+四档数据集浅/深截图并排对比（迁移前 / 迁移后，同一 harness 出图）。节点半径/颜色/标签/边样式/歧义虚线/选中态由绘制层决定、本次未改；300 档分簇可辨、无重叠糊团、无节点消失（碰撞后 0 对重叠）；500 档迁移前塌成右下角扇形、大量重叠，迁移后为均匀圆团（既修了旧 500 档问题，也保留数字说明）。导出件 `bench/results/d3-{300,500}.svg` 与屏幕一致。
 
 ### 10.8 否决的替代方案与遗留风险
 
@@ -337,8 +337,7 @@ Zotero 10.0.8 / Windows 11 / 真实库 4202 篇：部署新 xpi（SHA-256 `45ee5
 - **确定性**：仍是闭式算术，无随机无迭代；新增的标注错行与字宽估算（`textWidth`）也是纯函数，
   `tests/layout-modes.test.mjs` 的「同输入两次坐标逐点一致（1e-9）」继续通过。
 - **真实库**（Zotero 10.0.8，总览 154 节点/52 边）：切时间轴一次算完、不进 rAF，缩放 86%，
-  年份刻度 1998–2026 可见、12 条关键标注、缺年份进附录面板；证据 `docs/assets/verification/timeline-session.txt` 与
-  `timeline-real-library-*.png`。
+  年份刻度 1998–2026 可见、12 条关键标注、缺年份进附录面板；逐项数字见 `docs/specs/layout-modes.md` 验收表。
 
 ## 12. 总览匹配缓存与 relations 读盘短路（2026-12-17）
 

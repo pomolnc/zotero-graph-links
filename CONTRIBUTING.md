@@ -5,11 +5,11 @@
 ## 1. 本地跑通
 
 ```bash
-git clone https://cnb.cool/pomolnc/zotero-item-graph.git
-cd zotero-graph
-npm test            # 期望 12/12
-npm run build       # build/zotero-graph-0.1.0.xpi
-sh scripts/deploy.sh    # 部署到本机 profile（先改脚本里的 PROFILE 路径）
+git clone https://github.com/pomolnc/zotero-graph-links.git
+cd zotero-graph-links
+npm test            # 期望 458/458
+npm run build       # build/zotero-graph-0.6.0.xpi
+sh scripts/deploy.sh    # 部署到本机 profile（自动探测 profiles.ini，可用 ZOTERO_PROFILE 覆盖）
 ```
 
 需要 Zotero 10.0.x、Node 18+、Python 3.9+。无第三方 npm 依赖，**不需要 `npm install`**。首次上手细节见 [`docs/onboarding.md`](docs/onboarding.md)。
@@ -80,16 +80,18 @@ chore(build): 打包列表加入 locale
 
 ## 7. 发布
 
-1. 三处版本号同步：`manifest.json`、`package.json`、`update.json`。
-2. `npm test && npm run build`。
+1. 三处版本号同步：`manifest.json`、`package.json`、`update.json`（新版本加到 `update.json` 的 `updates` 首位，`update_link` 为 `https://github.com/pomolnc/zotero-graph-links/releases/download/v<version>/zotero-graph-<version>.xpi`）。
+2. 本地 `npm test && npm run build`。
 3. 按 `docs/specs/acceptance-checklist.md` 在真机过一遍。
-4. 打 tag：`git tag v0.1.0 && git push origin v0.1.0`。
-5. 发布前替换 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link`（当前是占位 URL）。
+4. 打 tag 并推送：`git tag v0.6.0 && git push origin v0.6.0`。`.github/workflows/release.yml` 会自动校验版本号与 `update.json` 一致、跑测试、打包 xpi，并创建 GitHub Release 上传 `zotero-graph-<version>.xpi` 与 `update.json`，不需要手动上传。
+5. 核对 `manifest.json` 的 `homepage_url` / `update_url` 与 `update.json` 的 `update_link` 指向本次 Release 的 tag（当前均指向 GitHub 仓库）。
 6. `CHANGELOG.md` 补一条。
+
+> 推送 tag 后到仓库 Actions 页看 Release 工作流是否成功；若仓库的 Workflow permissions 被设为只读，需要在 Settings → Actions → General 允许 workflow 声明 `contents: write`。`npm run build` 与 `npm test` 也会在 PR 和 `main` 的 CI（`.github/workflows/ci.yml`）里跑。
 
 ## 8. 不要提交的内容
 
 - `build/`（含 `.xpi`）与任何构建产物；
 - 本机 profile 路径、个人 token、代理地址等环境相关配置（`scripts/deploy.sh` 里的 `PROFILE` 是占位示例）；
 - `zotero-graph-relations.json` / `zotero-graph-cache.json` 等运行时数据；
-- 未脱敏的真实文献库截图（当前 `docs/assets/verification/` 里的截图仅含示例条目）。
+- 未脱敏的真实文献库截图；README 截图用 `node scripts/readme-shots.mjs` 以公开示例数据重新生成。
