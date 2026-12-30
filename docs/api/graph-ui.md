@@ -30,8 +30,8 @@
 | `updateEdgeToggleUi()` | 同步 `#showEdgesToggle` 的 `checked`（时间轴/无边不勾）、`disabled`（无图/时间轴/0 边）与 `title`（`zg-show-edges-title` 报边数与阈值；时间轴用 `zg-show-edges-timeline`） |
 | `setEdgesVisible(visible)` | 手动显隐全部连线：写 `state.edgesManual/edgesVisible` → 总览走 `updateFocusEdges()`（隐藏态焦点邻边）、种子走 `paintEdges()`；`edgeLod` 开启时同步 `paintPreviewEdges()`；更新勾选框并在状态栏回显条数；**不调用 `render()`、不重排、不动视图/选中、不打断力循环** |
 | `updateCoverage(result)` | 写覆盖标题行 `#overviewCoverage`；截断 / 身份冲突 / 无骨架写进常驻警示行 `#overviewWarn`（`#overviewWarnText` 用短句 ` · ` 连接，行尾 `#overviewWarnMore` 展开统计详情；无警示时整行 `hidden`），完整句子留在统计详情 `#overviewDetailLines`，不再弹 toast |
-| `showToast(text, { key, kind, timeoutMs })` | 往窗口右下角 `#toastHost` 弹临时通知（`div.zg-toast` 内含 `.zg-toast-text` 与 `.zg-toast-close`）。带 `key` 时按 `[data-toast-key="key"]` 原地更新并重新计时；默认 `ZoteroGraphToastMs = 6000` 自动消失；不占工具栏；目前只用于 `force-budget` |
-| `dismissToast(key, toast)` / `clearToasts(prefix)` | 关掉一条（可传 toast 元素）并清定时器；`clearToasts` 按 `data-toast-key` 前缀清（传前缀只清该类，不传清全部） |
+| `showToast(text, { key, kind, timeoutMs })` | 往窗口右下角 `#toastHost` 弹临时通知（薄委托 `ZoteroGraphToast.show(document, state, text, options, closeLabel)`，详见 [graph-toast.md](graph-toast.md)）。带 `key` 时按 `[data-toast-key="key"]` 原地更新并重新计时；默认 `ZoteroGraphToast.DEFAULT_TIMEOUT_MS = 6000` 自动消失；不占工具栏；目前只用于 `force-budget` |
+| `dismissToast(key, toast)` / `clearToasts(prefix)` | 转发 `ZoteroGraphToast.dismiss/clear`：关掉一条（可传 toast 元素）并清定时器；`clearToasts` 按 `data-toast-key` 前缀清（传前缀只清该类，不传清全部） |
 | `overviewEmptyKind(graph)` | 纯判断：有节点→`null`；`graph === state.rawGraph` 且 `coverage.fetched === 0 && coverage.hiddenUnfetched > 0`→`'unfetched'`；其余空图（筛选筛空等）→`'filtered'` |
 | `drawOverviewEmpty(graph)` | 空画布提示：在 svg 根追加 `<g class="zg-overview-empty">`（不随 viewport 缩放平移）；`unfetched` 写「范围 N 篇都没有引用记录 + 下一步提示」，`filtered` 写筛选为空。`render` 在 `isOverview` 时调用 |
 | `drawPlaceholder()` | 空态提示 |
@@ -59,7 +59,7 @@
 | `makeLayout(graph, radii)` | 薄包装：确定性模式交给 `ZoteroGraphLayoutModes.create`；力导向交给 `ZoteroGraphForce.create({ nodes, edges, params: state.force, radii, algorithm: 'auto', positions })`（`state.layoutResume` 用于切回力导向续算，坐标先经 `ZoteroGraphForce.centerPositions` 平移到力场中心；总览分支传 `config: OVERVIEW_DEFAULTS` 并把模型框设成正方形 `width = height = worldSize(N).width`；≥`LARGE_MIN_NODES` 的种子图传 `config: LARGE_DEFAULTS`）；`create` 抛错时 `render` 捕获并把技术细节写 `Zotero.debug`，界面横幅写「布局没能加载，请关掉窗口重新打开；仍不行请重装插件」、清空画布 |
 | `iterationsPerFrame(layout)` | 每帧迭代数：≤90 → 2、≤220 → 3、≤380 → 4、否则 5 |
 | `paintLayout(moved)` | 只检查 `layout` 是否存在（**不看 `painter`**，时间轴无 edge 层但节点 `transform` 仍要写）；节点位移 ≥0.05px 才写 `transform`；`paintEdges()` 自身在 `painter` 为空时直接返回；`state.edgeLod` 开启且 `moved !== false` 时再调 `paintPreviewEdges()` 刷新预览边 |
-| `paintTimelineChart(layout)` | 按 `layout.timeline` 建 `g.zg-tl-chart`：每年竖向网格线（仅 `labeled` 刻度）、刻度线（`major` 加长）、年份文字 `y = axisY + 17`、轴线（盖住网格底端）、纵轴说明 `text.zg-tl-axis-note`（坐标 `timeline.caption`，文案 `zg-timeline-axis-note`：同一年从下往上堆，每点 1 篇，堆得越高该年文献越多）、未知年份面板 `rect.zg-tl-unknown-panel`（rx 8）与标题（`textf('zg-timeline-unknown-count', {count})`，回退 `zg-timeline-unknown` + 数量）。`chart` 用 `insertBefore(viewport.firstChild)` 插在点层之下（网格/轴线不盖住点）；再建 `g.zg-tl-callouts` 追加到 `viewport` 末尾（标注与引线在点之上），每条 `g.zg-tl-callout` 含 `line.zg-tl-leader` + `text.zg-tl-label`（`text-anchor: middle`，坐标取 callout），并把 `id → group` 写入 `state.timelineCallouts` |
+| `paintTimelineChart(layout)` | 薄委托 `ZoteroGraphTimelinePaint.paint(document, viewport, layout.timeline, { text, textf })`（详见 [graph-timeline-paint.md](graph-timeline-paint.md)）：建 `g.zg-tl-chart`（每年网格线、刻度线、年份文字、轴线、纵轴说明、未知年份面板，插在点层之下）与 `g.zg-tl-callouts`（引线层 + 标签层，追加在末尾），并把返回的 `id → g.zg-tl-callout` 写入 `state.timelineCallouts` |
 | `paintEdges()` / `edgePath(edges)` | 生成 `M x1 y1 L x2 y2 …`，按 `state.edgesVisible` 写边层：种子图显示时写 `sim/seed` 全量边、隐藏时清空基础层（保留选中 `highlight` 路径）；总览显示时写 `sim/cite/co` 全量边、隐藏时只写 `painter.focus` 的焦点邻边；`edgePath` 对空/缺省边集返回 `''` |
 | `setEdgeLod(on)` / `paintPreviewEdges()` | 切换 `#graph.zg-edge-lod` 并记 `state.edgeLod`；**开启时按节点当前坐标重算**抽样预览边 `d`（`painter.previewEdges` 只在 `render` 存抽样表，不烘焙初值坐标）；布局推进且 LOD 开启时也刷新预览边；`state.edgesVisible === false` 时预览层写 `''`，隐藏态手势不会冒出预览边 |
 | `nodeRadius(node)` | 恒返回统一半径 `ZoteroGraphNodeRadius`（取自 `ZoteroGraphStyle.NODE_RADIUS = 10`；碰撞/命中/CSV/详情都按它） |
@@ -67,7 +67,7 @@
 | `seedSimilarityMap(graph)` | 纯方法：从边算 `{ seedID, seedIDSet, simToSeed }`（多种子取任一最大 `sim`；非种子边不进表） |
 | `nodeTooltip(node, sim, { isOverview, chartMode })` | 纯方法：节点 `<title>` 文案（总览报连线数/抓取状态，文献图谱报关联度，时间轴追加年份与关键节点） |
 | `makeNodeCircle(radius, style, opacity, level, dashArray)` | 建节点圆点：`<circle r fill stroke>`，`opacity < 1` 才写 `opacity` 属性，`ambiguous` 加 `stroke-dasharray` |
-| `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值 |
+| `nodeStyle(level)` / `nodeLabel(node)` / `themeVar(name, fallback)` | 颜色/标签/主题取值；`nodeLabel`（连同 `shortLabel` / `labelBudget` / `pickLabeledNodes`）为 `ZoteroGraphLabels` 的薄委托（详见 [graph-labels.md](graph-labels.md)） |
 | `applyLegend(layout)` | 按布局显隐图例：孤立项仅「存在 `isolated` 节点且（总览或放射状）」时显示；种子项在总览或时间轴下隐藏；`.zg-legend-timeline` 仅时间轴显示（`render` 每次都会调用） |
 | `refreshEdgeStyles()` | 按缩放系数重算三层 path 的线宽与透明度（不再逐条边写属性） |
 
@@ -77,8 +77,8 @@
 |---|---|
 | `bindGraphEvents()` | 只注册 `mousedown` / `mousemove` / `mouseup` / `wheel` / `keydown` 五个监听，逻辑分派到 `beginCanvasDrag(evt)`（左键起手；时间轴不命中节点 → 整图平移）、`onCanvasPointerMove(evt)`（拖过 3px 才切边 LOD）、`onCanvasPointerUp()`（拖过的节点 `releaseNodePin` + `finishNodeDrag` + `reheat(0.25)`，未拖动按单击选中；`suppressClick` 压掉后续 click）、`onCanvasWheel(evt)`（缩放 + 160ms 手势节流）、`onGraphKeyDown(evt)`（缩放/适应/重排/`N`/`P` 循环选中/方向键平移；时间轴下跳过 `Shift`+方向键；`Tab` 不拦截，焦点在 `input/select/textarea/button/a/summary` 或可编辑元素上时全部让给控件） |
 | `cycleSelectedNode(dir)` | 按 `layout.nodes` 顺序选中下一个（`dir=1`）/ 上一个（`dir=-1`）节点，并把视图居中到它；无节点返回 `false` |
-| `selectNode(id)` | 选中 + 高亮到种子的最短路径 + 更新详情；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
-| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 空态；`showDetail` 编排标题+元信息，并依次挂 `buildDetailBadges(node, overview, degree)`（收录/有记录/孤立徽标）、`buildDetailStats(node, overview, degree, sim)`（被引/连线数或关联度）、`buildDetailMore(node, overview, degree)`（默认折叠的 `<details>`「更多信息」，开合状态记在 `state.detailMoreOpen`；只写连线构成/记录来源/匹配依据，节点半径与透明度不上界面） |
+| `selectNode(id)` | 选中 + 更新详情；拆成 `markSelectionPath(graph, id)`（总览高亮焦点邻边 / 种子高亮到种子的最短路径 / 清空旧高亮，返回命中的边集或路径）→ `syncSelectionPathToLayout()`（把高亮边同步到布局边、让 `painter` 画高亮、`refreshEdgeStyles()`）；时间轴下（无 path）改为同步 `state.timelineCallouts` 中同 id 的 `g.zg-tl-callout` 加/去 `.selected` |
+| `showDetail(node, graph)` / `showEmptyDetail(msg)` / `similarityToSeed(node, graph)` | 详情栏 / 空态；`showDetail` 算 `similarityToSeed` 后委托 `ZoteroGraphDetail.populate(document, #detail, node, { overview, degree, sim, moreOpen: state.detailMoreOpen, text, textf, onMoreToggle })`（徽标/关键数字/折叠的「更多信息」DOM 全在 [graph-detail.md](graph-detail.md) 的模块里，`buildDetailBadges/buildDetailStats/buildDetailMore` 已移出 `graph.js`）；`showEmptyDetail` 委托 `ZoteroGraphDetail.empty` |
 | `updateActionButtons(node)` | 按选中节点与是否有图设置打开/导入/导出的禁用态与文案 |
 | `webUrlOf(node)` | 节点可打开的网页地址：优先 `node.url`，缺省按 `paperId` 拼 Semantic Scholar 论文页 |
 | `nodeAtSvgPoint(p)` / `moveNode(node, x, y)` | 命中测试（`(p.x - view.x)/view.k` 换算模型坐标，半径取 `node.r || nodeRadius(node)` + 4/k）与拖拽中的节点位移（写 `fx/fy` + `pinned` 临时固定）；`moveNode` 先把 `layout.config` 并到 `ZoteroGraphForce.DEFAULTS` 上再读 `marginX/marginY`（放射状布局的 config 只有 `alphaMin/quietRounds`，直接读会得到 `undefined` 把坐标算成 `NaN`）；`moveNode` 末尾调 `wakeNodeDrag()`；**时间轴下 `moveNode` 直接返回**（位置是年份编码，不允许手拖） |
@@ -107,11 +107,11 @@
 | `filterThresholdMeta(overview)` | 阈值滑块标签：总览用 `zg-filter-edge-strength`（连线强度）及提示，种子视图用 `zg-filter-similarity`（关联度）及提示；`applyScopeUi()` 写 `#minSimName` 与 `#minSimLabel.title` |
 | `filteredGraph()` / `filterGraph(source, opts)` / `applyFilters()` / `clearFilters()` | `filteredGraph()` 读控件值后调纯方法 `filterGraph(source, {status,text,minSim,from,to,overview,coverage})`（不碰 DOM，可单测；种子节点无条件保留、年份未知不参与年份筛选、`minSim` **只过滤边**）；筛选结果只写状态栏 |
 | `hasActiveFilters()` / `updateFilterControls()` | 判断是否有生效条件，控制「清除」按钮禁用态 |
-| `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表 |
-| `exportSVG()` | 导出当前画布，颜色取自 `themeVar`，导出件与屏幕一致 |
-| `exportSvgString()` | 克隆 DOM + 内联 `exportStyleSheet()` + 补背景，返回完整 SVG 文本；bench 也走这条 |
-| `exportStyleSheet()` | 导出件内联样式：节点/边/选中（`opacity:1` 覆盖节点关联度透明）/孤立/总览边类；**仅当 `state.layout.mode === 'timeline'`** 时追加 `.zg-tl-*`（轴、网格、刻度、未知区面板与标题、`.zg-tl-mark` 的描边/疑似虚线/关键加粗/选中、`.zg-tl-label` 纸底描边、`.zg-tl-leader` 与标注选中态） |
-| `saveExport(name, text)` | 落盘到 `<Zotero 数据目录>/export/`，重名加 `-2/-3`，成功后状态栏回显完整路径 |
+| `exportCSV()` | 节点表（含 `radius`、`similarity`）+ 边表；委托 `ZoteroGraphExport.csv(graph, { overview, similarity, radius })`（详见 [graph-export.md](graph-export.md)），`radius` 取 `(laid && laid.r) \|\| nodeRadius(node)` |
+| `exportSVG()` | 导出当前画布，颜色取自 `readThemeVars()`（经 `themeVar` 读 `--zg-fg / --zg-bg / --zg-focus / --zg-edge-cite / --zg-edge-co / --zg-fg-muted / --zg-surface / --zg-border`），导出件与屏幕一致 |
+| `exportSvgString()` | 克隆 DOM + 内联 `exportStyleSheet()` + 补背景，返回完整 SVG 文本（委托 `ZoteroGraphExport.svgString`）；bench 也走这条 |
+| `exportStyleSheet()` | 转发 `ZoteroGraphExport.styleSheet(readThemeVars(), { timeline, k })`：节点/边/选中/孤立/总览边类；**仅当 `state.layout.mode === 'timeline'`** 时追加 `.zg-tl-*` |
+| `saveExport(name, text)` | 转发 `ZoteroGraphExport.save(Zotero, name, text, { onSaved, onError })`：落盘到 `<Zotero 数据目录>/export/`，重名加 `-2/-3`，成功后状态栏回显完整路径，失败写「导出失败：…」 |
 
 导出**不弹保存对话框**：`<a download>` 在 Zotero 的 chrome 窗口里被吞（点击不报错也不产生文件），`nsIFilePicker` 在部分桌面会话里 `show()` 永远不 resolve（Zotero 自带的「导出文献库」同样弹不出）。直接写盘是唯一两条环境都成立的路。详见 [troubleshooting](../troubleshooting.md)。
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { loadGraphUiModules } from './helpers/graph-modules.mjs';
 
 function loadModule(relativePath) {
   const file = fileURLToPath(new URL(relativePath, import.meta.url));
@@ -212,6 +213,7 @@ test('graph can be built from locally saved relations when network has nothing',
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
+  loadGraphUiModules(context);
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   const UI = context.ZoteroGraphUI;
   const item = { id: 42, libraryID: 1, key: 'KEY1', getField: () => 'Seed Paper' };

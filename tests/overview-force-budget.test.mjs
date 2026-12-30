@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { loadGraphUiModules } from './helpers/graph-modules.mjs';
 
 const bundleFile = fileURLToPath(new URL('../modules/d3-force.bundle.js', import.meta.url));
 const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
@@ -119,9 +120,11 @@ function makeHarness(initialNow) {
     Zotero: { debug() {}, Prefs: { get() { return undefined; } } }
   };
   vm.createContext(context);
-  for (const file of [bundleFile, forceFile, styleFile, uiFile]) {
+  for (const file of [bundleFile, forceFile, styleFile]) {
     vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   }
+  loadGraphUiModules(context);
+  vm.runInContext(fs.readFileSync(uiFile, 'utf8'), context, { filename: uiFile });
   // 力引擎桩：永不收敛，只累计迭代数，由测试控制时间与预算
   let tickCount = 0;
   context.ZoteroGraphForce.tick = (layout) => {

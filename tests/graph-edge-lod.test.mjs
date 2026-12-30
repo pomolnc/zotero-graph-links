@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { loadGraphUiModules } from './helpers/graph-modules.mjs';
 
 const bundleFile = fileURLToPath(new URL('../modules/d3-force.bundle.js', import.meta.url));
 const forceFile = fileURLToPath(new URL('../modules/force-layout.js', import.meta.url));
@@ -44,6 +45,7 @@ function load() {
   vm.runInContext(fs.readFileSync(bundleFile, 'utf8'), context, { filename: bundleFile });
   vm.runInContext(fs.readFileSync(forceFile, 'utf8'), context, { filename: forceFile });
   vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
+  loadGraphUiModules(context);
   vm.runInContext(fs.readFileSync(uiFile, 'utf8'), context, { filename: uiFile });
   return { UI: context.ZoteroGraphUI, Force: context.ZoteroGraphForce, toggles };
 }

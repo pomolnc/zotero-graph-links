@@ -7,40 +7,79 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 export function createElement(tag, ns) {
-  return {
+  const el = {
     tag,
     ns,
     attrs: {},
     children: [],
     textContent: '',
     listeners: {},
+    parentNode: null,
+    ownerDocument: null,
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     removeAttribute(k) { delete this.attrs[k]; },
-    appendChild(child) { this.children.push(child); return child; },
+    appendChild(child) {
+      this.children.push(child);
+      if (child && typeof child === 'object') child.parentNode = this;
+      return child;
+    },
+    removeChild(child) {
+      const i = this.children.indexOf(child);
+      if (i >= 0) this.children.splice(i, 1);
+      if (child && typeof child === 'object') child.parentNode = null;
+      return child;
+    },
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   };
+  Object.defineProperty(el, 'firstChild', {
+    get() { return this.children[0] || null; }
+  });
+  return el;
 }
 
 export function createDocument() {
-  return {
-    createElement: tag => createElement(tag, 'html'),
-    createElementNS: (ns, tag) => createElement(tag, ns)
+  const doc = {
+    createElement: null,
+    createElementNS: null
   };
+  const wrap = el => { el.ownerDocument = doc; return el; };
+  doc.createElement = tag => wrap(createElement(tag, 'html'));
+  doc.createElementNS = (ns, tag) => wrap(createElement(tag, ns));
+  return doc;
 }
 
-export function loadItemPane() {
-  // 真实运行环境里 bootstrap 先加载 graph-layout 再加载 item-pane，测试照抄这个顺序
+export function loadItemPane(opts = {}) {
+  // 真实运行环境里 bootstrap 先加载 graph-layout 再加载 item-pane，测试照抄这个顺序；
+  // 传 { force: true } 时连同 d3-force 与力导向适配层一起加载，用来验证交互式缩略图的动态布局路径。
   const layoutFile = fileURLToPath(new URL('../../modules/graph-layout.js', import.meta.url));
   const file = fileURLToPath(new URL('../../modules/item-pane.js', import.meta.url));
   const context = {
     console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    performance,
     // 只提供模块顶层会用到的能力；被调用时才会碰的 Zotero API 一律不存在，
     // 这样一旦有纯几何逻辑偷偷去读 Zotero，测试会立刻炸。
     Zotero: { debug() {} }
   };
   vm.createContext(context);
+  if (opts.globals) Object.assign(context, opts.globals);
+  if (opts.force) {
+    for (const rel of ['../../modules/d3-force.bundle.js', '../../modules/force-layout.js']) {
+      const modFile = fileURLToPath(new URL(rel, import.meta.url));
+      vm.runInContext(fs.readFileSync(modFile, 'utf8'), context, { filename: modFile });
+    }
+  }
   vm.runInContext(fs.readFileSync(layoutFile, 'utf8'), context, { filename: layoutFile });
+  // item-pane 的缩略图谱视图委托给 mini-graph 模块；真实环境里 bootstrap 也是这个顺序
+  const miniFile = fileURLToPath(new URL('../../modules/mini-graph.js', import.meta.url));
+  vm.runInContext(fs.readFileSync(miniFile, 'utf8'), context, { filename: miniFile });
+  // 面板 CSS 常量（ensureStyle 从它取样式字符串）
+  const styleFile = fileURLToPath(new URL('../../modules/pane-style.js', import.meta.url));
+  vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   return context.ZoteroGraphItemPane;
 }
@@ -97,4 +136,11 @@ export function renderMini(Pane, doc, fixture, onOpen = () => {}) {
   }));
   return Pane.buildMiniGraphSvg(doc, { nodes: rounded, edges: fixture.edges },
     fixture.levels, fixture.width, fixture.height, onOpen);
+}
+
+/** 直接拿到交互式缩略图的控制器（不经过节流/异步），供点击、拖拽、缩放、详情测试用 */
+export function miniView(Pane, doc, fixture, opts = {}) {
+  return Pane.buildMiniGraphView(doc,
+    { nodes: fixture.nodes.map(n => ({ ...n })), edges: fixture.edges.map(e => ({ ...e })) },
+    fixture.levels, fixture.width, fixture.height, opts);
 }

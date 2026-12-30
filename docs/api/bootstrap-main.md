@@ -8,7 +8,7 @@ Zotero 生命周期入口，无导出对象，只有约定的全局函数。
 |---|---|---|
 | `install(data, reason)` | 安装 | 空实现（无需迁移） |
 | `startup({id, version, rootURI}, reason)` | 启用 | 注册设置面板 → `registerChrome` → 预加载 `modules/*` → 加载 `main.js` → `ZoteroGraph.init` → `addToAllWindows` → `registerItemPanes` |
-| `shutdown(data, reason)` | 禁用/卸载 | `ZoteroGraph.shutdownSync()`（退订同步观察者）→ `unregisterItemPanes` → `removeFromAllWindows` → 关闭所有 `zotero-graph-window` → `chromeHandle.destruct()` |
+| `shutdown(data, reason)` | 禁用/卸载 | `ZoteroGraph.shutdownSync()`（退订同步观察者）→ `ZoteroGraph.shutdownAutoFetch()`（退订自动抓取观察者）→ `unregisterItemPanes` → `removeFromAllWindows` → 关闭所有 `zotero-graph-window` → `chromeHandle.destruct()` |
 | `uninstall(data, reason)` | 卸载 | 删除 `extensions.zotero-graph.` 偏好分支 |
 | `onMainWindowLoad({window})` | 新主窗 | `ZoteroGraph.addToWindow(window)` |
 | `onMainWindowUnload({window})` | 主窗关闭 | `ZoteroGraph.removeFromWindow(window)` |
@@ -37,6 +37,7 @@ Zotero 生命周期入口，无导出对象，只有约定的全局函数。
 | `unregisterItemPanes()` | 逐个 `unregisterSection`，清 `_paneKeys` |
 | `openGraph(window, {items, autoBuild})` | 优先 `openDialog('chrome://zotero-graph/content/graph.xhtml', ..., args)`；chrome 失败回退文件 URL；`args` 含 `itemIDs`、`autoBuild`、`scriptRoot=rootURI` |
 | `initSync()` / `shutdownSync()` | `init` 末尾调用 `ZoteroGraphSync.init({autoStart:true})`（默认关闭，只读偏好并在开启时启动）；`shutdown` 时退订观察者与定时器 |
+| `initAutoFetch()` / `shutdownAutoFetch()` | `init` 末尾调用 `ZoteroGraphAutoFetch.init()` 注册 `item` 观察者（开关 `autoFetchOnNewItem` 实时读取，默认关闭）；`shutdown` 时注销观察者并清定时器/队列 |
 
 两个入口的差异（必须保留）：
 

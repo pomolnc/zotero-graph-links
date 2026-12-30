@@ -130,6 +130,11 @@ offline/fetch_demo_openalex.py --doi ... → graph-data.json → demo.html（内
 | `force-layout.js` | `d3-force.bundle.js`（全局 `ZoteroGraphD3Force`；缺失时抛错并显示横幅）；其余零 DOM 零 Zotero | `graph.js`、`bench/` |
 | `d3-force.bundle.js` | 无（vendored d3-force@3.0.1 + quadtree/dispatch/timer，ISC，`npm run vendor:d3` 重建） | `force-layout.js` |
 | `layout-modes.js` | 无（纯函数，零 DOM 零 Zotero） | `graph.js`、`tests/`、`bench/` |
+| `graph-labels.js` | 无（纯函数，零 DOM 零 Zotero） | `graph.js`（薄委托）、`tests/` |
+| `graph-detail.js` | 无（DOM 由调用方传入，文案/折叠态由调用方注入） | `graph.js`（`showDetail/showEmptyDetail`）、`tests/` |
+| `graph-toast.js` | 无（DOM 由调用方传入，定时器挂 `state.toastTimers`） | `graph.js`（`showToast/dismissToast/clearToasts`）、`tests/` |
+| `graph-export.js` | 无（纯拼装 + 可注入的 DOM/`Zotero` 单例） | `graph.js`（`exportCSV/exportSVG/saveExport`）、`tests/` |
+| `graph-timeline-paint.js` | 无（几何来自 `layout.timeline`，DOM 由调用方传入） | `graph.js`（`paintTimelineChart`）、`tests/` |
 | `identity.js` | Zotero.Items API | `graph.js`、`item-pane.js`、`semantic-scholar.js` |
 | `relations.js` | `<ProfD>` 文件 IO | `graph.js`、`item-pane.js` |
 | `cache.js` | `<ProfD>` 文件 IO | `openalex`、`semantic-scholar`、`graph.js` |

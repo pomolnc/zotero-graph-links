@@ -66,6 +66,16 @@
     <description>默认 20：抽多少篇引用文献来算共被引。</description>
   </groupbox>
 
+  <groupbox id="zg-auto-fetch-group" aria-label="自动获取">
+    <label><html:h2>自动获取</html:h2></label>
+    <hbox align="center">
+      <html:input id="zg-auto-fetch" type="checkbox"
+                  preference="extensions.zotero-graph.autoFetchOnNewItem"/>
+      <html:label for="zg-auto-fetch" style="font-weight: 600;">新建条目时自动生成引用和被引用数据</html:label>
+    </hbox>
+    <description>默认关闭。开启后，在 Zotero 里新建一条普通文献条目（笔记、附件、批注除外）会自动向 OpenAlex 拉取它的引用与被引文献并保存到本地，打开条目面板或关系图谱时无需再手动点「获取引用数据」。每篇需要联网查询，通常几秒；短时间内连续新建超过 5 条（如批量导入）会整批跳过，避免连续请求数据源；刚建出来还没填标题的空条目会在补全标题保存后再抓取；已经保存过引用数据的条目不会重复抓取。</description>
+  </groupbox>
+
   <groupbox aria-label="缓存与记录">
     <label><html:h2>缓存与记录</html:h2></label>
     <hbox align="center">

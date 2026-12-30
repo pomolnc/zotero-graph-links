@@ -4,6 +4,81 @@
 
 ## [Unreleased] - 2026-12-16
 
+### 重构（2026-12-29）：TDD 拆分 graph.js 的标签/详情/通知/导出/时间轴绘制（行为不变）
+
+- **抽取标签纯规则**：新增 `modules/graph-labels.js`（`ZoteroGraphLabels`：`DEFAULT_MAX=28`、`SEED_SUFFIX=' [种子]'`、`shortLabel/nodeLabel/labelBudget/pickLabeledNodes`）；`graph.js` 同名方法改为薄委托，原调用点与单测入口不变。
+- **抽取详情栏 DOM**：新增 `modules/graph-detail.js`（`ZoteroGraphDetail`：`EMPTY_TITLE/EMPTY_HINT`、`levelBadge/empty/badges/stats/more/populate`）；原 `buildDetailBadges/buildDetailStats/buildDetailMore` 移入模块并由 `populate` 统一编排，文案由 `graph.js` 注入 `text/textf`，折叠态经 `opts.open/onMoreToggle` 回写 `state.detailMoreOpen`，模块不持有状态。
+- **抽取右下角通知**：新增 `modules/graph-toast.js`（`ZoteroGraphToast`：`DEFAULT_TIMEOUT_MS=6000`、`CLOSE_LABEL`、`show/dismiss/clear`，定时器挂 `state.toastTimers`）；`graph.js` 删掉 `ZoteroGraphToastMs`，`showToast/dismissToast/clearToasts` 转发。
+- **抽取导出**：新增 `modules/graph-export.js`（`ZoteroGraphExport`：`CSV_HEADER/OVERVIEW_HEADER/FONT_STACK/DEFAULT_THEME`、`csvRows/csvText/csv/styleSheet/svgString/save/download`）；`graph.js` 删掉全局 `download`，新增 `readThemeVars()` 经 `themeVar` 读 8 个 `--zg-*` 令牌传入；`exportCSV/exportStyleSheet/exportSvgString/saveExport` 转发，`saveExport` 接 `Zotero` 单例，`onSaved/onError` 写状态栏。
+- **抽取时间轴绘制**：新增 `modules/graph-timeline-paint.js`（`ZoteroGraphTimelinePaint`：`SVGNS`、`AXIS_NOTE_FALLBACK/UNKNOWN_FALLBACK`、`el/paint`）；`paintTimelineChart` 转发并把 `{chart, callouts}` 写回，引线层/标签层分层与中文兜底原样保留。
+- **`selectNode` 拆分**：拆出 `markSelectionPath(graph, id)`（总览邻边 / 种子最短路径 / 清高亮）与 `syncSelectionPathToLayout()`（布局边同步 + `painter` 画高亮 + `refreshEdgeStyles`），`selectNode` 只做编排。
+- **登记与加载**：`modules/core-registry.js` 的 `NAMES` 与 `WINDOW_REQUIRED` 增 5 项；`bootstrap.js` 在 `layout-modes.js` 之后依次加载 5 个模块并 publish；`bench/page.html`、`bench/edge-cases.html` 同步引入。
+- **测试**：先写失败测试再实现——新增 `tests/graph-labels.test.mjs`（5 条）、`tests/graph-detail.test.mjs`（7 条）、`tests/graph-toast.test.mjs`（8 条）、`tests/graph-export.test.mjs`（7 条）、`tests/graph-timeline-paint.test.mjs`（4 条）、`tests/helpers/graph-modules.mjs`（`loadGraphUiModules`），`tests/module-registry.test.mjs` 增「窗口辅助模块登记为必需项」1 条与 5 个哑项；旧图谱单测加载器统一改走 helper。`content/graph.js` 3862 → 3473 行（`graph-labels.js` 58、`graph-detail.js` 155、`graph-toast.js` 100、`graph-export.js` 213、`graph-timeline-paint.js` 128 行）；`npm test` **458/458**。
+- **文档**：新增 `docs/api/graph-labels.md`、`graph-detail.md`、`graph-toast.md`、`graph-export.md`、`graph-timeline-paint.md`；同步 `docs/api/graph-ui.md`、`docs/api/README.md`、`docs/architecture.md`、`docs/INDEX.md`、`AGENTS.md`。
+
+### 重构（2026-12-29）：TDD 拆分 item-pane 的大类与长函数（行为不变）
+
+- **抽取缩略图谱视图模块**：`modules/item-pane.js` 的 `buildMiniGraphView`（~560 行，SVG 构建 + 指针拖拽/平移/缩放/点选 + rAF 调度）原样移到新模块 `modules/mini-graph.js`（`ZoteroGraphMiniGraph.createView` 与 `degrees`）。只依赖 `ZoteroGraphLayout` 与可选的 `ZoteroGraphForce`，零 Zotero 单例；`item-pane.buildMiniGraphView` 退化为薄委托（模块缺失抛「图形视图没能加载」），`MIN_K/MAX_K/画布最小尺寸/力导向边距/拖拽阈值/点击抑制时长` 收进模块常量。顺带修掉原 `const L = ZoteroGraphLayout` 先于 `typeof` 检查、缺模块时报 ReferenceError 而非可读错误的隐患。
+- **抽取面板样式模块**：`ensureStyle` 内联的 ~170 行 `.zgp-*` CSS 原样移到 `modules/pane-style.js`（`ZoteroGraphPaneStyle.CSS_ID / css`）；`ensureStyle` 只留 `id` 幂等守卫与注入，样式模块缺失时不注入空 style（不占 id、可重试）。空白回归两条硬约束（`.zgp-root` `contain:inline-size`、`.zgp-detail-meta` 不用 `nowrap`）在模块注释与测试中钉死。
+- **徽标映射去重**：新增 `levelBadge(level)`（matched/ambiguous/其余 → 库内/疑似库内/未收录 + `needsCreate`）与 `relationBadge(relation)`（seed/citation/reference），`buildRowStatus` 与 `paintNodeDetail` 共用，删掉两处重复三元判断。
+- **截断底栏拆方法**：`paintReferences` 里的截断提示构建抽成 `buildTruncationFoot(doc, entry, counts)`（未截断返回 `null`，两种上限口径与缺省 totals 回落不变）。
+- **auto-fetch 长方法拆分**：`onNotify` 拆为 `_validIds / _resumePending / _isBurst / _enqueueNew`，`process` 拆为 `_getItem / _skipItem / _hasRelations / _canFetch / _refreshPanes`；分派顺序与返回值语义逐条保持不变。
+- **加载顺序**：`bootstrap.js` 在 `item-pane.js` 之前依次加载 `modules/mini-graph.js`、`modules/pane-style.js`；`tests/helpers/pane-harness.mjs` 同步。两者不登记 `ZoteroGraphCore.NAMES`（仅插件作用域条目面板使用，与 `d3-force.bundle.js` 同例）。
+- **测试**：按 TDD 先写失败测试再改代码——新增 `tests/mini-graph.test.mjs`（6 条）、`tests/pane-style.test.mjs`（3 条）、`tests/pane-badges.test.mjs`（4 条）；`tests/item-pane-truncation.test.mjs` 增 `buildTruncationFoot` 直测 1 条，`tests/auto-fetch.test.mjs` 增边界用例 3 条（12→15）。`item-pane.js` 2390 → 1676 行，`mini-graph.js` 609 行、`pane-style.js` 177 行。`npm test` **425/425**。
+- **文档**：新增 `docs/api/mini-graph.md`、`docs/api/pane-style.md`；同步 `docs/api/item-pane.md`、`docs/api/auto-fetch.md`、`docs/api/README.md`、`docs/INDEX.md`、`AGENTS.md`。
+
+### 功能（2026-12-29）：新增「新建条目时自动生成引用和被引用数据」开关（默认关闭）
+
+- **设置页**：`content/preferences.xhtml` 新增「自动获取」分组，复选框 `#zg-auto-fetch` 经 `preference="extensions.zotero-graph.autoFetchOnNewItem"` 绑定（由 Zotero 设置页自动读写并持久化，重启保持）；说明文字写明默认关闭、联网查询、批量导入跳过、空条目补全后抓取、已有记录不重抓。
+- **默认值**：`prefs.js` 注册 `autoFetchOnNewItem = false`；偏好缺失/读取异常时模块按关闭处理，不联网。
+- **自动抓取模块**：新增 `modules/auto-fetch.js`（`ZoteroGraphAutoFetch`）。`main.js` 启动时 `initAutoFetch()` 注册 `Zotero.Notifier` 的 `item` 观察者，关闭时 `shutdownAutoFetch()` 注销；bootstrap 加载该模块并 publish 到槽位，`core-registry` 的 `NAMES` 增加 `autoFetch`（可选模块，不进必选清单）。
+  - `add` 事件：延迟 1200ms 后顺序处理队列，逐条过滤（普通条目/未删除/非信息流/本地无记录/有 DOI 或标题），复用 `ZoteroGraphItemPane.fetchRelations(item)` 拉取并落盘，成功后通知图谱栏并刷新引用栏。
+  - 防刷数据源：同一批或 5 秒内新增超过 5 条视为批量导入，整批跳过并清空队列；关闭开关立即清队列与待补全表；失败只记日志不影响后续条目。
+  - 空条目：刚建出来还没填标题/DOI 的先记入待补全表（10 分钟有效），补全标题保存触发 `modify` 后再抓。
+- **测试**：新增 `tests/auto-fetch.test.mjs` 12 条；`tests/module-registry.test.mjs` 的模块表补 `autoFetch`；`npm test` **408/408**。文档：新增 `docs/api/auto-fetch.md`，同步 `docs/configuration.md`、`docs/api/README.md`、`docs/api/bootstrap-main.md`、`docs/specs/acceptance-checklist.md`、`AGENTS.md`、`docs/INDEX.md`。
+
+### 界面（2026-12-29）：去掉引用与被引底栏的数据源/更新时间/云端同步文案
+
+- **精简底栏**：不再渲染 `.zgp-foot-status`（「数据源 OpenAlex · 更新于 … · 已保存到本地」）与 `.zgp-foot-sync`（「云端同步：此条已上传 / 待上传」）；`syncFootnote()` 方法一并删除；底栏现在只在发生截断时出现 `.zgp-foot-trunc`（保留截断条数与「调大「每侧保存记录上限」 ↗」入口）。
+- **异常仍提示**：写盘失败（`entry.persisted === false`）改在工具条下方 `.zgp-stat` 提示行报「写入本地存储失败，重启后会丢失」；`refresh()` 的失败提示不变。
+- **测试**：`tests/item-pane-truncation.test.mjs` 更新为「未截断无底栏、无数据源/已保存/云端同步文案」「底栏只剩截断行」；`npm test` **396/396**。
+
+### 界面（2026-12-29）：引用与被引工具条精简 + 刷新按钮并入排序行
+
+- **去掉重复计数**：工具栏状态行不再写「引用 N 条 · 被引 M 条」（下方两个分组头已显示），`paintReferences` 每次重画清空提示行；状态元素保留为 `.zgp-stat` 提示行，默认 `hidden`，只在获取进度或写盘失败时经 `setStatus(ctx, text)` 显示。
+- **刷新按钮同行**：`mountReferences` 把排序条 `.zgp-sortbar` 与「获取引用数据 / 重新获取」按钮 `.zgp-refresh` 装进同一个 `.zgp-toolbar`，刷新按钮 `margin-left: auto` 靠右；排序条无记录时隐藏、刷新按钮仍可见。
+- **测试**：`tests/pane-sort.test.mjs` 更新工具条结构断言（排序条与刷新按钮同属 toolbar、刷新按钮在排序条之后、提示行隐藏且无计数）与 CSS 断言（`.zgp-toolbar .zgp-refresh` 靠右、`.zgp-stat[hidden]`）；`npm test` **396/396**。
+
+### 界面（2026-12-29）：条目面板「引用与被引」默认 10 条 + 加载更多、新增排序（时间 / 关联度 / 被引数）、去分割线、整体字号缩一号
+
+- **分页加载**（`PAGE_SIZE` `40 → 10`）：每个分组首屏只渲染前 10 项，底部按钮改为「加载更多（剩余 N 条）」，每点一次追加 10 项，按钮始终留在末尾，全部载完自动移除；展开态与同一面板「最多展开一项」的互斥在追加过程中保持不变。
+- **排序切换**：工具条下方新增排序条 `.zgp-sortbar`（「时间 / 关联度 / 被引数」三个药丸按钮，`aria-pressed` + `.is-active` 高亮），默认按时间排序；切换只重画列表 `body`，排序条不重建、焦点不丢，分组折叠状态保留。
+  - 时间：发表年份从新到旧，缺年份排最后，同年按被引数、原顺序；
+  - 关联度：与种子文献的关联度从高到低，口径与图谱窗口种子边一致（`ZoteroGraphSimilarity.seedSimilarity`：共享参考文献 ≥2 篇时在基线 0.45/0.35 上加分），数据取图谱栏同一份本地原始邻域缓存 `oa:raw:v2:<seedId>`，不联网；缓存缺失时退回方向基线（引用 0.45 / 被引 0.35）+ 被引数兜底；
+  - 被引数：被引次数从多到少，同数按年份、原顺序。
+- **样式**：移除列表项之间 `.zgp-item` 的 `border-top` 分割线；整块条目面板字号整体降一档（根 13→12px，次级文字/徽标/按钮/元信息/页脚 12→11px，空态/错误 12.5→11.5px，详情标题 13→12px，缩略图 SVG 内标签几何字号不变）。
+- **测试**：新增 `tests/pane-sort.test.mjs` 4 条（三种排序与非法键回落、分组排序 + 首屏 10 条/逐批加载更多、面板内切换排序按钮的互斥高亮与重排、样式约束）；`tests/pane-collapsible.test.mjs` 分页用例改为 10/批递增至 41 条；`npm test` **396/396**。
+
+### 界面（2026-12-29）：条目面板「引用与被引」改为可折叠列表项，同一面板最多展开一项
+
+- **可折叠 item**（`modules/item-pane.js#renderRow`）：旧的扁平行 `.zgp-row` 改为 `.zgp-item`。折叠态只显示折叠指示 + 文献名（`.zgp-item-head`，`role="button"`，`tabindex="0"`，`aria-expanded`，点击/Enter/空格切换）；展开区 `.zgp-item-body` 默认 `hidden`，包含方向 `→/←` + 作者/年份/期刊/被引数元信息、`互引` / 库内状态 / `重复候选 ×N` 徽标、未收录项的「创建条目」按钮，以及「打开条目/打开网页 ↗」按钮。
+- **互斥展开**（`setItemOpen` / `itemScope` / `collapseExpandedItem` / `toggleItem`）：展开状态挂在当前挂载的 `ctx` 上（无 `ctx` 时取列表根节点），展开第二项前先折叠此前已展开的项，跨「引用」「被引」两个分组全局最多一项展开；再次点击当前项可收起为 0 项展开；分页「显示其余 N 条」追加的新项共享同一归属，互斥继续成立；重新渲染列表时清空归属。展开项按面板隔离。
+- **保留原有交互**：打开动作从「整行点击」挪到展开区的显式按钮（库内条目显示「打开条目 ↗」，否则「打开网页 ↗」；创建成功并原地更新为库内时同步把文案改为「打开条目 ↗」）；「创建条目」按钮、重复候选徽标、截断底栏、分组折叠、分页加载、键盘操作全部保留。
+- **样式**：新 `.zgp-item*` 规则（圆角分组内分隔线、悬停底色、展开项标题加粗底色、展开区左内缩 27px 与标题对齐、底部动作行 tags 左 / 打开按钮右）；移除旧的 `.zgp-row` / `.zgp-main` / `.zgp-title` / `.zgp-open` 等规则；`.zgp-meta` 改自动换行（`overflow-wrap: anywhere`），延续不撑宽面板约束。
+- **测试**：新增 `tests/pane-collapsible.test.mjs` 4 条（折叠态只露标题且信息在隐藏展开区、点击/键盘展开与打开动作、同面板互斥展开与收起、面板隔离与分页追加后互斥）；`tests/pane-create-record.test.mjs` 改为点击展开区「打开条目」按钮验证创建后打开；`npm test` **392/392**。
+- **文档**：`docs/api/item-pane.md`（`renderRow` 与折叠辅助方法、徽标口径）、`docs/specs/item-pane-sections.md`（栏目列表行为）、`AGENTS.md`、`docs/INDEX.md`、`docs/specs/acceptance-checklist.md`。
+
+### 界面（2026-12-28）：条目面板「关系图谱」改为可交互动态图 + 节点详情
+
+- **去掉底部说明文字**：`modules/item-pane.js` 的 `paintNetwork` 不再渲染节点/边统计、线点图例、更新时间与云端同步页脚（`.zgp-mini-cap` / `.zgp-foot` 在该栏移除；同步页脚仍保留在「引用与被引」栏与设置页），改由选中节点后的详情区承载信息。
+- **静态图 → 可交互动态图**（`buildMiniGraphView`）：`svg > g.zgp-viewport > (g.zgp-edge-layer, g.zgp-node-layer)` 分层；节点 `<g data-node-id>` 含圆点 + 透明 `.zgp-hit` 命中区，边 `.zgp-edge` 随节点实时重写；支持节点拖拽（有 `ZoteroGraphForce` 时钉住拖动、邻居实时受力，松手释放并回温 alpha=0.2；无引擎时退化为仅移动节点）、空白拖拽平移、滚轮以指针为中心缩放（0.5–4×）、右下角 `+ / − / ⟲` 按钮、单击选中（高亮+变淡+相连边聚焦）、双击/键盘打开、点空白取消选中。初始坐标先走 `layoutMiniGraph` 确定性初值，再用 `ZoteroGraphForce` 同步预收敛（最多 320 轮，入场不跑 rAF，避免切条目闪半成品）；rAF 只在交互时运行并在容器脱离文档后自停。
+- **选中节点后下方显示精简详情**（`.zgp-detail` + `paintNodeDetail`）：固定三块——① 关系徽标（种子文献/本文引用/被引文献）+ 库内徽标，同行右侧行内「打开条目/打开网页 ↗」与 `×`；② 标题（最多两行截断，悬停看全）；③ 单行元信息「第一作者 等 N 人 · 年份 · 被引数 · 期刊」（单行省略，作者全名单、DOI、连接概况折叠进 `title` 悬停提示）；未选中时隐藏且不占位。相比初版去掉了各占一行的作者全名单、DOI、连接概况与整行大按钮。
+- **退化路径**：邻域数据取不到时用 `buildFallbackGraph` 拼以种子为中心的星形图（最多 `MINI_NODES=16`，左上角小字条「按引用清单显示」并带悬停原因），交互与详情一致；连两个节点都凑不出时才退回 `buildNetworkSvg` 单列清单。
+- **测试**：`tests/item-pane-graph.test.mjs` 42 条（新增选中/双击/缩放/平移/节点拖拽/力导向预收敛与释放/详情渲染与动作/兜底图 7 组用例 + 空白面板回归 1 条：`.zgp-root` 必须 `contain: inline-size`、`.zgp-detail-meta` 禁 `nowrap` + 面板级集成 1 条：无底部说明、详情区默认隐藏、兜底图与缩放按钮齐全 + 指针抓取时机 1 条：单击不抓指针、拖动确认后才抓取 + 详情精简结构 2 条：固定三块与悬停折叠、单作者不写「等 N 人」且无入口不显打开按钮），`tests/helpers/pane-harness.mjs` 增 `loadItemPane({ force: true, globals })` 与 `miniView`；`tests/fixtures/item-pane-svg.json` 的缩略图基线随新结构重生成并 review；`npm test` **388/388**。
+- **修复（选中节点后整块面板空白）**：根因不在选中逻辑——`.zgp-detail-meta` 的单行元信息用了 `white-space: nowrap`，在 `item-details`（网格子项，`min-width:auto`）里它的 min-content 等于整行文字宽度（实测 1046px）；选中节点展开详情卡后 `item-details` 从 372px 被撑到 1086px，引用栏 45 行按新宽度重排、总高少 2315px，已被滚到顶部的图谱栏随内容上移，而底部 `--min-scroll-height` 占位让 `scrollHeight` 不变、`scrollTop` 停在旧值，视口落进空白占位区 → 整块条目面板空白（截图现象与复现一致）。修复：`.zgp-detail-meta` 改单行 `-webkit-line-clamp: 1`（正常折行 + 省略号，最小宽度只剩最长单词）；`.zgp-root` 加 `min-width: 0; contain: inline-size`，栏内任何内容都不再影响面板宽度（系统级护栏）。真机（Zotero 10.0.8）热注入两条 CSS 后点节点复验：`item-details`/`#zotero-view-item` 宽 372、引用栏高 6185 不变、图谱栏仍贴顶、选中高亮与详情卡正常显示。文档：`docs/api/item-pane.md`（窄面板第三硬约束）、`docs/specs/item-pane-sections.md`（第四硬约束）。
+- **修复（真机点选失效）**：`pointerdown` 时立即 `setPointerCapture` 会让浏览器把随后的 `click` / `dblclick` 改派到抓取元素 `svg`，节点组上的点击监听收不到，表现为点节点没反应、详情不出现。改为只在位移越过 3px 确认拖拽后才抓指针；同时在 `window` 上挂 move/up/cancel 兜底拖动出画布/窗口，销毁时摘除。文档：`docs/api/item-pane.md`、`docs/specs/item-pane-sections.md`、`docs/api/graph-layout.md`、`docs/INDEX.md`、`AGENTS.md`。
+- **待做**：真机（Zotero 10）里对深/浅主题下的拖拽、滚轮缩放与详情区视觉效果做一次截图复验。
+
 ### 合并（2026-12-28）：云端同步阶段 1–5 合入 main
 
 - `spike/cloud-sync-feasibility` 已快进合入 `main` 并推送（`5ddfa16`）；合入前复跑 `npm test` **377/377**。

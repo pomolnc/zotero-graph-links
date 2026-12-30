@@ -42,6 +42,14 @@ function stateBadge(row) {
   return found;
 }
 
+function findOpenButton(row) {
+  let found = null;
+  walk(row, node => {
+    if (node.tag === 'button' && /zgp-item-open/.test((node.attrs && node.attrs.class) || '')) found = node;
+  });
+  return found;
+}
+
 function record(overrides) {
   return Object.assign({
     type: 'reference',
@@ -174,8 +182,10 @@ test('点击创建：静默创建条目、同 paperId 两行一起标为库内�
   assert.equal(Pane._index, null, '新建条目后本地索引缓存失效');
   assert.equal(Pane._indexAt, 0);
 
-  // 创建后整行点击应打开新建条目（不再是外链 DOI/URL）
-  refRow.listeners.click[0]();
+  // 创建后展开项里的「打开条目」按钮应打开新建条目（不再是外链 DOI/URL）
+  const openBtn = findOpenButton(refRow);
+  assert.equal(openBtn.textContent, '打开条目 ↗');
+  openBtn.listeners.click[0]({ stopPropagation() {} });
   assert.deepEqual(selected, [777]);
 });
 

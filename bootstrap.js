@@ -74,6 +74,9 @@ function startup({ id, version, rootURI }, reason) {
     'modules/semantic-scholar.js',
     // graph-layout 必须在 item-pane 之前：条目面板的几何与截断都从它取
     'modules/graph-layout.js',
+    // 条目面板「关系图谱」栏的交互式缩略图谱视图（SVG 构建 + 指针交互 + rAF 调度），
+    // 只依赖 graph-layout / 可选的 force-layout，必须在 item-pane 之前加载
+    'modules/mini-graph.js',
     // force-layout 是图谱窗口画布的力导向布局（纯算术），必须在 content/graph.js 之前可用。
     // d3-force 随包分发为经典脚本（产物提交在仓库里，不联网、不依赖 node_modules），
     // 必须先于适配层加载，否则 force.create() 会抛「力导向引擎未加载」并显示在窗口横幅。
@@ -81,10 +84,21 @@ function startup({ id, version, rootURI }, reason) {
     'modules/force-layout.js',
     // 放射状 / 时间轴两种确定性布局，与 force-layout 同形输出
     'modules/layout-modes.js',
+    // 图谱窗口的展示/导出辅助（content/graph.js 委托调用）：标签规则、详情栏、toast、
+    // 导出、时间轴 SVG 构建。窗口不自己加载模块，必须在这里进插件作用域再经登记表绑定
+    'modules/graph-labels.js',
+    'modules/graph-detail.js',
+    'modules/graph-toast.js',
+    'modules/graph-export.js',
+    'modules/graph-timeline-paint.js',
     // 全库/全分类总览构图：只读已保存的引用记录 + 活索引，不联网。
     // 依赖 similarity 的倒排/IDF，必须排在其后
     'modules/overview.js',
+    // 条目面板 CSS 常量（.zgp-* 规则），ensureStyle 注入时从这里取
+    'modules/pane-style.js',
     'modules/item-pane.js',
+    // 新建条目自动抓取引用/被引数据（Prefs 开关控制，默认关闭）；复用 item-pane.fetchRelations
+    'modules/auto-fetch.js',
     // 云端同步：格式/合并（纯逻辑）必须排在存储与编排之前；
     // 编排层运行期还会用到 relations（onLocalChange 回调），所以放在 relations 之后
     'modules/sync-format.js',
@@ -120,8 +134,14 @@ function startup({ id, version, rootURI }, reason) {
         layout: typeof ZoteroGraphLayout !== 'undefined' ? ZoteroGraphLayout : null,
         force: typeof ZoteroGraphForce !== 'undefined' ? ZoteroGraphForce : null,
         layoutModes: typeof ZoteroGraphLayoutModes !== 'undefined' ? ZoteroGraphLayoutModes : null,
+        graphLabels: typeof ZoteroGraphLabels !== 'undefined' ? ZoteroGraphLabels : null,
+        graphDetail: typeof ZoteroGraphDetail !== 'undefined' ? ZoteroGraphDetail : null,
+        graphToast: typeof ZoteroGraphToast !== 'undefined' ? ZoteroGraphToast : null,
+        graphExport: typeof ZoteroGraphExport !== 'undefined' ? ZoteroGraphExport : null,
+        graphTimelinePaint: typeof ZoteroGraphTimelinePaint !== 'undefined' ? ZoteroGraphTimelinePaint : null,
         overview: typeof ZoteroGraphOverview !== 'undefined' ? ZoteroGraphOverview : null,
         itemPane: typeof ZoteroGraphItemPane !== 'undefined' ? ZoteroGraphItemPane : null,
+        autoFetch: typeof ZoteroGraphAutoFetch !== 'undefined' ? ZoteroGraphAutoFetch : null,
         syncFormat: typeof ZoteroGraphSyncFormat !== 'undefined' ? ZoteroGraphSyncFormat : null,
         syncMerge: typeof ZoteroGraphSyncMerge !== 'undefined' ? ZoteroGraphSyncMerge : null,
         syncStore: typeof ZoteroGraphSyncStore !== 'undefined' ? ZoteroGraphSyncStore : null,
@@ -188,6 +208,14 @@ function shutdown(data, reason) {
   }
   catch (e) {
     log('sync shutdown failed: ' + e);
+  }
+  try {
+    if (typeof ZoteroGraph !== 'undefined' && typeof ZoteroGraph.shutdownAutoFetch === 'function') {
+      ZoteroGraph.shutdownAutoFetch();
+    }
+  }
+  catch (e) {
+    log('auto-fetch shutdown failed: ' + e);
   }
   try {
     if (typeof ZoteroGraph !== 'undefined') ZoteroGraph.unregisterItemPanes();

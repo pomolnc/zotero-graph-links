@@ -41,14 +41,23 @@ var ZoteroGraphCore = {
     syncFormat: 'ZoteroGraphSyncFormat',
     syncMerge: 'ZoteroGraphSyncMerge',
     syncStore: 'ZoteroGraphSyncStore',
-    sync: 'ZoteroGraphSync'
+    sync: 'ZoteroGraphSync',
+    // 新建条目自动抓取（Notifier 监听 + 设置页开关）。可选功能，缺了不影响窗口与面板
+    autoFetch: 'ZoteroGraphAutoFetch',
+    // 图谱窗口的展示/交互辅助（content/graph.js 委托调用）：标签规则、详情栏、toast、
+    // 导出、时间轴 SVG 构建。窗口作用域与插件作用域不同，必须经槽位绑定同一份引用
+    graphLabels: 'ZoteroGraphLabels',
+    graphDetail: 'ZoteroGraphDetail',
+    graphToast: 'ZoteroGraphToast',
+    graphExport: 'ZoteroGraphExport',
+    graphTimelinePaint: 'ZoteroGraphTimelinePaint'
   },
 
   /** 面板（插件作用域）真正依赖的模块；缺了就不是"少个功能"，而是画不出来。 */
   PANEL_REQUIRED: ['cache', 'identity', 'relations', 'openalex', 'layout', 'itemPane'],
   /** 图谱窗口真正依赖的模块（不含 panel 专属的 layout / item-pane）。 */
   WINDOW_REQUIRED: ['style', 'cache', 'identity', 'relations', 'similarity', 'semanticScholar', 'openalex',
-    'force', 'layoutModes'],
+    'force', 'layoutModes', 'graphLabels', 'graphDetail', 'graphToast', 'graphExport', 'graphTimelinePaint'],
 
   root() {
     return (typeof Zotero !== 'undefined' && Zotero) ? Zotero : null;

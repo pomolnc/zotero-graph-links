@@ -17,10 +17,6 @@ var ZoteroGraphOpacityFloor = ZoteroGraphStyle.OPACITY_FLOOR;
 var ZoteroGraphPrefPrefix = 'extensions.zotero-graph.';
 // 筛选年份的“无上限”哨兵：年份上限输入框留空时用它，年份未知节点不再命中
 var ZoteroGraphYearMax = 9999;
-// 窗口右下角临时通知（toast）的自动消失时长：不占工具栏，到点自己收起；
-// 统计详情里仍保留同样的文字，错过 toast 也能展开查
-var ZoteroGraphToastMs = 6000;
-
 var ZoteroGraphUI = {
   state: {
     args: null,
@@ -1040,88 +1036,20 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 窗口右下角的临时通知：不占工具栏/菜单栏，默认 6s 后自动消失，也可点 × 立即关掉。
-   * 带 key 的通知重复触发时原地更新内容并重新计时，不堆叠；统计详情留档由调用方负责。
+   * 窗口右下角临时通知：实现已抽到 modules/graph-toast.js（show / dismiss / clear）。
+   * 这里只保留入口并把 FTL 关闭标签传进去。
    */
   showToast(text, options) {
-    if (!text) return null;
-    const host = document.getElementById('toastHost');
-    if (!host) return null;
-    const opts = options || {};
-    const key = opts.key || '';
-    let toast = null;
-    if (key && typeof host.querySelector === 'function') {
-      toast = host.querySelector('[data-toast-key="' + key + '"]');
-    }
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.className = 'zg-toast' + (opts.kind === 'info' ? '' : ' zg-toast-warn');
-      if (key) toast.setAttribute('data-toast-key', key);
-      const content = document.createElement('span');
-      content.className = 'zg-toast-text';
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'zg-toast-close';
-      close.textContent = '×';
-      close.setAttribute('aria-label', this.text('zg-toast-close') || '关闭通知');
-      close.addEventListener('click', () => this.dismissToast(key, toast));
-      toast.appendChild(content);
-      toast.appendChild(close);
-      toast.__zgToastText = content;
-      host.appendChild(toast);
-    }
-    const content = toast.__zgToastText
-      || (typeof toast.querySelector === 'function' ? toast.querySelector('.zg-toast-text') : null);
-    if (content) content.textContent = text;
-    else toast.textContent = text;
-    const timers = this.state.toastTimers || (this.state.toastTimers = new Map());
-    if (timers.has(toast)) clearTimeout(timers.get(toast));
-    const ms = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : ZoteroGraphToastMs;
-    timers.set(toast, setTimeout(() => this.dismissToast(key, toast), ms));
-    return toast;
+    return ZoteroGraphToast.show(document, this.state, text, options,
+      this.text('zg-toast-close') || '关闭通知');
   },
 
-  /**
-   * 移除一条 toast 并清掉它的自动消失定时器。
-   * 传入 toast 元素时直接按元素关（关闭按钮/自动定时用）；只有 key 时按
-   * `[data-toast-key="key"]` 找。找不到就安静返回，不抛错。
-   */
   dismissToast(key, toast) {
-    const host = document.getElementById('toastHost');
-    if (!host) return;
-    let target = toast || null;
-    if (!target && key && typeof host.querySelector === 'function') {
-      target = host.querySelector('[data-toast-key="' + key + '"]');
-    }
-    if (!target) return;
-    const timers = this.state.toastTimers;
-    if (timers && timers.has(target)) {
-      clearTimeout(timers.get(target));
-      timers.delete(target);
-    }
-    if (target.parentNode === host) host.removeChild(target);
-    else if (typeof host.removeChild === 'function') {
-      try { host.removeChild(target); } catch (e) { /* 已不在容器里 */ }
-    }
+    ZoteroGraphToast.dismiss(document, this.state, key, toast);
   },
 
-  /**
-   * 清掉 toast；给 prefix 时只清 key 以该前缀开头的那些
-   * （按类别清理时不会误关另一类通知，比如力导向预算那条）。
-   */
   clearToasts(prefix) {
-    const host = document.getElementById('toastHost');
-    if (!host) return;
-    const timers = this.state.toastTimers;
-    for (const toast of Array.from(host.children || [])) {
-      const key = (toast.getAttribute && toast.getAttribute('data-toast-key')) || '';
-      if (prefix && key.indexOf(prefix) !== 0) continue;
-      if (timers && timers.has(toast)) {
-        clearTimeout(timers.get(toast));
-        timers.delete(toast);
-      }
-      host.removeChild(toast);
-    }
+    ZoteroGraphToast.clear(document, this.state, prefix);
   },
 
   /**
@@ -2189,15 +2117,7 @@ var ZoteroGraphUI = {
   },
 
   showEmptyDetail(message) {
-    const box = document.getElementById('detail');
-    if (!box) return;
-    while (box.firstChild) box.removeChild(box.firstChild);
-    const h = document.createElement('h3');
-    h.textContent = '文献详情';
-    box.appendChild(h);
-    const p = document.createElement('p');
-    p.textContent = message || '点击节点查看关联路径与库内状态。';
-    box.appendChild(p);
+    ZoteroGraphDetail.empty(document, document.getElementById('detail'), message);
   },
 
   makeLayout(graph, radii) {
@@ -2383,47 +2303,21 @@ var ZoteroGraphUI = {
     };
   },
 
-  /** 标签截断：按词边界保留区分尾部（中文无空格则硬截），避免多条标签截成同一句 */
-  shortLabel(title, max = 28) {
-    const s = String(title || 'untitled').trim();
-    if (s.length <= max) return s;
-    const cut = s.slice(0, max - 1);
-    const sp = cut.lastIndexOf(' ');
-    const head = sp >= max * 0.6 ? cut.slice(0, sp) : cut;
-    return head.replace(/[\s,;:.\-]+$/, '') + '…';
+  /** 节点标签与标签预算：实现已抽到 modules/graph-labels.js，保留同名入口供绘制/单测调用 */
+  shortLabel(title, max) {
+    return ZoteroGraphLabels.shortLabel(title, max);
   },
 
   nodeLabel(node) {
-    // 库内/疑似/未收录已经用节点颜色区分（图例也给了色块），标签里不再加 [库内]/[未] 后缀
-    return this.shortLabel(node.title, 28) + (node.relation === 'seed' ? ' [种子]' : '');
+    return ZoteroGraphLabels.nodeLabel(node);
   },
 
-  /** 缩放档位 → 常显标签数：缩得越小越少，避免大图缩略时满屏文字噪点 */
   labelBudget(k, overview) {
-    const tiers = overview
-      ? [[0.9, 40], [0.6, 16], [0.35, 8], [0, 4]]
-      : [[0.9, 30], [0.6, 14], [0.35, 8], [0, 4]];
-    const zoom = Number(k) || 1;
-    for (const [min, n] of tiers) if (zoom >= min) return n;
-    return 4;
+    return ZoteroGraphLabels.labelBudget(k, overview);
   },
 
-  /** 按 labelRank 取预算内的节点 id（选中/悬停始终在内；孤立点不占名额） */
-  pickLabeledNodes(nodes, { budget, alwaysIds } = {}) {
-    const keep = new Set(alwaysIds || []);
-    const limit = Math.max(0, Math.floor(Number(budget) || 0));
-    const rankOf = n => (Number.isFinite(n.labelRank) ? n.labelRank : Infinity);
-    const ranked = (nodes || []).slice().sort((a, b) => {
-      const ra = rankOf(a), rb = rankOf(b);
-      if (ra === rb) return 0;
-      return ra < rb ? -1 : 1;
-    });
-    for (const n of ranked) {
-      if (keep.size >= limit) break;
-      if (!Number.isFinite(n.labelRank)) continue;
-      keep.add(n.id);
-    }
-    return keep;
+  pickLabeledNodes(nodes, opts) {
+    return ZoteroGraphLabels.pickLabeledNodes(nodes, opts);
   },
 
   /** 按当前缩放档位与选中/悬停状态刷新哪些标签显示（只改变化的节点，避免整图重排） */
@@ -2973,113 +2867,18 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 时间轴图（年表散点图）。几何全部来自 layout.timeline：
-   * - 背景层（轴、刻度、网格、未知年份附录）插到所有点之前；
-   * - 关键节点标注与引线挂最上层（点之上），选中时由 selectNode() 同步高亮。
-   *
-   * 这里不做任何年份/坐标计算，也不做关键节点判定 —— 那些都在 layout-modes.timeline。
-   * 文字不反向缩放（图表字号随缩放走）：fitView 后仍是可读的图表字号，放大更清楚。
+   * 时间轴图（年表散点图）：几何全部来自 layout.timeline，DOM 构建已抽到
+   * modules/graph-timeline-paint.js；这里只传文案函数并接住 id → 标注组映射。
    */
   paintTimelineChart(layout) {
     const tl = layout && layout.timeline;
     const viewport = this.state.viewport;
     if (!tl || !viewport) return;
-    const chart = svgEl('g', { class: 'zg-tl-chart' });
-
-    for (const tick of tl.ticks) {
-      if (tick.labeled) {
-        chart.appendChild(svgEl('line', {
-          class: 'zg-tl-grid',
-          x1: tick.x.toFixed(2), y1: tl.plot.top.toFixed(2),
-          x2: tick.x.toFixed(2), y2: tl.axisY.toFixed(2)
-        }));
-      }
-      chart.appendChild(svgEl('line', {
-        class: 'zg-tl-tick' + (tick.labeled ? ' major' : ''),
-        x1: tick.x.toFixed(2), y1: tl.axisY.toFixed(2),
-        x2: tick.x.toFixed(2), y2: (tl.axisY + (tick.labeled ? 5 : 3)).toFixed(2)
-      }));
-      if (tick.labeled) {
-        const label = svgEl('text', {
-          class: 'zg-tl-tick-label',
-          x: tick.x.toFixed(2), y: (tl.axisY + 17).toFixed(2),
-          'text-anchor': 'middle'
-        });
-        label.textContent = String(tick.year);
-        chart.appendChild(label);
-      }
-    }
-    // 轴线盖在网格线之上，收住网格底端
-    chart.appendChild(svgEl('line', {
-      class: 'zg-tl-axis',
-      x1: tl.plot.left.toFixed(2), y1: tl.axisY.toFixed(2),
-      x2: tl.plot.right.toFixed(2), y2: tl.axisY.toFixed(2)
-    }));
-    // 纵轴说明：同一年从下往上堆，点数即该年文献数（没有数值刻度，只能靠一句话说明）
-    if (tl.caption) {
-      const note = svgEl('text', {
-        class: 'zg-tl-axis-note',
-        x: tl.caption.x.toFixed(2), y: tl.caption.y.toFixed(2)
-      });
-      note.textContent = this.text('zg-timeline-axis-note')
-        || '纵轴：同一年从下往上堆，每点 1 篇，堆得越高该年文献越多';
-      chart.appendChild(note);
-    }
-
-    if (tl.unknown) {
-      const u = tl.unknown;
-      chart.appendChild(svgEl('rect', {
-        class: 'zg-tl-unknown-panel',
-        x: u.x.toFixed(2), y: u.y.toFixed(2),
-        width: u.width.toFixed(2), height: u.height.toFixed(2), rx: '8'
-      }));
-      const title = svgEl('text', {
-        class: 'zg-tl-unknown-title',
-        x: u.titleX.toFixed(2), y: u.titleY.toFixed(2)
-      });
-      title.textContent = this.textf('zg-timeline-unknown-count', { count: u.count })
-        || ((this.text('zg-timeline-unknown') || '年份未知') + ' · ' + u.count);
-      chart.appendChild(title);
-    }
-    viewport.insertBefore(chart, viewport.firstChild);
-
-    // 引线与标签分层画：所有引线在下、标签（带纸底）在上。
-    // 旧版逐个 callout 画「引线 + 标签」，后面那组的引线会从前面标签的文字上划过去；
-    // 分层后跨行引线最多伸到标签纸底边缘就被遮住，不再切字。
-    const callouts = svgEl('g', { class: 'zg-tl-callouts' });
-    const leaderLayer = svgEl('g', { class: 'zg-tl-leaders' });
-    const labelLayer = svgEl('g', { class: 'zg-tl-labels' });
-    const map = new Map();
-    for (const callout of tl.callouts) {
-      leaderLayer.appendChild(svgEl('line', {
-        class: 'zg-tl-leader',
-        x1: callout.leader.x1.toFixed(2), y1: callout.leader.y1.toFixed(2),
-        x2: callout.leader.x2.toFixed(2), y2: callout.leader.y2.toFixed(2)
-      }));
-      const group = svgEl('g', { class: 'zg-tl-callout' });
-      // 纸底色块垫在文字下：压住穿过的网格线与引线，深浅主题都取 --zg-bg
-      group.appendChild(svgEl('rect', {
-        class: 'zg-tl-label-bg',
-        x: (callout.x - callout.width / 2 + 2).toFixed(2),
-        y: (callout.y - 13).toFixed(2),
-        width: Math.max(0, callout.width - 4).toFixed(2),
-        height: '17',
-        rx: '3'
-      }));
-      const label = svgEl('text', {
-        class: 'zg-tl-label',
-        x: callout.x.toFixed(2), y: callout.y.toFixed(2),
-        'text-anchor': 'middle'
-      });
-      label.textContent = callout.label;
-      group.appendChild(label);
-      labelLayer.appendChild(group);
-      map.set(callout.id, group);
-    }
-    callouts.appendChild(leaderLayer);
-    callouts.appendChild(labelLayer);
-    viewport.appendChild(callouts);
-    this.state.timelineCallouts = map;
+    const result = ZoteroGraphTimelinePaint.paint(document, viewport, tl, {
+      text: key => this.text(key),
+      textf: (key, args) => this.textf(key, args)
+    });
+    if (result) this.state.timelineCallouts = result.callouts;
   },
 
   /**
@@ -3362,15 +3161,8 @@ var ZoteroGraphUI = {
     return true;
   },
 
-  selectNode(id) {
-    const graph = this.state.graph;
-    if (!graph) return;
-    this.state.selectedId = id;
-    // 键盘切换选中时指针可能还停在别的节点上：清掉悬停焦点，让选中节点成为焦点
-    this.state.hoverId = null;
-    const node = graph.nodes.find(n => n.id === id);
-    if (!node) return;
-
+  /** 标记选中节点的高亮路径：总览高亮所有邻边，种子视图高亮到种子的最短路径 */
+  markSelectionPath(graph, id) {
     const seedNode = graph.nodes.find(n => n.relation === 'seed');
     if (this.state.scope === 'overview') {
       // 总览没有起点：高亮这个节点的所有邻边（方向靠箭头单独表达），不画「路径」，
@@ -3394,21 +3186,36 @@ var ZoteroGraphUI = {
     else {
       for (const edge of graph.edges) edge.isPath = false;
     }
-    // 高亮边的集合同步到布局边，再由覆盖层一条 path 画出来
-    if (this.state.layout) {
-      const painter = this.state.painter;
-      const pathEdges = [];
-      for (const edge of this.state.layout.edges) {
-        edge.isPath = !!(edge.original && edge.original.isPath);
-        if (edge.isPath) pathEdges.push(edge);
-      }
-      if (painter) {
-        painter.pathEdges = pathEdges;
-        if (this.state.scope === 'overview') this.updateFocusEdges();
-        else this.paintEdges();
-        this.refreshEdgeStyles();
-      }
+  },
+
+  /** 高亮边集合同步到布局边，再由覆盖层一条 path 画出来 */
+  syncSelectionPathToLayout() {
+    if (!this.state.layout) return;
+    const painter = this.state.painter;
+    const pathEdges = [];
+    for (const edge of this.state.layout.edges) {
+      edge.isPath = !!(edge.original && edge.original.isPath);
+      if (edge.isPath) pathEdges.push(edge);
     }
+    if (painter) {
+      painter.pathEdges = pathEdges;
+      if (this.state.scope === 'overview') this.updateFocusEdges();
+      else this.paintEdges();
+      this.refreshEdgeStyles();
+    }
+  },
+
+  selectNode(id) {
+    const graph = this.state.graph;
+    if (!graph) return;
+    this.state.selectedId = id;
+    // 键盘切换选中时指针可能还停在别的节点上：清掉悬停焦点，让选中节点成为焦点
+    this.state.hoverId = null;
+    const node = graph.nodes.find(n => n.id === id);
+    if (!node) return;
+
+    this.markSelectionPath(graph, id);
+    this.syncSelectionPathToLayout();
 
     for (const item of graph.nodes) {
       item.element?.classList.toggle('selected', item.id === id);
@@ -3494,122 +3301,23 @@ var ZoteroGraphUI = {
   },
 
   /**
-   * 详情栏按主次分层：一眼要的（标题、作者·年份·期刊、状态徽标、被引/关联度/连线数）
-   * 常显；解释口径与诊断字段（节点半径、连线构成、抓取详情、记录保存时间、本地条目、
-   * DOI、匹配依据）收进默认折叠的「更多信息」。换选节点时保留折叠的开合状态。
+   * 详情栏按主次分层：标题、作者·年份·期刊、状态徽标、被引/关联度/连线数常显；
+   * 解释口径与诊断字段收进默认折叠的「更多信息」。渲染实现已抽到 modules/graph-detail.js，
+   * 这里只算口径（总览与否、度数、与种子关联度）并桥接 FTL 文案与折叠态。
    */
   showDetail(node, graph) {
-    const box = document.getElementById('detail');
-    while (box.firstChild) box.removeChild(box.firstChild);
-
     const overview = this.state.scope === 'overview';
     const degree = Number(node.degree) || 0;
     const sim = this.similarityToSeed(node, graph);
-
-    const h = document.createElement('h3');
-    h.textContent = node.title || '(untitled)';
-    box.appendChild(h);
-
-    // 作者 · 年份 · 期刊：缺哪项就跳过哪项，不排一串「—」占地方
-    const authors = (node.authors || []).map(a => a.name).filter(Boolean);
-    const metaBits = [authors.join(', '), node.year, node.venue].filter(Boolean);
-    if (metaBits.length) {
-      const meta = document.createElement('p');
-      meta.className = 'zg-detail-meta';
-      meta.textContent = metaBits.join(' · ');
-      box.appendChild(meta);
-    }
-
-    box.appendChild(this.buildDetailBadges(node, overview, degree));
-    box.appendChild(this.buildDetailStats(node, overview, degree, sim));
-    box.appendChild(this.buildDetailMore(node, overview, degree));
-  },
-
-  /** 详情状态徽标：收录状态 + 总览的有记录/孤立标记 */
-  buildDetailBadges(node, overview, degree) {
-    const badges = document.createElement('div');
-    badges.className = 'zg-detail-badges';
-    const addBadge = (text, kind, tip) => {
-      const span = document.createElement('span');
-      span.className = 'zg-detail-badge' + (kind ? ' ' + kind : '');
-      span.textContent = text;
-      if (tip) span.title = tip;
-      badges.appendChild(span);
-    };
-    const level = node.local ? node.local.level : 'missing';
-    addBadge(level === 'matched' ? '库内' : level === 'ambiguous' ? '疑似库内' : '未收录',
-      level === 'matched' ? 'ok' : level === 'ambiguous' ? 'warn' : 'miss',
-      node.local?.reason || '');
-    if (overview) {
-      addBadge(node.fetched === false ? '无记录' : '有记录',
-        node.fetched === false ? 'miss' : 'ok');
-      if (degree === 0) addBadge('孤立', 'miss');
-    }
-    return badges;
-  },
-
-  /** 详情关键数字一行：被引数 + 总览连线数或种子视图的关联度 */
-  buildDetailStats(node, overview, degree, sim) {
-    const stats = document.createElement('div');
-    stats.className = 'zg-detail-stats';
-    const addStat = (label, value) => {
-      const item = document.createElement('span');
-      const b = document.createElement('b');
-      b.textContent = label;
-      item.appendChild(b);
-      item.appendChild(document.createTextNode(' ' + value));
-      stats.appendChild(item);
-    };
-    addStat('被引', String(node.citationCount ?? 0));
-    if (overview) addStat('连线数', String(degree));
-    else if (sim !== null) addStat('与种子关联度', (sim * 100).toFixed(1) + '%');
-    return stats;
-  },
-
-  /** 详情折叠区「更多信息」：连线构成、记录来源与匹配依据（节点半径/透明度等绘制参数不上界面） */
-  buildDetailMore(node, overview, degree) {
-    const label = key => this.text(key) || key.replace(/^zg-/, '');
-    const more = [];
-    if (overview) {
-      more.push([label('zg-detail-degree'), this.textf('zg-detail-degree-value', {
-        inCount: Number(node.inDegree) || 0, outCount: Number(node.outDegree) || 0
-      })]);
-      more.push([label('zg-detail-fetched'), node.fetched === false
-        ? this.text('zg-detail-never-fetched')
-        : this.textf('zg-detail-records', {
-          references: node.records ? node.records.references : 0,
-          citations: node.records ? node.records.citations : 0
-        })]);
-      if (degree === 0) {
-        more.push([label('zg-detail-island'), this.text('zg-detail-island-why')]);
-      }
-      if (node.observedAt) {
-        more.push([label('zg-detail-observed'),
-          new Date(node.observedAt).toLocaleString()]);
-      }
-    }
-    more.push(['本地条目', node.local?.item ? node.local.item.getField('title') : '—']);
-    more.push(['DOI', (node.externalIds && node.externalIds.DOI) || '—']);
-    if (node.local?.reason) more.push(['匹配依据', node.local.reason]);
-
-    const details = document.createElement('details');
-    details.className = 'zg-detail-more';
-    details.open = !!this.state.detailMoreOpen;
-    const summary = document.createElement('summary');
-    summary.textContent = '更多信息';
-    details.appendChild(summary);
-    details.addEventListener('toggle', () => {
-      this.state.detailMoreOpen = details.open;
+    ZoteroGraphDetail.populate(document, document.getElementById('detail'), node, {
+      overview,
+      degree,
+      sim,
+      text: key => this.text(key),
+      textf: (key, args) => this.textf(key, args),
+      moreOpen: !!this.state.detailMoreOpen,
+      onMoreToggle: open => { this.state.detailMoreOpen = open; }
     });
-    for (const [rowLabel, value] of more) {
-      const p = document.createElement('p');
-      const strong = document.createElement('strong');
-      strong.textContent = rowLabel + '：';
-      p.appendChild(strong);
-      p.appendChild(document.createTextNode(value));
-      details.appendChild(p);
-    }
-    return details;
   },
 
   similarityToSeed(node, graph) {
@@ -3675,110 +3383,46 @@ var ZoteroGraphUI = {
   exportCSV() {
     const graph = this.state.graph;
     if (!graph) return;
-    const overview = this.state.scope === 'overview';
-    const rows = [['title', 'year', 'doi', 'status', 'similarity', 'radius', 'citations', 'localItemKey']];
-    // 总览在原有 8 列之后追加，不动前 8 列的语义：单种子导出的口径不能被这次功能改掉
-    if (overview) rows[0].push('degree', 'inDegree', 'outDegree', 'fetched');
-    for (const node of graph.nodes) {
-      const row = [
-        node.title || '',
-        node.year || '',
-        (node.externalIds && node.externalIds.DOI) || '',
-        node.local ? node.local.level : 'missing',
-        this.similarityToSeed(node, graph) ?? '',
-        (this.state.layout?.nodes.find(n => n.source === node)?.r || this.nodeRadius(node)).toFixed(2),
-        String(node.citationCount ?? 0),
-        node.local?.item ? String(node.local.item.key) : ''
-      ];
-      if (overview) {
-        row.push(String(node.degree ?? 0), String(node.inDegree ?? 0),
-          String(node.outDegree ?? 0), node.fetched === false ? 'no' : 'yes');
+    const layoutNodes = (this.state.layout && this.state.layout.nodes) || [];
+    const text = ZoteroGraphExport.csv(graph, {
+      overview: this.state.scope === 'overview',
+      similarity: node => this.similarityToSeed(node, graph) ?? '',
+      radius: node => {
+        const laid = layoutNodes.find(n => n.source === node);
+        return (laid && laid.r) || this.nodeRadius(node);
       }
-      rows.push(row);
-    }
-    const csv = rows.map(row => row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-    this.saveExport('zotero-graph.csv', '\ufeff' + csv);
+    });
+    this.saveExport('zotero-graph.csv', text);
   },
 
-  /**
-   * 导出件的样式。屏幕上这些规则来自 style.css；导出件是独立文件，不带 CSS 就会丢：
-   * 非缩放描边（线宽会跟着视图缩放变细）、标签颜色（深色主题下变黑）、选中环、背景色。
-   * 只补「页面 CSS 里生效、而行内属性没写」的那几条，写多了会和行内属性打架。
-   * 字号的 `font-size` 故意不写：标签已按 1/k 反向缩放过，再写死 11px 会让导出件字变小。
-   */
+  /** 读出导出样式与 SVG 背景要用的主题令牌（缺省给浅色主题的值） */
+  readThemeVars() {
+    return {
+      fg: this.themeVar('--zg-fg', '#26221c'),
+      bg: this.themeVar('--zg-bg', '#fbf8f1'),
+      focus: this.themeVar('--zg-focus', '#2e6472'),
+      edgeCite: this.themeVar('--zg-edge-cite', '#a94a26'),
+      edgeCo: this.themeVar('--zg-edge-co', '#6f5b86'),
+      muted: this.themeVar('--zg-fg-muted', '#6f695d'),
+      surface: this.themeVar('--zg-surface', '#efe9dc'),
+      border: this.themeVar('--zg-border', '#d9d0bd')
+    };
+  },
+
+  /** 导出件的样式表：规则拼装见 modules/graph-export.js#styleSheet */
   exportStyleSheet() {
-    const fg = this.themeVar('--zg-fg', '#26221c');
-    const focus = this.themeVar('--zg-focus', '#2e6472');
-    const font = '"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif';
-    const labelK = this.state.view && this.state.view.k ? this.state.view.k : 1;
-    const base = '.zg-edge{vector-effect:non-scaling-stroke}'
-      + '.zg-edge-preview{display:none}'
-      + '.zg-node circle{stroke-width:2;vector-effect:non-scaling-stroke}'
-      + '.zg-node.seed circle{stroke-width:4}'
-      + '.zg-node text{fill:' + fg
-      + ';font-family:' + font
-      + ';paint-order:stroke;stroke:' + this.themeVar('--zg-bg', '#fbf8f1')
-      + ';stroke-width:' + (3 / labelK).toFixed(2) + ';stroke-linejoin:round}'
-      + '.zg-node text.zg-label-hidden{display:none}'
-      + '.zg-node.selected circle{stroke:' + focus + ';stroke-width:4;opacity:1}'
-      + '.zg-node.selected text{font-weight:600}'
-      // 放射状的孤立节点：虚线描边，与「疑似收录」的 dasharray 用不同节奏区分
-      + '.zg-node.isolated circle{stroke-dasharray:2 4;stroke-width:2.5}'
-      // 总览的三类边与「从未抓取」节点：导出件脱离 style.css 后这些全是默认黑，
-      // 不补就会把「有证据 / 没证据」的区分丢掉
-      + '.zg-edge.cite{stroke:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}'
-      + '.zg-edge.cocitation{stroke:' + this.themeVar('--zg-edge-co', '#6f5b86')
-      + ';stroke-dasharray:5 4}'
-      + '.zg-node.unfetched circle{fill:none;stroke-opacity:0.9}'
-      + '.zg-node.unfetched text{fill:' + this.themeVar('--zg-fg-muted', '#6f695d') + '}'
-      + '.zg-arrow{fill:' + this.themeVar('--zg-edge-cite', '#a94a26') + '}';
-    // 时间轴图（年表散点图）的轴/网格/未知区/关键标注都不在 base 里，导出件脱离
-    // style.css 后必须把颜色、字号、引线、选中态一并带上；只在时间轴图时追加，
-    // 免得放射状/力导向的导出件白背一段用不上的规则
-    if (!this.state.layout || this.state.layout.mode !== 'timeline') return base;
-    const muted = this.themeVar('--zg-fg-muted', '#6f695d');
-    const bg = this.themeVar('--zg-bg', '#fbf8f1');
-    const surface = this.themeVar('--zg-surface', '#efe9dc');
-    const border = this.themeVar('--zg-border', '#d9d0bd');
-    return base
-      + '.zg-tl-axis{stroke:' + muted + ';stroke-opacity:0.65;stroke-width:1}'
-      + '.zg-tl-grid{stroke:' + muted + ';stroke-opacity:0.16;stroke-width:1}'
-      + '.zg-tl-tick{stroke:' + muted + ';stroke-opacity:0.35;stroke-width:1}'
-      + '.zg-tl-tick.major{stroke-opacity:0.55}'
-      + '.zg-tl-tick-label{fill:' + muted + ';font-family:' + font + ';font-size:12px}'
-      + '.zg-tl-axis-note{fill:' + muted + ';font-family:' + font + ';font-size:12px}'
-      + '.zg-tl-unknown-panel{fill:' + surface + ';stroke:' + border + ';stroke-width:1}'
-      + '.zg-tl-unknown-title{fill:' + fg + ';font-weight:600;font-size:12px;font-family:' + font + '}'
-      + '.zg-tl-mark circle{stroke-width:1.2}'
-      + '.zg-tl-mark.ambiguous circle{stroke-dasharray:2 2}'
-      + '.zg-tl-mark.key circle{stroke-width:1.6}'
-      + '.zg-tl-mark.selected circle{stroke:' + focus + ';stroke-width:2.6}'
-      + '.zg-tl-label{fill:' + fg + ';font-size:12px;paint-order:stroke;stroke:' + bg
-      + ';stroke-width:3px;stroke-linejoin:round;font-family:' + font + '}'
-      + '.zg-tl-callout.selected .zg-tl-label{fill:' + focus + ';font-weight:600}'
-      + '.zg-tl-leader{stroke:' + muted + ';stroke-opacity:0.5;stroke-width:1}';
+    const timeline = !!(this.state.layout && this.state.layout.mode === 'timeline');
+    const k = this.state.view && this.state.view.k ? this.state.view.k : 1;
+    return ZoteroGraphExport.styleSheet(this.readThemeVars(), { timeline, k });
   },
 
-  /** 导出用的 SVG 文本：克隆 DOM + 内联样式 + 补背景，与 exportSVG 同一条路径（bench 也调它） */
+  /** 导出用的 SVG 文本：克隆 DOM + 内联样式 + 补背景（见 modules/graph-export.js#svgString） */
   exportSvgString() {
     const svg = document.getElementById('graph');
-    if (!svg || !svg.childNodes.length) return null;
-    const ns = 'http://www.w3.org/2000/svg';
-    const clone = svg.cloneNode(true);
-    clone.setAttribute('xmlns', ns);
-    const style = document.createElementNS(ns, 'style');
-    style.textContent = this.exportStyleSheet();
-    clone.insertBefore(style, clone.firstChild);
-    // 屏幕上的底色挂在 <html> 上，导出件自己补一块，否则深色主题会变成白底浅字
-    const box = (svg.getAttribute('viewBox') || '0 0 800 600').split(/[\s,]+/).map(Number);
-    const bg = document.createElementNS(ns, 'rect');
-    bg.setAttribute('x', String(box[0]));
-    bg.setAttribute('y', String(box[1]));
-    bg.setAttribute('width', String(box[2]));
-    bg.setAttribute('height', String(box[3]));
-    bg.setAttribute('fill', this.themeVar('--zg-bg', '#fbf8f1'));
-    clone.insertBefore(bg, style.nextSibling);
-    return new XMLSerializer().serializeToString(clone);
+    return ZoteroGraphExport.svgString(document, svg, {
+      sheet: this.exportStyleSheet(),
+      bg: this.themeVar('--zg-bg', '#fbf8f1')
+    });
   },
 
   exportSVG() {
@@ -3787,37 +3431,15 @@ var ZoteroGraphUI = {
     this.saveExport('zotero-graph.svg', text);
   },
 
-  /**
-   * 落盘。两条“照理说能用”的路都不行，真机实测：
-   * 1) `<a download>` 在 Zotero 的 chrome 窗口里被吞——点击不报错、也不产生文件；
-   * 2) nsIFilePicker 在这个桌面会话里弹不出来（连 Zotero 自己的「导出文献库」也弹不出），
-   *    `show()` 的 Promise 永远不 resolve，界面就此卡在“点了没反应”。
-   * 所以这里直接写盘：落到 <Zotero 数据目录>/export/，重名自动加序号，路径回显到状态栏。
-   * bench（无 Zotero/PathUtils）仍走 anchor 下载。
-   */
+  /** 落盘：写 <Zotero 数据目录>/export/，重名自动加序号，路径回显状态栏（见 graph-export.js#save） */
   saveExport(filename, text) {
-    const canWrite = typeof Zotero !== 'undefined' && Zotero.DataDirectory && Zotero.File
-      && Zotero.File.createDirectoryIfMissingAsync && Zotero.File.putContentsAsync;
-    if (!canWrite) {
-      download(filename, new Blob([text], { type: 'text/plain;charset=utf-8' }));
-      return;
-    }
-    const sep = Zotero.isWin ? '\\' : '/';
-    const dir = Zotero.DataDirectory.dir + sep + 'export';
-    const stem = filename.replace(/\.[^.]+$/, '');
-    const suffix = filename.slice(stem.length);
-    let path = dir + sep + filename;
-    Zotero.File.createDirectoryIfMissingAsync(dir).then(() => {
-      for (let i = 2; Zotero.File.pathToFile(path).exists(); i++) {
-        path = dir + sep + stem + '-' + i + suffix;
-      }
-      return Zotero.File.putContentsAsync(path, text);
-    }).then(() => {
-      this.setStatus('已导出：' + path);
-    }).catch(e => {
-      this.setStatus('导出失败：' + (e && e.message ? e.message : e));
+    const zotero = typeof Zotero !== 'undefined' ? Zotero : null;
+    return ZoteroGraphExport.save(zotero, filename, text, {
+      onSaved: path => this.setStatus('已导出：' + path),
+      onError: e => this.setStatus('导出失败：' + (e && e.message ? e.message : e))
     });
   }
+
 };
 
 function prefNum(name, fallback) {
@@ -3846,17 +3468,6 @@ function svgEl(name, attrs) {
     if (Object.prototype.hasOwnProperty.call(attrs, key)) el.setAttribute(key, attrs[key]);
   }
   return el;
-}
-
-function download(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // Initialized explicitly by the boot script in graph.xhtml after all modules load.

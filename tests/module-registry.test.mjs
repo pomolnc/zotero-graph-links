@@ -112,7 +112,13 @@ function allModules(relations, cache) {
     syncFormat: { kind: 'sync-format' },
     syncMerge: { kind: 'sync-merge' },
     syncStore: { kind: 'sync-store' },
-    sync: { kind: 'sync' }
+    sync: { kind: 'sync' },
+    autoFetch: { kind: 'auto-fetch' },
+    graphLabels: { kind: 'graph-labels' },
+    graphDetail: { kind: 'graph-detail' },
+    graphToast: { kind: 'graph-toast' },
+    graphExport: { kind: 'graph-export' },
+    graphTimelinePaint: { kind: 'graph-timeline-paint' }
   };
 }
 
@@ -286,6 +292,21 @@ test('registry 自身无状态：两个作用域各加载一份也能认出同�
 });
 
 /* ---------------- 4. 表完整性（防新增模块漏登记） ---------------- */
+
+test('图谱窗口的展示/导出辅助模块都登记为窗口必需项', () => {
+  const proc = makeProcess();
+  const plugin = loadPluginScope(proc);
+  const names = plugin.ZoteroGraphCore.NAMES;
+  assert.equal(names.graphLabels, 'ZoteroGraphLabels');
+  assert.equal(names.graphDetail, 'ZoteroGraphDetail');
+  assert.equal(names.graphToast, 'ZoteroGraphToast');
+  assert.equal(names.graphExport, 'ZoteroGraphExport');
+  assert.equal(names.graphTimelinePaint, 'ZoteroGraphTimelinePaint');
+  for (const key of ['graphLabels', 'graphDetail', 'graphToast', 'graphExport', 'graphTimelinePaint']) {
+    assert.ok(plugin.ZoteroGraphCore.WINDOW_REQUIRED.includes(key),
+      key + ' 必须在 WINDOW_REQUIRED 里：窗口控制器会直接调它');
+  }
+});
 
 test('NAMES 里每个全局名都能在 modules/ 下找到定义', () => {
   const proc = makeProcess();

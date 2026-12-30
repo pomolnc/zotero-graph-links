@@ -28,3 +28,6 @@ pref("extensions.zotero-graph.edgeCountThreshold", 240);
 pref("extensions.zotero-graph.syncEnabled", false);
 // 本地写入后延迟多久推送（毫秒）：合并短时间内连续保存，避免一改一连串写修订
 pref("extensions.zotero-graph.syncDebounceMs", 1500);
+// 新建条目时自动生成引用和被引用数据：默认关闭（会联网请求 OpenAlex，批量导入需避免刷请求）；
+// 设置页「自动获取」分组里可开启，开启后新建普通文献条目会自动拉取并保存引用/被引数据
+pref("extensions.zotero-graph.autoFetchOnNewItem", false);

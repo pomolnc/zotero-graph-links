@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { loadGraphUiModules } from './helpers/graph-modules.mjs';
 
 const styleFile = fileURLToPath(new URL('../modules/graph-style.js', import.meta.url));
 const uiFile = fileURLToPath(new URL('../content/graph.js', import.meta.url));
@@ -15,6 +16,7 @@ function load() {
   const context = { console, Math, Date, Map, Set, Number, String, Object, Array, JSON };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(styleFile, 'utf8'), context, { filename: styleFile });
+  loadGraphUiModules(context);
   vm.runInContext(fs.readFileSync(uiFile, 'utf8'), context, { filename: uiFile });
   return { UI: context.ZoteroGraphUI, ctx: context };
 }

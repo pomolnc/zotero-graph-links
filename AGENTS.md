@@ -19,7 +19,7 @@
 
 | 目的 | 命令 |
 |---|---|
-| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 377/377） |
+| 跑单测 | `npm test`（即 `node --test tests/*.test.mjs`，当前 458/458） |
 | 重建 vendored d3-force 产物 | `npm install && npm run vendor:d3`（仅升级/审计时需要；日常测试与打包不依赖 `node_modules`） |
 | 跑性能测量（无头浏览器，不需 Zotero） | `node bench/run-browser.mjs --label=after` → `node bench/report.mjs`，口径见 `bench/README.md` |
 | 跑总览构图/布局耗时（纯 node） | `node bench/run-overview.mjs`（300/500 两档，结果落 `bench/results/overview.json`），口径见 `docs/specs/graph-performance.md` §9 |
@@ -45,8 +45,8 @@
 | `prefs.js` | `extensions.zotero-graph.*` 默认值 | 运行时读写 |
 | `content/graph.xhtml` | 独立图谱窗口 UI；只引 `graph-boot.js`，不再自己加载模块 | 业务计算 |
 | `content/graph-boot.js` | 窗口启动器：取 `Zotero.__zoteroGraph` → `bind(window)` → 加载 `content/graph.js` | 模块加载与绑定 |
-| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、边数阈值默认显隐连线（`edgeCountThreshold`，可手动切换）、总览焦点邻边、导出、主题 | 数据抓取细节 |
-| `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板样式内联在 `item-pane.js`） |
+| `content/graph.js` | `ZoteroGraphUI`：状态机、多种子构图、布局、渲染、筛选、缩放（rAF 合帧 / 标签节流 / 大图边 LOD）、边数阈值默认显隐连线（`edgeCountThreshold`，可手动切换）、总览焦点邻边、导出接线、主题；标签/详情/toast/导出/时间轴绘制薄委托给 5 个 `graph-*` 辅助模块 | 数据抓取细节、辅助模块内部 DOM/纯规则实现 |
+| `content/style.css` | 图谱窗口自带 `--zg-*` 双主题令牌 | 条目面板样式（面板 CSS 在 `modules/pane-style.js`，由 `item-pane.ensureStyle` 注入） |
 | `content/preferences.xhtml\|.js` | 设置面板（其余项走 XUL `preference` 绑定；「云端同步」分组由脚本驱动开关/立即同步/状态/进度） | — |
 | `modules/openalex.js` | `ZoteroGraphOpenAlex`：种子解析、`cites:` 邻域、原始邻域缓存（默认数据源） | UI |
 | `modules/semantic-scholar.js` | `ZoteroGraphS2`：备用数据源，分页 + 429 退避 | UI |
@@ -63,8 +63,17 @@
 | `modules/sync-merge.js` | `ZoteroGraphSyncMerge`：远端载荷合入本地（`mergeRemoteEntry` 保留本地 `local*`、新记录置 `missing`、元数据回退、回声/内容一致 `noop`；`applyTombstone` 新删旧忽略）；依赖 `ZoteroGraphSyncFormat` 的 `mergeDecision`，零 DOM 零 Zotero；阶段 3 起由 bootstrap 加载 | 写盘、广播、Zotero API |
 | `modules/sync-store.js` | `ZoteroGraphSyncStore`：同步状态文件 `<ProfD>/zotero-graph-sync-state.json` 读写；专用分类确保/重建（`ensureCollection`）；同步笔记创建/回收（`createNote/createNotes/trashNotes`）与分类扫描分组（`scanCollection`：条目修订/墓碑/未知/校验失败）；`listCollectionNotes` | 合并判定、节流编排、UI |
 | `modules/sync.js` | `ZoteroGraphSync`：云端同步编排——`init/enable/disable/shutdown`、防抖上传（`relations.js` 写盘后 `onLocalChange`）、`Notifier` 拉取（800ms 防抖）、`syncNow()`（扫描→`_pullScan`→`_buildPlan`→每批 30 条写修订/墓碑）、回声抑制、同刻决胜（未上传的本地条目用本机 `deviceId` 与实际投影 `sha`）、失败自动重试（5s 起指数退避、封顶 60s、最多 5 次；不可重试错误直接放弃；部分失败只补剩余）、状态查询 `getStatus/getEntryStatus/getSyncCollectionID`（含 `retryAttempt/nextRetryAt`）、`subscribe` 广播 | 笔记格式细节、合并字段规则、渲染 |
+| `modules/auto-fetch.js` | `ZoteroGraphAutoFetch`：新建条目自动抓取引用/被引数据（Notifier `item` add/modify 监听、偏好 `autoFetchOnNewItem` 实时读取、延迟队列、批量/突发跳过、空条目补全标题后重试、成功后刷新两栏）；`onNotify` 拆为 `_validIds/_resumePending/_isBurst/_enqueueNew`，`process` 拆为 `_getItem/_skipItem/_hasRelations/_canFetch/_refreshPanes`；可选模块，不在必选清单里 | 栏目渲染、网络协议 |
 | `modules/cache.js` | `ZoteroGraphCache`：按 TTL 缓存 JSON 到 profile | 数据清洗 |
-| `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM/SVG 渲染；未收录行可一键「创建条目」并原地更新为库内 | 抓取决策 |
+| `modules/pane-style.js` | `ZoteroGraphPaneStyle`：条目面板 `.zgp-*` 全部 CSS 常量（`CSS_ID` + `css`，空白回归两条硬约束在注释与测试里钉死）；bootstrap 在 item-pane 之前加载 | 样式注入、业务逻辑 |
+| `modules/mini-graph.js` | `ZoteroGraphMiniGraph`：交互式缩略图谱视图（`createView` 建 SVG 图层 + 拖拽/平移/缩放/点选 + rAF 调度；`degrees` 度数表），只依赖 `ZoteroGraphLayout` 与可选的 `ZoteroGraphForce`，零 Zotero 单例；bootstrap 在 item-pane 之前加载 | 面板栏目编排、数据抓取 |
+| `modules/item-pane.js` | `ZoteroGraphItemPane`：条目窗口两个栏目的 DOM 渲染与编排（引用/被引可折叠列表、排序分页、创建条目、图谱栏容器与节点详情；样式走 `pane-style.js`，缩略视图走 `mini-graph.js`） | 抓取决策、缩略图交互实现 |
+| `modules/graph-layout.js` | `ZoteroGraphLayout`：条目面板小图几何/截断/样式纯函数（120 次 FR 松弛） | 图谱窗口力导向（走 `force-layout.js`） |
+| `modules/graph-labels.js` | `ZoteroGraphLabels`：图谱窗口标签纯规则（`shortLabel` 词边界/硬截、`nodeLabel` 种子后缀、`labelBudget` 缩放档位、`pickLabeledNodes`），零 DOM 零 Zotero；`graph.js` 同名薄委托 | 绘制与交互 |
+| `modules/graph-detail.js` | `ZoteroGraphDetail`：右侧详情栏 DOM（`empty`/`levelBadge`/`badges`/`stats`/`more`/`populate`），文案与折叠态由调用方注入（`opts.open`/`onMoreToggle`），不持有状态 | 状态机、数据抓取 |
+| `modules/graph-toast.js` | `ZoteroGraphToast`：右下角通知（`show`/`dismiss`/`clear`，`DEFAULT_TIMEOUT_MS=6000`），定时器挂调用方 `state.toastTimers`，模块自身无状态 | 业务触发时机 |
+| `modules/graph-export.js` | `ZoteroGraphExport`：导出（`csvRows`/`csvText`/`csv`、`styleSheet`、`svgString`、`save` 落盘到 `<数据目录>/export` 重名加序号、`download` 浏览器回退），主题色由调用方传入 | 主题读取、半径/关联度计算 |
+| `modules/graph-timeline-paint.js` | `ZoteroGraphTimelinePaint`：时间轴年表散点图 SVG 构建（`paint(doc, viewport, tl, {text,textf})` → `{chart, callouts}`；背景层插点层前、标注层追加末尾，引线/标签分层） | 时间轴几何计算、选中态 |
 | `modules/core-registry.js` | `ZoteroGraphCore`：进程级模块登记表（publish/bind/clear，**自身无状态**） | 业务算法 |
 | `locale/{en-US,zh-CN}/*.ftl` | 菜单与栏目文案 | — |
 | `tests/core.test.mjs` | 纯函数单测（`node:test`） | 真机验证 |
@@ -86,7 +95,10 @@
 | `tests/identity-match-cache.test.mjs` | 跨会话匹配缓存：索引指纹稳定且字段/条目变化必变、指纹一致命中不重算且结果逐字段一致、matched/ambiguous/missing/conflicts 还原、指纹变化/损坏/版本不符/itemID 失效一律重算、缓存键含 DOI | — |
 | `tests/relations-reload-stamp.test.mjs` | `relations.reload()` 读盘短路：文件未变不重读、外部改写（mtime/size）重读、同进程另一副本写代数强制重读、自己写后不重读、无 `pathToFile` 退回无条件重读 | — |
 | `tests/cache-concurrency.test.mjs` | 缓存并发：跨实例写队列、写前读盘按 ts 合并、写盘清过期、`wrap` 在途去重与失败重试、读盘异常不覆盖磁盘 | — |
-| `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：状态行与截断行分开；截断行显示数据源返回数、每侧上限、截断条数；「调大「每侧保存记录上限」↗」按钮点击调 `Zotero.Utilities.Internal.openPreferences('zotero-graph-prefs')`（bootstrap 注册同 id）；未截断不显示截断行 | — |
+| `tests/item-pane-truncation.test.mjs` | 条目面板底栏截断提示：状态行与截断行分开；截断行显示数据源返回数、每侧上限、截断条数；「调大「每侧保存记录上限」↗」按钮点击调 `Zotero.Utilities.Internal.openPreferences('zotero-graph-prefs')`（bootstrap 注册同 id）；未截断不显示截断行；`buildTruncationFoot` 直测（空条目/未截断返回 null、两种上限口径、缺省 totals 回落 counts） | — |
+| `tests/mini-graph.test.mjs` | 缩略图谱独立模块（`modules/mini-graph.js`）：只依赖 graph-layout 可建视图；单击选中/双击打开/点空白取消；缩放夹在 `MIN_K–MAX_K`、`resetView` 复位；缺 graph-layout 报可读错误；`item-pane.buildMiniGraphView` 委托 `createView` 且源码不再含指针交互实现；模块缺失抛可读错误 | — |
+| `tests/pane-style.test.mjs` | 面板样式模块（`modules/pane-style.js`）：CSS 含空白回归两条硬约束；`ensureStyle` 从模块取样式且共用 `CSS_ID`、已有同 id 不重复注入；`item-pane.js` 不再内嵌 CSS、样式模块缺失时不注入空 style | — |
+| `tests/pane-badges.test.mjs` | 状态/关系徽标映射唯一来源：`levelBadge`（matched/ambiguous/其他 → 库内/疑似库内/未收录 + `needsCreate`）、`relationBadge`（seed/citation/reference）；列表行与图谱节点详情的徽标与映射一致 | — |
 | `tests/conflict-visible.test.mjs` | 重复本地候选在条目面板行内显示「重复候选 ×N」徽标与说明；无冲突/旧记录不误报 | — |
 | `tests/sync-format.test.mjs` | 云端同步格式（`modules/sync-format.js`，vm 裸上下文）：sha256/base64/UTF-8 与 node:crypto/Buffer 一致、可移植键 `makeKey/parseKey/toLocalKey`、`projectEntry` 剥 `local*` 与记录元数据（紧凑/展开两种入参投影一致、`totals/truncated` 可选、无 paperId 记录元数据内联）、分片边界与乱序拼装、篡改/缺片/重复/混键/截断/未知版本/坏结构检测、写入前 key/deviceId/版本/updatedAt/250k 上限校验、未知 kind 不误判、墓碑与合并判定对称收敛 | — |
 | `tests/sync-merge.test.mjs` | 云端同步合并（`modules/sync-merge.js` + `sync-format`，vm 裸上下文）：无本地条目物化（`missing` 默认值 + 远端元数据）、远端更新保留本地 `local*`、旧远端忽略、同刻 deviceId 决胜与同修订判 local、内容一致 `noop`、`(type, paperId)` 对齐与重复键、旧记录缺字段默认、元数据回退链（远端 papers > 本地记录 > 本地 papers 表 > 默认）、远端 `local*` 防注入、未知字段透传、入参不变、二次合并幂等且重投影逐字符还原远端载荷、双端收敛、墓碑新删旧忽略、坏解码入参拒绝、缺依赖报错 | — |
@@ -96,7 +108,15 @@
 | `tests/sync-dual-device.test.mjs` | 双设备端到端收敛（`shared` 世界，两台设备共用云端笔记与分类、各自独立 profile/状态文件/观察者）：A 首传 B 首次只拉不重写、A 更新后 B 合并保留本地匹配且新记录 `missing` 旧修订退回收站、同时修改按 `updatedAt` 新者胜、同毫秒按 `deviceId` 字典序收敛、双向墓碑与退旧笔记、一端离线恢复后拉取与补传收敛 | — |
 | `tests/sync-retry.test.mjs` | 失败自动重试与指数退避（`modules/sync.js` + 内存桩）：退避间隔序列/非法参数回落/自定义 base/max 封顶、前两次 `createNotes` 失败后自动重试恢复 `idle` 并落新版本、重试耗尽停在 `error` 不再排期、手动 `syncNow` 成功后重置、账号更换不可重试不排定时器、批量上传第 2 条失败只补剩余条目 | — |
 | `tests/sync-fault-injection.test.mjs` | 故障注入（`modules/sync.js` + 内存桩）：专用分类进回收站后重建并补写、旧修订退回收站且再同步幂等；未知 `kind`/未知载荷版本/普通笔记共存时忽略、计数、不删不改且不重传；120 个 `Notifier` 事件在防抖窗口内合批为 1 轮拉取 | — |
-| `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录行有按钮；点击静默创建条目、同 paperId 两行一起标为库内并落盘、按钮隐藏且行点击打开新条目；失败可重试且保持未收录 | — |
+| `tests/auto-fetch.test.mjs` | 新建条目自动抓取：默认关闭不抓、设置页复选框绑定 `autoFetchOnNewItem` 且默认 false、延迟定时器→拉取→刷新两栏、普通条目筛选（笔记/附件/已删除/信息流/已有记录跳过）、事件过滤、同批与 5 秒突发超 5 条跳过（窗口过后恢复）、空条目补全标题后 `modify` 触发与 10 分钟待补全有效期、关闭开关清队列与待补全表、抓取失败隔离、init/shutdown 生命周期；id 归一化（非正整数忽略/单值接受/重复不排队）、modify 边界（空条目保留待补全、条目已删清标记、非待补全忽略）、`process` 对不存在条目返回 false 且不刷新 | — |
+| `tests/graph-labels.test.mjs` | 图谱窗口标签纯规则（`modules/graph-labels.js`）：`shortLabel` 词边界/中文硬截/尾部标点/空串 `untitled`/默认 28 字、`nodeLabel` 种子后缀、`labelBudget` 两种档位与 `k` 回落、`pickLabeledNodes` 预算与 `alwaysIds`/Infinity 规则，以及 `ZoteroGraphUI` 同名委托 | — |
+| `tests/graph-detail.test.mjs` | 详情栏 DOM（`modules/graph-detail.js`）：`empty`/`levelBadge`/`badges`/`stats`/`more` 总览行序与 toggle/缺文案退到 key/`populate` 子节点顺序与缺元数据不留空行，以及 UI `showDetail/showEmptyDetail` 委托与 `state.detailMoreOpen` 回写 | — |
+| `tests/graph-toast.test.mjs` | 右下角通知（`modules/graph-toast.js`）：`show` 新建/同 key 就地更新/无 key 追加/自动消失/关闭按钮、`dismiss` 按元素与按 key、`clear` 按前缀与全清，以及 UI 三个委托 | — |
+| `tests/graph-export.test.mjs` | 导出（`modules/graph-export.js`）：`csv` 种子/总览列与引号转义/BOM/CRLF、`styleSheet` 基础与时间轴规则及 `3/k`、`svgString` 空输入与 xmlns/style/背景/序列化、`save` 落盘/重名序号/失败回调/无 Zotero 退化下载、`download` 的 a[download] 与 1 秒 revoke | — |
+| `tests/graph-timeline-paint.test.mjs` | 时间轴 SVG 构建（`modules/graph-timeline-paint.js`）：`paint` 返回 `{chart, callouts}` 与图层插入位置/子节点顺序/属性、缺文案中文兜底、空 `tl`/`viewport` 返回 null，以及 UI `paintTimelineChart` 委托回写 `state.timelineCallouts` | — |
+| `tests/pane-sort.test.mjs` | 条目面板「引用与被引」排序与分页：时间/关联度/被引数三种排序（缺年份靠后、同分按被引数/年份/原顺序、非法键回落）、分组首屏 10 条逐批加载更多、面板内切换排序按钮的高亮与重排、去分割线与整体字号缩小一号的样式约束 | — |
+| `tests/pane-collapsible.test.mjs` | 条目面板「引用与被引」可折叠列表项：折叠态只露文献名（元信息/徽标/打开动作都在隐藏展开区）、点击/键盘展开收起、同一面板最多展开一项（展开第二项自动折叠第一项）、展开归属按面板隔离且分页追加的新项同样互斥；首屏 10 条、加载更多每批 10 条直到按钮消失 | — |
+| `tests/pane-create-record.test.mjs` | 条目面板「创建条目」：仅未收录项有按钮；点击静默创建条目、同 paperId 两项一起标为库内并落盘、按钮隐藏且展开区「打开条目」按钮打开新条目；失败可重试且保持未收录 | — |
 | `bench/*` | 免 Zotero 的性能测量装置（固定数据集、无头浏览器、对比报告） | 功能正确性 |
 | `scripts/*` | `build.py` 打包、`deploy.sh` 部署、`addon_state.py` 查插件注册状态、`grab_*.py`/`click.py` 真机验证、`mine_citations.py` 全库扫描与批量引用挖掘 | 运行时代码 |
 | `scripts/spikes/cloud-sync/*` | 云端同步验证与体检（2026-12-27）：`proto.js`（可行性验证原型，存档，已被 `modules/sync-format.js` 取代）、`analyze.mjs`（真实数据体检；阶段 2 起加载生产模块 `modules/sync-{format,merge}.js` 并含合并/墓碑体检，报告写 `build/sync-phase2-report.json`）、`perf.mjs`（阶段 5 性能基准：真实 667 条 / 2,001 条真实体量 / 1,000 个 Notifier 事件，内存 Zotero API 桩，结果写 `build/sync-phase5-perf.json`）、`real-machine-*.js` 真机探针（阶段 4 双设备 `real-machine-phase4-{dual,diag}.js`；阶段 5 故障注入 `real-machine-phase5-{faults,cleanup}.js`，5 轮 48 项检查：篡改笔记/未知笔记/分类进回收站/临时写入失败退避重试）；结果归档 `docs/assets/verification/cloud-sync-{spike,phase2,phase3,phase4,phase5}/`）。设计见 `docs/specs/cloud-sync.md`；**未被插件加载** | 运行时代码 |

@@ -21,7 +21,7 @@
 | `miniBox(width, height)` | `{left, right, top, bottom}` | 缩略图内框，顶部 22px 给「全图」按钮让位 |
 | `miniEdgeStyle(edge, targetNode)` | `{stroke, width, opacity}` | 种子边按邻居方向分色（引用蓝 / 施引紫），相似边按 `sim` 编码线宽与透明度 |
 | `miniNodeStyle(node, {isSeed, degree, level})` | `{r, fill, fillOpacity, stroke, strokeWidth}` | 半径随度数增长并封顶 5.2，种子固定 8 加底色描边；`level` 决定绿/金/灰 |
-| `miniGraphStats(graph)` | `{nodes, simEdges, liEdges}` | 图注里的三个数，`null` 安全 |
+| `miniGraphStats(graph)` | `{nodes, simEdges, liEdges}` | 历史图注的三个数（面板已不展示图注；接口保留供兼容与测试），`null` 安全 |
 | `layoutMiniGraph(nodes, edges, box)` | `[{x, y}]`（按输入顺序） | 确定性 FR 松弛：120 次迭代 + 温度退火 + 6 轮最小间距 15px；**不改写入参** |
 
 ## 两个不能改回去的常量

@@ -18,6 +18,34 @@ var ZoteroGraph = {
     this.chromeRegistered = !!chromeRegistered;
     this.preloadRelations();
     this.initSync();
+    this.initAutoFetch();
+  },
+
+  /**
+   * 新建条目自动抓取：挂上 Notifier 观察者即可，开关在事件发生时实时读偏好
+   * （默认关闭，在设置页「自动获取」里打开）。模块缺失或其他异常只写日志。
+   */
+  initAutoFetch() {
+    try {
+      if (typeof ZoteroGraphAutoFetch === 'undefined' || !ZoteroGraphAutoFetch) return;
+      if (typeof ZoteroGraphAutoFetch.init === 'function') ZoteroGraphAutoFetch.init();
+      this.log('auto-fetch observer ready, enabled=' + !!ZoteroGraphAutoFetch.isEnabled());
+    }
+    catch (e) {
+      this.log('auto-fetch init skipped: ' + e);
+    }
+  },
+
+  shutdownAutoFetch() {
+    try {
+      if (typeof ZoteroGraphAutoFetch !== 'undefined' && ZoteroGraphAutoFetch
+        && typeof ZoteroGraphAutoFetch.shutdown === 'function') {
+        ZoteroGraphAutoFetch.shutdown();
+      }
+    }
+    catch (e) {
+      this.log('auto-fetch shutdown skipped: ' + e);
+    }
   },
 
   /**
